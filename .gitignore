@@ -25,3 +25,5 @@ MODS/
 # plugins binaries
 plugins/
 *.dll.off
+*.bak
+*.off
