@@ -77,6 +77,9 @@ public sealed class MainForm : Form
         _fxTimer.Tick += (_, _) => WindowFx.Tick(Config.Fullscreen, Config.GameWindowed);
         _fxTimer.Start();
         PlayTime.Tick();
+
+        // v1.33.0：启动后自动查启动器更新（About 页「启动时自动更新」关掉就不查）
+        Shown += async (_, _) => await AutoSelfUpdateAsync();
     }
 
     private void BuildNav()
@@ -107,6 +110,73 @@ public sealed class MainForm : Form
         _max.SetBounds(ClientSize.Width - bw * 2 - 8, top, bw, bh);
         _min.SetBounds(ClientSize.Width - bw * 3 - 8, top, bw, bh);
         Invalidate();
+    }
+
+    /// <summary>v1.33.0：发现新版就静默下载、解压、替换并重启（About 页「启动时自动更新」可关）。</summary>
+    private async Task AutoSelfUpdateAsync()
+    {
+        if (!Config.AutoSelfUpdate)
+        {
+            Logger.Info(I18n.T("启动时自动更新已关闭，跳过启动器更新检查"));
+            return;
+        }
+        await Task.Delay(1500);   // 先把主界面画出来，别让网络请求卡着启动
+        try
+        {
+            var (ok, info, asset, newer, error) = await SelfUpdate.CheckAsync();
+            if (!ok || info == null)
+            {
+                Logger.Info(I18n.F("启动器更新检查失败：{0}", error));
+                return;
+            }
+            if (!newer)
+            {
+                Logger.Ok(I18n.F("启动器已是最新（{0}）", AppPaths.LauncherVersion));
+                return;
+            }
+            if (asset == null)
+            {
+                var noAsset = I18n.F("发现新版本 {0}，但 Release 没有 zip 附件", info.Tag);
+                Logger.Warn(noAsset);
+                SetStatus(noAsset);
+                return;
+            }
+
+            Logger.Info(I18n.F("发现启动器新版本 {0}（当前 {1}），开始自动更新", info.Tag, AppPaths.LauncherVersion));
+            SetStatus(I18n.F("发现新版本 {0}，正在下载…", info.Tag));
+            var prog = new Progress<double>(p => SetStatus(I18n.F("正在下载启动器 {0} · {1}%", info.Tag, (int)Math.Round(p * 100))));
+            var (iok, msg, newExe) = await SelfUpdate.InstallAsync(info, asset, Config.Mirror, prog, s => Logger.Info(s));
+            if (!iok)
+            {
+                Logger.Warn(I18n.F("自动更新失败：{0}", msg));
+                SetStatus(I18n.F("自动更新失败：{0}", msg));
+                return;
+            }
+
+            MessageBox.Show(
+                I18n.F("启动器已自动更新到 {0}。\n\n现在重启完成替换，重启后右下角版本号应显示 {0}。", info.Tag),
+                I18n.T("自动更新"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            RestartForUpdate(newExe);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(I18n.F("自动更新异常：{0}", ex.Message));
+        }
+    }
+
+    /// <summary>v1.33.0：把替换交给脚本再退出 —— 脚本等本进程结束才 copy，所以退出必须在启动脚本之后。</summary>
+    public void RestartForUpdate(string newExe)
+    {
+        var (ok, msg, script) = SelfUpdate.StartSwap(newExe);
+        if (!ok)
+        {
+            Logger.Error(msg);
+            SetStatus(msg);
+            MessageBox.Show(msg, I18n.T("自动更新"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        Logger.Ok(I18n.F("启动器即将退出，替换脚本接手：{0}", script));
+        Application.Exit();
     }
 
     public void ShowPage(int index)
@@ -183,7 +253,17 @@ public sealed class MainForm : Form
         // 状态栏
         using (var br = new SolidBrush(Color.FromArgb(120, 0, 0, 0)))
             g.FillRectangle(br, 244, Height - 30, Width - 244, 30);
-        Theme.DrawText(g, _statusText, Theme.Font(8.5f), Theme.Mute, new RectangleF(258, Height - 30, Width - 420, 30));
+        // v1.32.4：长日志按可用宽度截断，不再压住右下角的版本号
+        string st = _statusText ?? "";
+        float avail = Math.Max(80, Width - 258 - 320);
+        var f8 = Theme.Font(8.5f);
+        if (g.MeasureString(st, f8).Width > avail)
+        {
+            int n = st.Length;
+            while (n > 0 && g.MeasureString(st.Substring(0, n) + "…", f8).Width > avail) n -= 2;
+            st = n > 0 ? st.Substring(0, n) + "…" : "";
+        }
+        Theme.DrawText(g, st, f8, Theme.Mute, new RectangleF(258, Height - 30, avail, 30));
         Theme.DrawText(g, LeiMeng.Core.I18n.F("GTA6 蕾萌启动器  v{0}", (AppPaths.LauncherVersion)), Theme.Font(8.5f), Theme.Mute,
             new RectangleF(Width - 300, Height - 30, 286, 30), StringAlignment.Far);
 

@@ -41,11 +41,14 @@ public sealed class AppConfig
     public string BootChoice { get; set; } = "larp";
     public string SaveBackupDir { get; set; } = "";
     public string Mirror { get; set; } = "https://ghfast.top/";
-    public string SelfRepo { get; set; } = "leimeng-lab/gta6-leimeng-launcher";
+    /// <summary>v1.33.0：自更新的仓库地址（About 页显示用；真正的仓库常量在 SelfUpdate.Repo）。</summary>
+    public string SelfRepo { get; set; } = SelfUpdate.Repo;
     /// <summary>v1.31.2：被隐藏的内置层（索引 4 层里的名字）—— 界面不显示，文件不动，随时可恢复。</summary>
     public List<string> HiddenLayers { get; set; } = new();
     /// <summary>v1.32.0：界面语言。auto = 跟随系统显示语言；zh = 中文；en = English。环境变量 LEIMENG_UI_LANG 优先。</summary>
     public string UiLanguage { get; set; } = "auto";
+    /// <summary>v1.33.0：启动时自动检查更新 —— 发现新版就静默下载、解压、替换并重启（About 页可关）。</summary>
+    public bool AutoSelfUpdate { get; set; } = true;
     public bool AutoDetectGame { get; set; } = true;
     public int LastPage { get; set; } = 0;
     public string DefaultBoot { get; set; } = "foxhound";   // foxhound | victory | direct
@@ -108,7 +111,14 @@ public sealed class AppConfig
             if (File.Exists(AppPaths.ConfigFile))
             {
                 var cfg = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(AppPaths.ConfigFile), JsonOpts);
-                if (cfg != null) return cfg;
+                if (cfg != null)
+                {
+                    // v1.33.0：老配置里存着错的默认仓库（leimeng-lab/…），自更新按它查不到 Release，改回真地址
+                    if (string.IsNullOrWhiteSpace(cfg.SelfRepo) ||
+                        cfg.SelfRepo.StartsWith("leimeng-lab/", StringComparison.OrdinalIgnoreCase))
+                        cfg.SelfRepo = SelfUpdate.Repo;
+                    return cfg;
+                }
             }
         }
         catch (Exception ex)

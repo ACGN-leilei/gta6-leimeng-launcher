@@ -587,10 +587,10 @@ public sealed class ContainerPage : PageBase
                 _state = newer ? Upd.Newer : Upd.Latest;
                 _updateText = newer ? I18n.T("发现新版本") + " " + info.Tag : I18n.T("已是最新") + " (" + info.Tag + ")";
             }
-            if (info.Assets.Count == 0) _updateText += " · Release 无附件，可去仓库页手动取";
-            Logger.Info($"{tab.Name}：当前 {VerText(tab)} → 最新 {info.Tag}（{_updateText}）");
+            if (info.Assets.Count == 0) _updateText += I18n.T(" · Release 无附件，可去仓库页手动取");
+            Logger.Info(LeiMeng.Core.I18n.F("{0}：当前 {1} → 最新 {2}（{3}）", (tab.Name), (VerText(tab)), (info.Tag), (_updateText)));
         }
-        Host.SetStatus($"{tab.Name} · {_updateText}");
+        Host.SetStatus(tab.Name + " · " + _updateText);
         SyncDownloadButton();
         Invalidate();
         if (interactive) await AfterManualCheck(tab, info);

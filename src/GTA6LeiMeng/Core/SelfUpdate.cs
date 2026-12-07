@@ -1,0 +1,305 @@
+using System.Diagnostics;
+using System.IO.Compression;
+
+namespace LeiMeng.Core;
+
+/// <summary>
+/// v1.33.0：启动器自更新 —— 认 GitHub 仓库的最新 Release，下载 win-x64-fx.zip，解压后把新的 exe
+/// 换掉正在运行的自己，再重新拉起来。替换交给一个纯 ASCII 的 .cmd（路径全部走命令行参数，正文含中文会
+/// 被 cmd 按 OEM 代码页读坏）；进程没退干净之前它一直等，退出那一刻才 copy，失败会重试 15 次并写 swap.log。
+/// </summary>
+public static class SelfUpdate
+{
+    /// <summary>固定仓库。配置里的 SelfRepo 可能是老默认值（leimeng-lab/...），所以自更新不读配置。</summary>
+    public const string Repo = "ACGN-leilei/gta6-leimeng-launcher";
+
+    public static string Root => Path.Combine(AppPaths.BaseDir, "updates");
+
+    /// <summary>v1.33.1：每次替换前把现在这份 exe 存这里，「版本还原」从这里面挑。</summary>
+    public static string BackupDir => Path.Combine(Root, "backup");
+
+    /// <summary>正在运行的这个 exe（替换目标）。</summary>
+    public static string ExePath
+    {
+        get
+        {
+            try
+            {
+                var p = Process.GetCurrentProcess().MainModule?.FileName;
+                if (!string.IsNullOrWhiteSpace(p) && File.Exists(p)) return p;
+            }
+            catch { }
+            return Path.Combine(AppPaths.BaseDir, "GTA6蕾萌启动器.exe");
+        }
+    }
+
+    /// <summary>挑附件：优先免运行时的 fx 包（3~4 MB），其次自带运行时的 standalone，最后随便一个 zip。</summary>
+    public static ReleaseAsset? PickAsset(ReleaseInfo info)
+    {
+        var zips = info.Assets.Where(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (zips.Count == 0) return null;
+        return zips.FirstOrDefault(a => a.Name.Contains("win-x64-fx", StringComparison.OrdinalIgnoreCase))
+            ?? zips.FirstOrDefault(a => a.Name.Contains("fx", StringComparison.OrdinalIgnoreCase))
+            ?? zips.FirstOrDefault(a => a.Name.Contains("win-x64", StringComparison.OrdinalIgnoreCase))
+            ?? zips[0];
+    }
+
+    /// <summary>查最新版。newer = 上游 tag 比本机版本新（按 1.2.3 四段比）。</summary>
+    public static async Task<(bool ok, ReleaseInfo? info, ReleaseAsset? asset, bool newer, string error)> CheckAsync(CancellationToken ct = default)
+    {
+        var (info, error) = await GitHubService.GetLatestAsync(Repo, ct);
+        if (info == null) return (false, null, null, false, string.IsNullOrWhiteSpace(error) ? I18n.T("拿不到 Release") : error);
+        bool newer = GitHubService.CompareVersions(info.Tag, AppPaths.LauncherVersion) > 0;
+        return (true, info, PickAsset(info), newer, "");
+    }
+
+    /// <summary>下载 → 解压 → 把新 exe 挑到 updates\&lt;tag&gt;\new\ 下。替换在 StartSwap 里做。</summary>
+    public static async Task<(bool ok, string message, string newExe)> InstallAsync(
+        ReleaseInfo info, ReleaseAsset asset, string mirror = "",
+        IProgress<double>? progress = null, Action<string>? log = null, CancellationToken ct = default)
+    {
+        try
+        {
+            var tag = Sanitize(info.Tag);
+            var dir = Path.Combine(Root, tag);
+            var zip = Path.Combine(dir, Sanitize(asset.Name));
+            var unpack = Path.Combine(dir, "unpack");
+            Directory.CreateDirectory(dir);
+
+            if (File.Exists(zip) && asset.Size > 0 && new FileInfo(zip).Length != asset.Size) File.Delete(zip);
+            if (!File.Exists(zip))
+            {
+                log?.Invoke(I18n.F("下载 {0}（{1}）→ {2}", asset.Name, GitHubService.HumanSize(asset.Size), zip));
+                var url = GitHubService.Mirror(mirror, asset.Url);
+                var (ok, err) = await GitHubService.DownloadAsync(url, zip, progress, ct);
+                if (!ok && !string.IsNullOrWhiteSpace(mirror) && url != asset.Url)
+                {
+                    log?.Invoke(I18n.F("镜像下载失败（{0}），改直连", err));
+                    (ok, err) = await GitHubService.DownloadAsync(asset.Url, zip, progress, ct);
+                }
+                if (!ok) return (false, I18n.F("下载失败：{0}", err), "");
+            }
+            else
+            {
+                log?.Invoke(I18n.F("压缩包已在本地，跳过下载：{0}", zip));
+                progress?.Report(1);
+            }
+
+            if (Directory.Exists(unpack)) Directory.Delete(unpack, true);
+            ZipFile.ExtractToDirectory(zip, unpack, true);
+            progress?.Report(1);
+
+            var exe = FindExe(unpack);
+            if (exe.Length == 0) return (false, I18n.T("压缩包里没找到启动器 exe"), "");
+
+            var newDir = Path.Combine(dir, "new");
+            if (Directory.Exists(newDir)) Directory.Delete(newDir, true);
+            Directory.CreateDirectory(newDir);
+            var newExe = Path.Combine(newDir, Path.GetFileName(exe));
+            File.Copy(exe, newExe, true);
+            log?.Invoke(I18n.F("已解压并取出新版本：{0}", newExe));
+
+            try
+            {
+                var doc = Directory.GetFiles(unpack, "*.txt", SearchOption.AllDirectories)
+                    .FirstOrDefault(f => Path.GetFileName(f).Contains("使用说明"));
+                if (doc != null) File.Copy(doc, Path.Combine(AppPaths.BaseDir, Path.GetFileName(doc)), true);
+            }
+            catch (Exception ex) { log?.Invoke(I18n.F("说明书没更新成（不影响使用）：{0}", ex.Message)); }
+
+            return (true, I18n.F("已准备好 {0}，可替换", info.Tag), newExe);
+        }
+        catch (Exception ex)
+        {
+            return (false, I18n.F("解压/准备失败：{0}", ex.Message), "");
+        }
+    }
+
+    /// <summary>在解压目录里找启动器 exe：先找名字带「蕾萌」的，再退而求其次取最大的那个。</summary>
+    private static string FindExe(string unpack)
+    {
+        try
+        {
+            var all = Directory.GetFiles(unpack, "*.exe", SearchOption.AllDirectories);
+            if (all.Length == 0) return "";
+            var hit = all.FirstOrDefault(f => Path.GetFileName(f).Contains("蕾萌"));
+            if (hit != null) return hit;
+            return all.OrderByDescending(f => new FileInfo(f).Length).First();
+        }
+        catch { return ""; }
+    }
+
+    /// <summary>写替换脚本并启动它：脚本等本进程退出 → 备份旧 exe → copy 新的盖上去 → 重新启动。</summary>
+    public static (bool ok, string message, string script) StartSwap(string newExe)
+    {
+        try
+        {
+            var target = ExePath;
+            if (!File.Exists(newExe)) return (false, I18n.F("新版本文件不见了：{0}", newExe), "");
+            if (string.IsNullOrWhiteSpace(target)) return (false, I18n.T("找不到正在运行的 exe 路径"), "");
+
+            Directory.CreateDirectory(Root);
+            var script = Path.Combine(Root, "swap-" + DateTime.Now.ToString("HHmmss") + ".cmd");
+            File.WriteAllText(script, SwapScript.Replace("\n", "\r\n"), System.Text.Encoding.ASCII);
+
+            var psi = new ProcessStartInfo("cmd.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
+                WorkingDirectory = AppPaths.BaseDir,
+            };
+            psi.ArgumentList.Add("/c");
+            psi.ArgumentList.Add(script);
+            psi.ArgumentList.Add(target);
+            psi.ArgumentList.Add(newExe);
+            psi.ArgumentList.Add(Environment.ProcessId.ToString());
+            Process.Start(psi);
+            Logger.Info(I18n.F("替换脚本已启动：{0}", script));
+            return (true, "", script);
+        }
+        catch (Exception ex)
+        {
+            return (false, I18n.F("无法启动替换脚本：{0}", ex.Message), "");
+        }
+    }
+    /// <summary>纯 ASCII：%1=目标 exe，%2=新 exe，%3=本进程 PID。执行痕迹写 updates\swap.log。</summary>
+    private const string SwapScript = """
+@echo off
+setlocal
+set "LOG=%~dp0swap.log"
+set "TGT=%~1"
+set "NEW=%~2"
+set "PID=%~3"
+echo === %DATE% %TIME% start >> "%LOG%"
+echo TGT=[%TGT%] >> "%LOG%"
+echo NEW=[%NEW%] >> "%LOG%"
+echo PID=[%PID%] >> "%LOG%"
+:wait
+tasklist /FI "PID eq %PID%" 2>nul | find "%PID%" >nul
+if not errorlevel 1 (
+  timeout /t 1 /nobreak >nul
+  goto wait
+)
+echo process gone >> "%LOG%"
+if exist "%NEW%" (echo NEW ok >> "%LOG%") else (echo NEW MISSING >> "%LOG%")
+if exist "%TGT%.previous.exe" del /q "%TGT%.previous.exe" >> "%LOG%" 2>&1
+copy /y "%TGT%" "%TGT%.previous.exe" >> "%LOG%" 2>&1
+set /a TRY=0
+:retry
+copy /y "%NEW%" "%TGT%" >> "%LOG%" 2>&1
+if not errorlevel 1 goto ok
+set /a TRY+=1
+echo copy failed, retry %TRY% >> "%LOG%"
+if %TRY% GEQ 15 (
+  echo retry via rename >> "%LOG%"
+  move /y "%TGT%" "%TGT%.lock-old" >> "%LOG%" 2>&1
+  copy /y "%NEW%" "%TGT%" >> "%LOG%" 2>&1
+  if not errorlevel 1 goto ok
+) 
+if %TRY% GEQ 60 goto fail
+timeout /t 1 /nobreak >nul
+goto retry
+:ok
+echo replaced >> "%LOG%"
+start "" "%TGT%"
+del /q "%~f0" >> "%LOG%" 2>&1
+exit /b 0
+:fail
+echo FAILED after retries >> "%LOG%"
+start "" "%TGT%"
+exit /b 1
+""";
+
+    /// <summary>v1.33.1：把正在运行的 exe 复制到 updates\backup\v{版本}-{时间}.exe。返回新文件路径，失败返回空串。</summary>
+    public static string CreateBackup(string note = "")
+    {
+        try
+        {
+            var src = ExePath;
+            if (!File.Exists(src)) return "";
+            Directory.CreateDirectory(BackupDir);
+            var dst = Path.Combine(BackupDir, "v" + AppPaths.LauncherVersion + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".exe");
+            File.Copy(src, dst, true);
+            Logger.Info(I18n.F("已备份当前启动器到 {0}", dst));
+            return dst;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(I18n.F("备份当前启动器失败：{0}", ex.Message));
+            return "";
+        }
+    }
+
+    /// <summary>一条可还原的本机备份。</summary>
+    public sealed class SelfBackup
+    {
+        public string Path = "";
+        public string Tag = "";
+        public string Time = "";
+        public long Bytes;
+        public string Note = "";
+    }
+
+    /// <summary>v1.33.1：列出所有能还原的启动器备份 —— updates\backup\*.exe 与替换脚本留下的 *.previous.exe，按时间倒序。</summary>
+    public static List<SelfBackup> Backups()
+    {
+        var list = new List<SelfBackup>();
+        try
+        {
+            if (Directory.Exists(BackupDir))
+            {
+                foreach (var f in Directory.GetFiles(BackupDir, "*.exe"))
+                {
+                    var fi = new FileInfo(f);
+                    var name = Path.GetFileNameWithoutExtension(f);
+                    var tag = name;
+                    var time = fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss");
+                    var parts = name.Split('-');
+                    if (parts.Length >= 3 && parts[0].Length > 1)
+                    {
+                        tag = parts[0];
+                        var stamp = parts[1] + parts[2];
+                        if (DateTime.TryParseExact(stamp, "yyyyMMddHHmmss", null, System.Globalization.DateTimeStyles.None, out var dt))
+                            time = dt.ToString("yyyy-MM-dd HH:mm:ss");
+                    }
+                    list.Add(new SelfBackup { Path = f, Tag = tag, Time = time, Bytes = fi.Length, Note = I18n.T("更新前自动备份") });
+                }
+            }
+            foreach (var f in Directory.GetFiles(AppPaths.BaseDir, "*.previous.exe"))
+            {
+                var fi = new FileInfo(f);
+                var tag = "";
+                try { tag = System.Diagnostics.FileVersionInfo.GetVersionInfo(f).FileVersion ?? ""; } catch { }
+                list.Add(new SelfBackup
+                {
+                    Path = f,
+                    Tag = string.IsNullOrWhiteSpace(tag) ? I18n.T("上一次的版本") : "v" + tag,
+                    Time = fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss"),
+                    Bytes = fi.Length,
+                    Note = I18n.T("替换脚本留下的旧文件"),
+                });
+            }
+        }
+        catch (Exception ex) { Logger.Warn(I18n.F("列举启动器备份失败：{0}", ex.Message)); }
+        return list.OrderByDescending(x => x.Time, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>v1.33.1：「历史版本」用 —— 按指定 Release 装（不动 latest 判断）。</summary>
+    public static async Task<(bool ok, string message, string newExe)> InstallVersionAsync(
+        ReleaseInfo info, string mirror = "", IProgress<double>? progress = null,
+        Action<string>? log = null, CancellationToken ct = default)
+    {
+        var asset = PickAsset(info);
+        if (asset == null) return (false, I18n.T("这一版没有 zip 附件，装不了"), "");
+        return await InstallAsync(info, asset, mirror, progress, log, ct);
+    }
+
+    private static string Sanitize(string s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return "x";
+        var bad = Path.GetInvalidFileNameChars();
+        var chars = s.Trim().Select(c => bad.Contains(c) ? '_' : c).ToArray();
+        return new string(chars);
+    }
+}
