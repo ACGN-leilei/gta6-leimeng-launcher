@@ -49,8 +49,8 @@ GTA6蕾萌启动器.exe
 
 到 [Releases](../../releases) 下最新版，二选一：
 
-- `GTA6LeiMengLauncher-v1.32.3-win-x64-standalone.zip` —— **推荐**，自带 .NET 运行时，解压双击即用（约 70 MB）
-- `GTA6LeiMengLauncher-v1.32.3-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（约 4.4 MB）
+- `GTA6LeiMengLauncher-v1.32.3-win-x64-standalone.zip` —— **推荐**，自带 .NET 运行时，解压双击即用（64.6 MB）
+- `GTA6LeiMengLauncher-v1.32.3-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（3.7 MB）
 
 启动器会在自己所在目录生成配置与数据（`launcher.config.json`、`layers.json`、`logs`、`saves-backup`、`layer-backup` …），**建议放在一个固定目录，不要放在游戏目录里**。
 
