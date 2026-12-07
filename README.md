@@ -1,7 +1,7 @@
 # GTA6 蕾萌启动器 · LeiMeng Launcher
 
 > 给 GTA6 Xbox Series 版在 PC 上跑的开源兼容层做一个统一启动器：**一层一套参数、一条更新源、一个存档入口**。
-> 纯 WinForms 自绘暗色界面，单文件发布，全功能离线可用。当前版本 **v1.32.3**。
+> 纯 WinForms 自绘暗色界面，单文件发布，全功能离线可用。当前版本 **v1.32.4**。
 
 ![主界面](docs/layers-zh.png)
 
@@ -45,12 +45,16 @@ GTA6蕾萌启动器.exe
 |---|---|
 | ![中文](docs/layers-zh.png) | ![English](docs/layers-en.png) |
 
+| Trainer（英文） | Save Manager（英文） |
+|---|---|
+| ![Trainer](docs/trainer-en.png) | ![Save Manager](docs/saves-en.png) |
+
 ## 下载与运行
 
 到 [Releases](../../releases) 下最新版，二选一：
 
-- `GTA6LeiMengLauncher-v1.32.3-win-x64-standalone.zip` —— **推荐**，自带 .NET 运行时，解压双击即用（64.6 MB）
-- `GTA6LeiMengLauncher-v1.32.3-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（3.7 MB）
+- `GTA6LeiMengLauncher-v1.32.4-win-x64-standalone.zip` —— **推荐**，自带 .NET 运行时，解压双击即用（64.6 MB）
+- `GTA6LeiMengLauncher-v1.32.4-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（3.7 MB）
 
 启动器会在自己所在目录生成配置与数据（`launcher.config.json`、`layers.json`、`logs`、`saves-backup`、`layer-backup` …），**建议放在一个固定目录，不要放在游戏目录里**。
 
