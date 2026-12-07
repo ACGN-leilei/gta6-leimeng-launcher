@@ -1,0 +1,348 @@
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using LeiMeng.Controls;
+using LeiMeng.Core;
+using LeiMeng.Pages;
+
+namespace LeiMeng;
+
+public sealed class MainForm : Form
+{
+    public AppConfig Config { get; }
+    public ModManager Mods { get; } = new();
+
+    private readonly Sidebar _sidebar;
+    private readonly Panel _host;
+    private readonly List<NavItem> _navs = new();
+    private readonly Dictionary<int, PageBase> _pages = new();
+    private readonly CapButton _min, _max, _close;
+    private int _page = -1;
+    private readonly int _startPage;
+    private string _statusText = I18n.T("就绪");
+    private readonly System.Windows.Forms.Timer _playTimer;   // v1.7.7：游玩时长结算
+    private readonly System.Windows.Forms.Timer _fxTimer;     // v1.8.4：全屏跟随
+
+    public MainForm(int startPage = -1)
+    {
+        _startPage = startPage;
+        Config = AppConfig.Load();
+        AppPaths.EnsureDirs();
+        ModManager.EnsureSampleLayout();
+
+        Text = I18n.T("GTA6 蕾萌启动器");
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.Manual;
+        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1240, 820);
+        int winW = Math.Min(1240, wa.Width - 40);
+        int winH = Math.Min(820, wa.Height - 80);
+        ClientSize = new Size(winW, winH);
+        MinimumSize = new Size(Math.Min(1000, wa.Width - 40), Math.Min(680, wa.Height - 80));
+        Location = new Point(wa.X + (wa.Width - winW) / 2, wa.Y + (wa.Height - winH) / 2);
+        DoubleBuffered = true;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        BackColor = Theme.Bg;
+        Font = Theme.Font(9.5f);
+        AutoScaleMode = AutoScaleMode.None;
+
+        _sidebar = new Sidebar(this) { Dock = DockStyle.Left, Width = 244 };
+        Controls.Add(_sidebar);
+
+        _host = new Panel { BackColor = Theme.Bg, Location = new Point(244, 52), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom };
+        Controls.Add(_host);
+
+        _min = new CapButton(CapButton.Kind.Min);
+        _max = new CapButton(CapButton.Kind.Max);
+        _close = new CapButton(CapButton.Kind.Close);
+        foreach (var b in new[] { _min, _max, _close }) { b.Anchor = AnchorStyles.Top | AnchorStyles.Right; Controls.Add(b); b.BringToFront(); }
+        _min.Click += (_, _) => WindowState = FormWindowState.Minimized;
+        _max.Click += (_, _) => WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+        _close.Click += (_, _) => Close();
+
+        BuildNav();
+        LayoutChrome();
+        Resize += (_, _) => LayoutChrome();
+        Logger.Line += line => { if (_host.IsHandleCreated) BeginInvoke(() => SetStatus(line)); };
+        Logger.Info(LeiMeng.Core.I18n.T("启动器已就绪 · 版本 ") + AppPaths.LauncherVersion);
+        Logger.Info(LeiMeng.Core.I18n.T("游戏目录：") + (string.IsNullOrWhiteSpace(Config.ResolvedGameDir()) ? LeiMeng.Core.I18n.T("未识别") : Config.ResolvedGameDir()));
+
+        // v1.7.7：检查游戏进程是否已退出，退出就把本次游玩时长结算进 state/playtime.json
+        // v1.8.1：15 秒 → 6 秒，崩溃/强退时少丢时长
+        _playTimer = new System.Windows.Forms.Timer { Interval = 6000 };
+        _playTimer.Tick += (_, _) => PlayTime.Tick();
+        _playTimer.Start();
+
+        // v1.8.4：设了「全屏」就等游戏窗口出来再套全屏，关掉就还原
+        _fxTimer = new System.Windows.Forms.Timer { Interval = 1500 };
+        // v1.15.0：Fullscreen 优先；否则按 GameWindowed 把层自己铺满的窗口改回带标题栏的窗口
+        _fxTimer.Tick += (_, _) => WindowFx.Tick(Config.Fullscreen, Config.GameWindowed);
+        _fxTimer.Start();
+        PlayTime.Tick();
+    }
+
+    private void BuildNav()
+    {
+        // v1.11.0：侧栏删掉「开源启动器」页（Foxhound / ReVIctory 的配置搬进「开源兼容层」当子页签）
+        string[] titles = { "启动游戏吧", "开源兼容层", "内置修改器", "存档管理器", "模组管理器", "关于启动器" };
+        // v1.32.0：英文界面侧栏用短标签（全称放不进 244px 的侧栏）
+        string[] navEn = { "Play", "Layers", "Trainer", "Saves", "Mods", "About" };
+        string[] icons = { "play", "chip", "wrench", "box", "sliders", "cloud" };
+        for (int i = 0; i < titles.Length; i++)
+        {
+            var item = new NavItem { Text = I18n.IsChinese ? titles[i] : navEn[i], IconKind = icons[i], Tag = i };
+            item.Click += (_, _) => { UiSound.Nav(); ShowPage((int)((NavItem)item).Tag!); };
+            _sidebar.Controls.Add(item);
+            _navs.Add(item);
+        }
+    }
+
+    private void LayoutChrome()
+    {
+        _sidebar.Width = 244;
+        _sidebar.Height = ClientSize.Height;
+        _sidebar.LayoutItems(_navs);
+
+        _host.SetBounds(244, 52, ClientSize.Width - 244, ClientSize.Height - 52 - 30);
+        int bw = 46, bh = 30, top = 8;
+        _close.SetBounds(ClientSize.Width - bw - 8, top, bw, bh);
+        _max.SetBounds(ClientSize.Width - bw * 2 - 8, top, bw, bh);
+        _min.SetBounds(ClientSize.Width - bw * 3 - 8, top, bw, bh);
+        Invalidate();
+    }
+
+    public void ShowPage(int index)
+    {
+        // v1.11.0：页数从 7 变 6，旧配置里的 LastPage 可能越界，钳回第一页
+        if (index < 0 || index >= _navs.Count) index = 0;
+        if (index == _page) return;
+        if (!_pages.TryGetValue(index, out var page))
+        {
+            page = index switch
+            {
+                0 => new LaunchPage(this),
+                1 => ContainerPage.CompatLayers(this),
+                2 => new TrainerPage(this),
+                3 => new SavePage(this),
+                4 => new ModPage(this),
+                5 => new AboutPage(this),
+                _ => new LaunchPage(this)
+            };
+            _pages[index] = page;
+        }
+
+        _host.SuspendLayout();
+        _host.Controls.Clear();
+        page.Dock = DockStyle.Fill;
+        _host.Controls.Add(page);
+        _host.ResumeLayout();
+        _page = index;
+        for (int i = 0; i < _navs.Count; i++) { _navs[i].Selected = i == index; _navs[i].Invalidate(); }
+        page.OnShown();
+        if (_startPage < 0) { Config.LastPage = index; Config.Save(); }
+    }
+
+    public void SetStatus(string text)
+    {
+        _statusText = text;
+        _sidebar.Invalidate();
+    }
+
+    public string StatusText => _statusText;
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        Theme.Quality(g);
+        using (var br = new LinearGradientBrush(new Rectangle(0, 0, Width, Height), Color.FromArgb(18, 11, 28), Theme.Bg, 35f))
+            g.FillRectangle(br, ClientRectangle);
+
+        if (Theme.Splash is { } splash)
+        {
+            // 右下角海报作为低透明度底纹
+            float scale = Math.Max((float)Width / splash.Width, (float)Height / splash.Height);
+            float w = splash.Width * scale, h = splash.Height * scale;
+            float x = Width - w + 60, y = Height - h + 40;
+            var state = g.Save();
+            using var attrs = new System.Drawing.Imaging.ImageAttributes();
+            var cm = new System.Drawing.Imaging.ColorMatrix { Matrix33 = 0.16f };
+            attrs.SetColorMatrix(cm);
+            g.DrawImage(splash, new Rectangle((int)x, (int)y, (int)w, (int)h), 0, 0, splash.Width, splash.Height, GraphicsUnit.Pixel, attrs);
+            g.Restore(state);
+        }
+
+        Theme.Glow(g, new PointF(Width * 0.78f, -40), 420, Theme.Accent, 46);
+        Theme.Glow(g, new PointF(Width * 0.2f, Height + 80), 380, Theme.Accent2, 22);
+
+        // 顶栏底线
+        using (var pen = new Pen(Color.FromArgb(60, Theme.Line)))
+            g.DrawLine(pen, 244, 51, Width, 51);
+
+        // 主体描边
+        using (var pen = new Pen(Color.FromArgb(140, Theme.Line)))
+            g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+
+        // 状态栏
+        using (var br = new SolidBrush(Color.FromArgb(120, 0, 0, 0)))
+            g.FillRectangle(br, 244, Height - 30, Width - 244, 30);
+        Theme.DrawText(g, _statusText, Theme.Font(8.5f), Theme.Mute, new RectangleF(258, Height - 30, Width - 420, 30));
+        Theme.DrawText(g, LeiMeng.Core.I18n.F("GTA6 蕾萌启动器  v{0}", (AppPaths.LauncherVersion)), Theme.Font(8.5f), Theme.Mute,
+            new RectangleF(Width - 300, Height - 30, 286, 30), StringAlignment.Far);
+
+        base.OnPaint(e);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        const int WM_NCHITTEST = 0x84, HTCAPTION = 2;
+        if (m.Msg == WM_NCHITTEST)
+        {
+            var pos = PointToClient(new Point((short)(m.LParam.ToInt64() & 0xFFFF), (short)((m.LParam.ToInt64() >> 16) & 0xFFFF)));
+            bool overChrome = pos.Y < 52 && !(pos.X > ClientSize.Width - 152 && pos.Y < 40);
+            if (overChrome) { m.Result = (IntPtr)HTCAPTION; return; }
+        }
+        base.WndProc(ref m);
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ShowPage(_startPage >= 0 ? _startPage : Math.Clamp(Config.LastPage, 0, 6));
+    }
+}
+
+internal sealed class CapButton : Control
+{
+    public enum Kind { Min, Max, Close }
+    private readonly Kind _kind;
+    private bool _hover;
+
+    public CapButton(Kind kind)
+    {
+        _kind = kind;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer, true);
+        SetStyle(ControlStyles.Selectable, false);
+        Size = new Size(46, 30);
+        BackColor = Color.Transparent;
+        Cursor = Cursors.Hand;
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { UiSound.Click(); base.OnMouseDown(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        Theme.Quality(g);
+        if (_hover)
+        {
+            var c = _kind == Kind.Close ? Color.FromArgb(110, 251, 113, 133) : Color.FromArgb(40, 255, 255, 255);
+            Theme.FillRound(g, new RectangleF(0, 0, Width, Height), 8, c);
+        }
+        var color = _kind == Kind.Close && _hover ? Color.White : Theme.Dim;
+        using var pen = new Pen(color, 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        float cx = Width / 2f, cy = Height / 2f;
+        switch (_kind)
+        {
+            case Kind.Min:
+                g.DrawLine(pen, cx - 6, cy, cx + 6, cy);
+                break;
+            case Kind.Max:
+                g.DrawRectangle(pen, cx - 6, cy - 6, 12, 12);
+                break;
+            default:
+                g.DrawLine(pen, cx - 5, cy - 5, cx + 5, cy + 5);
+                g.DrawLine(pen, cx + 5, cy - 5, cx - 5, cy + 5);
+                break;
+        }
+    }
+}
+
+internal sealed class Sidebar : Control
+{
+    private readonly MainForm _form;
+    private readonly List<UiTag> _tags = new();
+
+    public Sidebar(MainForm form)
+    {
+        _form = form;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.SupportsTransparentBackColor |
+                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        DoubleBuffered = true;
+    }
+
+    public void LayoutItems(List<NavItem> navs)
+    {
+        int y = 168;
+        foreach (var n in navs)
+        {
+            n.SetBounds(0, y, Width, 44);
+            y += 48;
+        }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        Theme.Quality(g);
+        using (var br = new LinearGradientBrush(new Rectangle(0, 0, Width, Height),
+                   Color.FromArgb(26, 16, 40), Color.FromArgb(11, 7, 17), 90f))
+            g.FillRectangle(br, ClientRectangle);
+
+        using (var pen = new Pen(Color.FromArgb(90, Theme.Line)))
+            g.DrawLine(pen, Width - 1, 0, Width - 1, Height);
+
+        Theme.Glow(g, new PointF(Width * 0.35f, 70), 160, Theme.Accent, 40);
+
+        // Logo
+        int lx = 24, ly = 26, lsz = 56;
+        var lr = new RectangleF(lx, ly, lsz, lsz);
+        if (Theme.Logo is { } logo)
+        {
+            var state = g.Save();
+            using var path = Theme.Round(lr, 16);
+            g.SetClip(path);
+            g.DrawImage(logo, lr);
+            g.Restore(state);
+            Theme.StrokeRound(g, lr, 16, Color.FromArgb(120, Theme.Accent));
+        }
+
+        // v1.12.0：中文标题与英文副标题统一居中在 logo 右侧那块宽度里，原来三行各用不同 x/宽度，看起来是歪的
+        float tx = lx + lsz + 14;
+        float tw = Math.Max(80, Width - tx - 6);
+        Theme.DrawText(g, "GTA6", Theme.Font(9f, true), Theme.Accent3, new RectangleF(tx, ly + 2, tw, 18), StringAlignment.Center);
+        Theme.DrawText(g, "蕾萌启动器", Theme.Font(12f, true), Theme.Text, new RectangleF(tx, ly + 19, tw, 26), StringAlignment.Center);
+        Theme.DrawText(g, "LEIMENG LAUNCHER", Theme.Font(5.2f, true), Theme.Mute, new RectangleF(tx, ly + 47, tw, 13), StringAlignment.Center);
+
+        // 分隔
+        using (var pen = new Pen(Color.FromArgb(70, Theme.Line)))
+            g.DrawLine(pen, 20, 118, Width - 20, 118);
+
+        Theme.DrawText(g, "导航", Theme.Font(8f, true), Theme.Mute, new RectangleF(26, 128, 120, 18));
+
+        // 底部状态
+        int by = Height - 140;
+        Theme.FillRound(g, new RectangleF(16, by, Width - 32, 112), 12, Color.FromArgb(120, 26, 18, 38));
+        Theme.StrokeRound(g, new RectangleF(16.5f, by + 0.5f, Width - 33, 111), 12, Color.FromArgb(80, Theme.Line));
+
+        var game = _form.Config.ResolvedGameDir();
+        bool ok = GameLocator.LooksLikeGame(game);
+        using (var dot = new SolidBrush(ok ? Theme.Ok : Theme.Warn))
+            g.FillEllipse(dot, 28, by + 17, 7, 7);
+        Theme.DrawText(g, ok ? "游戏目录已识别" : "游戏目录待设置", Theme.Font(8.5f, true),
+            ok ? Theme.Ok : Theme.Warn, new RectangleF(42, by + 10, Width - 60, 20));
+        Theme.DrawText(g, Path.GetFileName(game.TrimEnd('\\')) is { Length: > 0 } n ? n : "—",
+            Theme.Font(8f), Theme.Dim, new RectangleF(28, by + 32, Width - 50, 18));
+
+        // v1.28.3：四行按「启动游戏吧」的启动方式顺序（larp / Darner / Foxhound / ReVIctory）
+        var cfg = _form.Config;
+        // v1.31.0：改成读层表 —— 用户自己加的层也会出现在「已连接」里
+        var lines = AutoBoot.Choices
+            .Select(c => c.name.PadRight(10) + (AutoBoot.Available(c.mode, cfg) ? I18n.T("已连接") : I18n.T("缺失")))
+            .ToArray();
+        for (int i = 0; i < lines.Length; i++)
+            Theme.DrawText(g, lines[i], Theme.Font(7.8f), Theme.Mute, new RectangleF(28, by + 50 + i * 15, Width - 50, 15));
+
+        Theme.DrawText(g, $"v{AppPaths.LauncherVersion} · " + I18n.T("本机版"), Theme.Font(7.5f), Color.FromArgb(120, Theme.Mute),
+            new RectangleF(0, Height - 24, Width - 20, 16), StringAlignment.Far);
+    }
+}

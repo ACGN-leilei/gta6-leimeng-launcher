@@ -1,0 +1,98 @@
+# GTA6 蕾萌启动器 · LeiMeng Launcher
+
+> 给 GTA6 Xbox Series 版在 PC 上跑的开源兼容层做一个统一启动器：**一层一套参数、一条更新源、一个存档入口**。
+> 纯 WinForms 自绘暗色界面，单文件发布，全功能离线可用。当前版本 **v1.32.3**。
+
+![主界面](docs/layers-zh.png)
+
+---
+
+## 它解决什么问题
+
+larp / Darner / Foxhound / ReVIctory 这几个开源兼容层各有各的启动参数、各有各的配置文件、各有各的存档目录。手动切来切去很容易把 `--stream-budget` 写成 3977 又忘了改回来，或者一升级就把配色改崩。
+
+这个启动器把它们收进一个界面：
+
+- **启动游戏吧** —— 硬件检测与性能评级、自动选层、全屏 / 开场（跳过开场动画）、按键方案一键同步
+- **开源兼容层** —— 每层独立配置页、一键检查更新（内置版本对比 → 更新前自动备份 → 装完给优化与已知问题报告）、历史版本回滚、版本还原
+- **内置修改器** —— 功能开关写入 `trainer.json`、作弊码批量解锁、注入到当前运行层（游戏内 F5 呼出）
+- **存档管理器** —— 扫描各层 Xbox 存档容器、按层筛选、一键备份 / 导出 / 导入 / 复制到别的层、一键还原与删除
+- **模组管理器** —— 文件级覆盖 + 自动备份，男主角 / 女主角 / 双主角 / 车辆载具一键替换与还原，内置 RPF 打包工具与贴图替换
+- **关于启动器** —— 游戏本体 / 各层版本一览、界面语言切换
+
+## 支持的兼容层
+
+| 层 | 仓库 | 说明 |
+|---|---|---|
+| larp | [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp) | 主力层，参数最全（Series S 模式、帧生成、显存预算）|
+| Darner | [tyr0nsur/Darner](https://github.com/tyr0nsur/Darner) | 同一引擎改名新版，设置项与存档兼容 |
+| Foxhound | [readmet3xt-lab/foxhound](https://github.com/readmet3xt-lab/foxhound) | title profile 方式 |
+| ReVIctory | [ReTerryDavis/ReVIctory](https://github.com/ReTerryDavis/ReVIctory) | 早期实验层 |
+| 自定义层 | 任意 GitHub 仓库 | 「添加层」粘链接即可；也可「本地添加」识别本机已装好的目录，按该层原生配置文件自动生成设置页 |
+
+## 界面语言
+
+启动时自动识别本机语言：系统是中文就显示中文，其它语言显示英文。词典内置 **2116 条**，除写进文件的 README 模板与本机 PowerShell 脚本外，界面、日志、弹窗、右键菜单全部覆盖。
+
+也可以在「关于启动器 → 界面语言」里手动锁定，或用环境变量强制指定（方便测试）：
+
+```bat
+set LEIMENG_UI_LANG=en
+GTA6蕾萌启动器.exe
+```
+
+| 中文 | English |
+|---|---|
+| ![中文](docs/layers-zh.png) | ![English](docs/layers-en.png) |
+
+## 下载与运行
+
+到 [Releases](../../releases) 下最新版，二选一：
+
+- `GTA6LeiMengLauncher-v1.32.3-win-x64-standalone.zip` —— **推荐**，自带 .NET 运行时，解压双击即用（约 70 MB）
+- `GTA6LeiMengLauncher-v1.32.3-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（约 4.4 MB）
+
+启动器会在自己所在目录生成配置与数据（`launcher.config.json`、`layers.json`、`logs`、`saves-backup`、`layer-backup` …），**建议放在一个固定目录，不要放在游戏目录里**。
+
+首次运行点「检测游戏目录」指向你的 GTA6 Xbox 版解压目录（含 `game_scarlett_master.exe` 的那一层），之后启动器会自动识别各兼容层是否就绪。
+
+## 从源码构建
+
+需要 .NET 8 SDK（Windows）。
+
+```bat
+git clone https://github.com/<you>/<repo>.git
+cd <repo>\src\GTA6LeiMeng
+dotnet build -c Release -r win-x64 -t:Rebuild
+dotnet publish -c Release -r win-x64 -o ..\..\dist
+```
+
+要打成自带运行时的单文件：
+
+```bat
+dotnet publish -c Release -r win-x64 --self-contained true -o ..\..\dist-standalone
+```
+
+> 注意：`dotnet build` 报「0 个错误」不代表 dll 真的更新了 —— 本项目踩过 publish 打包旧代码的坑，改完代码请用 `-t:Rebuild`，或比对 `bin\Release\net8.0-windows\win-x64\*.dll` 的时间戳。
+
+## 目录结构
+
+```
+src/GTA6LeiMeng/
+  Core/        配置、各层启动与自检、存档、模组、RPF、i18n、更新服务
+  Controls/    自绘暗色控件（UiButton / UiCombo / 开关 / 列表）
+  Pages/       六个页面 + 各种对话框
+  Assets/      图标与启动画面
+dist/          编译好的单文件 exe
+docs/          截图
+```
+
+## 说明与免责
+
+- 本项目只是一个**启动器 / 管理器**：不含游戏本体、不含任何兼容层的二进制、不含游戏资源。
+- 各兼容层按各自的许可分发，请到上表对应仓库下载；启动器的「检查更新」只是调用 GitHub Releases API。
+- 与 Rockstar Games / Take-Two Interactive 无关。使用前请自行确认你拥有游戏本体的合法副本。
+
+## 许可
+
+[MIT](LICENSE)

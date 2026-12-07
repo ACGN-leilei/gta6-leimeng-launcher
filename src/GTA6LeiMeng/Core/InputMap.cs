@@ -1,0 +1,941 @@
+using System.Text.Json;
+
+namespace LeiMeng.Core;
+
+public sealed class InputAction
+{
+    public string Key = "";
+    public string Name = "";
+    public string Group = "";
+    public InputAction() { }
+    public InputAction(string key, string name, string group) { Key = key; Name = name; Group = group; }
+}
+
+/// <summary>
+/// 按键设置：键鼠 / Xbox 手柄映射到键鼠 / PS 手柄映射到键鼠。
+/// 键盘表与 Foxhound 的 controls.txt 双向互通（导入导出），三套表都存在 input.map.json。
+/// </summary>
+public sealed class InputMap
+{
+    public const string Keyboard = "keyboard";
+    public const string Xbox = "xbox";
+    public const string PlayStation = "ps";
+
+    public static readonly InputAction[] Actions =
+    {
+        new("move_up",    "前进",        "移动"),
+        new("move_down",  "后退",        "移动"),
+        new("move_left",  "左移",        "移动"),
+        new("move_right", "右移",        "移动"),
+        new("look_up",    "视角上",      "视角"),
+        new("look_down",  "视角下",      "视角"),
+        new("look_left",  "视角左",      "视角"),
+        new("look_right", "视角右",      "视角"),
+        new("menu",       "菜单 / 暂停", "界面"),
+        new("view",       "切换视角",    "界面"),
+        new("up",         "向上",        "界面"),
+        new("down",       "向下",        "界面"),
+        new("left",       "向左",        "界面"),
+        new("right",      "向右",        "界面"),
+        new("a",          "确认 / 互动", "动作"),
+        new("b",          "取消 / 返回", "动作"),
+        new("x",          "动作 X",      "动作"),
+        new("y",          "动作 Y",      "动作"),
+        new("lb",         "左肩键",      "扳机"),
+        new("rb",         "右肩键",      "扳机"),
+        new("lt",         "左扳机",      "扳机"),
+        new("rt",         "右扳机",      "扳机"),
+        new("ls",         "左摇杆按下",  "摇杆"),
+        new("rs",         "右摇杆按下",  "摇杆"),
+    };
+
+    /// <summary>Xbox 手柄：把每个手柄按钮映射到一个键鼠输入。</summary>
+    public static readonly InputAction[] XboxActions =
+    {
+        new("xA",      "A",             "按钮"),
+        new("xB",      "B",             "按钮"),
+        new("xX",      "X",             "按钮"),
+        new("xY",      "Y",             "按钮"),
+        new("xLB",     "LB 左肩键",     "肩键扳机"),
+        new("xRB",     "RB 右肩键",     "肩键扳机"),
+        new("xLT",     "LT 左扳机",     "肩键扳机"),
+        new("xRT",     "RT 右扳机",     "肩键扳机"),
+        new("xLS",     "LS 左摇杆按下", "摇杆"),
+        new("xRS",     "RS 右摇杆按下", "摇杆"),
+        new("xStart",  "Start / 菜单",  "系统"),
+        new("xBack",   "Back / 视角",   "系统"),
+        new("xDpadUp", "方向键 上",     "方向键"),
+        new("xDpadDn", "方向键 下",     "方向键"),
+        new("xDpadLf", "方向键 左",     "方向键"),
+        new("xDpadRt", "方向键 右",     "方向键"),
+        new("xStickL", "左摇杆 推杆",   "摇杆"),
+        new("xStickR", "右摇杆 推杆",   "摇杆"),
+    };
+
+    /// <summary>PS 手柄：把每个 DualSense 按钮映射到一个键鼠输入。</summary>
+    public static readonly InputAction[] PsActions =
+    {
+        new("pCross",    "× 交叉",       "按钮"),
+        new("pCircle",   "○ 圆圈",       "按钮"),
+        new("pSquare",   "□ 方块",       "按钮"),
+        new("pTriangle", "△ 三角",       "按钮"),
+        new("pL1",       "L1",           "肩键扳机"),
+        new("pR1",       "R1",           "肩键扳机"),
+        new("pL2",       "L2",           "肩键扳机"),
+        new("pR2",       "R2",           "肩键扳机"),
+        new("pL3",       "L3 左摇杆按下", "摇杆"),
+        new("pR3",       "R3 右摇杆按下", "摇杆"),
+        new("pOptions",  "Options",      "系统"),
+        new("pCreate",   "Create",       "系统"),
+        new("pDpadUp",   "方向键 上",    "方向键"),
+        new("pDpadDn",   "方向键 下",    "方向键"),
+        new("pDpadLf",   "方向键 左",    "方向键"),
+        new("pDpadRt",   "方向键 右",    "方向键"),
+        new("pStickL",   "左摇杆 推杆",  "摇杆"),
+        new("pStickR",   "右摇杆 推杆",  "摇杆"),
+    };
+
+    /// <summary>键鼠可选输入。</summary>
+    public static readonly string[] KeyCandidates =
+    {
+        "未绑定", "鼠标移动", "鼠标左键", "鼠标右键", "鼠标中键", "鼠标侧键1", "鼠标侧键2", "滚轮上", "滚轮下",
+        "W", "A", "S", "D", "Q", "E", "R", "F", "V", "T", "G", "X", "Y", "Z", "C",
+        "1", "2", "3", "4", "5", "6",
+        "LShift", "LCtrl", "LAlt", "Space", "Tab", "Enter", "Esc", "Backspace",
+        "↑", "↓", "←", "→", "Home", "End", "PgUp", "PgDn",
+    };
+
+    public Dictionary<string, string> KeyboardMap { get; set; } = new();
+    public Dictionary<string, string> XboxMap { get; set; } = new();
+    public Dictionary<string, string> PsMap { get; set; } = new();
+    public double Sensitivity { get; set; } = 1.0;
+    public double Deadzone { get; set; } = 0.2;
+    public bool InvertY { get; set; }
+    public bool MouseLook { get; set; } = true;
+
+    private static readonly JsonSerializerOptions Opts = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    public static string File => Path.Combine(AppPaths.BaseDir, "input.map.json");
+
+    public static InputMap Load()
+    {
+        InputMap? m = null;
+        try
+        {
+            if (System.IO.File.Exists(File))
+                m = JsonSerializer.Deserialize<InputMap>(System.IO.File.ReadAllText(File), Opts);
+        }
+        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("读取 input.map.json 失败：") + ex.Message); }
+        m ??= new InputMap();
+        m.FillMissing();
+        return m;
+    }
+
+    public void Save()
+    {
+        try { System.IO.File.WriteAllText(File, JsonSerializer.Serialize(this, Opts)); }
+        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("保存 input.map.json 失败：") + ex.Message); }
+    }
+
+    public static InputAction[] ActionsOf(string device) => device switch
+    {
+        Xbox => XboxActions,
+        PlayStation => PsActions,
+        _ => Actions
+    };
+
+    public Dictionary<string, string> MapOf(string device)
+    {
+        var map = device switch
+        {
+            Xbox => XboxMap,
+            PlayStation => PsMap,
+            _ => KeyboardMap
+        };
+        return map;
+    }
+
+    public static string DeviceName(string device) => device switch
+    {
+        Xbox => "Xbox 手柄",
+        PlayStation => "PS 手柄",
+        _ => "键鼠"
+    };
+
+    private void FillMissing()
+    {
+        var kd = FoxhoundDefaults();
+        foreach (var a in Actions)
+            if (!KeyboardMap.ContainsKey(a.Key)) KeyboardMap[a.Key] = kd.TryGetValue(a.Key, out var v) ? v : "未绑定";
+
+        var xd = new Dictionary<string, string>
+        {
+            ["xA"] = "Enter", ["xB"] = "Esc", ["xX"] = "R", ["xY"] = "F",
+            ["xLB"] = "Q", ["xRB"] = "E", ["xLT"] = "鼠标右键", ["xRT"] = "鼠标左键",
+            ["xLS"] = "LShift", ["xRS"] = "V", ["xStart"] = "Esc", ["xBack"] = "Tab",
+            ["xDpadUp"] = "↑", ["xDpadDn"] = "↓", ["xDpadLf"] = "←", ["xDpadRt"] = "→",
+            ["xStickL"] = "W", ["xStickR"] = "鼠标移动"
+        };
+        foreach (var a in XboxActions)
+            if (!XboxMap.ContainsKey(a.Key)) XboxMap[a.Key] = xd.TryGetValue(a.Key, out var v) ? v : "未绑定";
+
+        var pd = new Dictionary<string, string>
+        {
+            ["pCross"] = "Enter", ["pCircle"] = "Esc", ["pSquare"] = "R", ["pTriangle"] = "F",
+            ["pL1"] = "Q", ["pR1"] = "E", ["pL2"] = "鼠标右键", ["pR2"] = "鼠标左键",
+            ["pL3"] = "LShift", ["pR3"] = "V", ["pOptions"] = "Esc", ["pCreate"] = "Tab",
+            ["pDpadUp"] = "↑", ["pDpadDn"] = "↓", ["pDpadLf"] = "←", ["pDpadRt"] = "→",
+            ["pStickL"] = "W", ["pStickR"] = "鼠标移动"
+        };
+        foreach (var a in PsActions)
+            if (!PsMap.ContainsKey(a.Key)) PsMap[a.Key] = pd.TryGetValue(a.Key, out var v) ? v : "未绑定";
+    }
+
+    public void ResetDevice(string device)
+    {
+        MapOf(device).Clear();
+        FillMissing();
+    }
+
+    // ---------------- Foxhound controls.txt 互通 ----------------
+
+    /// <summary>Foxhound controls.txt 里的手柄按钮名 → 本表按键名。</summary>
+    public static readonly (string Game, string Key)[] FoxhoundXboxPairs =
+    {
+        ("a", "xA"), ("b", "xB"), ("x", "xX"), ("y", "xY"),
+        ("lb", "xLB"), ("rb", "xRB"), ("lt", "xLT"), ("rt", "xRT"),
+        ("ls", "xLS"), ("rs", "xRS"), ("menu", "xStart"), ("view", "xBack"),
+        ("up", "xDpadUp"), ("down", "xDpadDn"), ("left", "xDpadLf"), ("right", "xDpadRt"),
+    };
+
+    /// <summary>从游戏（Foxhound controls.txt）读出手柄按键 → 键鼠的实际绑定。</summary>
+    public (bool ok, string message) ImportXboxFromGame()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(FoxhoundControlsPath))
+                return (false, "没找到游戏键位文件：" + FoxhoundControlsPath);
+            int n = 0;
+            foreach (var raw in System.IO.File.ReadAllLines(FoxhoundControlsPath))
+            {
+                var parts = raw.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 2) continue;
+                var key = "";
+                foreach (var pair in FoxhoundXboxPairs)
+                    if (pair.Game == parts[0]) { key = pair.Key; break; }
+                if (key.Length == 0) continue;
+                if (!int.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out var vk)) continue;
+                XboxMap[key] = VkName(vk);
+                n++;
+            }
+            if (n == 0) return (false, "文件里没有手柄按键行");
+            Save();
+            return (true, LeiMeng.Core.I18n.F("已从游戏读取 {0} 项 Xbox 按键", (n)));
+        }
+        catch (Exception ex) { return (false, "读取失败：" + ex.Message); }
+    }
+
+    /// <summary>把手柄映射写回游戏 controls.txt（先备份），只改 VK，保留第三列标志位。</summary>
+    public (bool ok, string message) ExportXboxToGame()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(FoxhoundControlsPath))
+                return (false, "没找到游戏键位文件：" + FoxhoundControlsPath);
+            var lines = System.IO.File.ReadAllLines(FoxhoundControlsPath).ToList();
+            System.IO.File.Copy(FoxhoundControlsPath, FoxhoundControlsPath + ".leimeng.bak", true);
+            int n = 0;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var parts = lines[i].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 2) continue;
+                var key = "";
+                foreach (var pair in FoxhoundXboxPairs)
+                    if (pair.Game == parts[0]) { key = pair.Key; break; }
+                if (key.Length == 0) continue;
+                if (!XboxMap.TryGetValue(key, out var name) || string.IsNullOrWhiteSpace(name) || name == "未绑定") continue;
+                if (!KeyToVk.TryGetValue(name, out var vk)) continue;
+                parts[1] = vk.ToString("X2");
+                lines[i] = string.Join(' ', parts);
+                n++;
+            }
+            System.IO.File.WriteAllLines(FoxhoundControlsPath, lines);
+            return n > 0
+                ? (true, LeiMeng.Core.I18n.F("已写回 {0} 项 Xbox 按键到游戏（原文件备份 controls.txt.leimeng.bak）", (n)))
+                : (false, "没有可写回的按键");
+        }
+        catch (Exception ex) { return (false, "写回失败：" + ex.Message); }
+    }
+
+    private static readonly Dictionary<string, int> KeyToVk = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Backspace"] = 0x08, ["Tab"] = 0x09, ["Enter"] = 0x0D, ["Esc"] = 0x1B, ["Space"] = 0x20,
+        ["↑"] = 0x26, ["↓"] = 0x28, ["←"] = 0x25, ["→"] = 0x27,
+        ["LShift"] = 0x10, ["LCtrl"] = 0x11, ["LAlt"] = 0x12,
+        ["Q"] = 0x51, ["W"] = 0x57, ["E"] = 0x45, ["R"] = 0x52, ["T"] = 0x54, ["Y"] = 0x59,
+        ["A"] = 0x41, ["S"] = 0x53, ["D"] = 0x44, ["F"] = 0x46, ["G"] = 0x47, ["H"] = 0x48,
+        ["X"] = 0x58, ["C"] = 0x43, ["V"] = 0x56, ["Z"] = 0x5A,
+        ["1"] = 0x31, ["2"] = 0x32, ["3"] = 0x33, ["4"] = 0x34, ["5"] = 0x35, ["6"] = 0x36,
+        ["Home"] = 0x24, ["End"] = 0x23, ["PgUp"] = 0x21, ["PgDn"] = 0x22,
+        ["鼠标左键"] = 0x01, ["鼠标右键"] = 0x02, ["鼠标中键"] = 0x04, ["鼠标移动"] = 0x00
+    };
+
+    public static string VkName(int vk)
+    {
+        foreach (var kv in KeyToVk)
+            if (kv.Value == vk && vk != 0x00) return kv.Key;
+        return vk == 0 ? "未绑定" : "VK_" + vk.ToString("X2");
+    }
+
+    public static string FoxhoundControlsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "foxhound", "controls.txt");
+
+    /// <summary>默认键位来自 Foxhound controls.txt；读不到时用内置默认。</summary>
+    public static Dictionary<string, string> FoxhoundDefaults()
+    {
+        var map = FallbackDefaults();
+        try
+        {
+            if (!System.IO.File.Exists(FoxhoundControlsPath)) return map;
+            foreach (var raw in System.IO.File.ReadAllLines(FoxhoundControlsPath))
+            {
+                var parts = raw.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 2) continue;
+                if (parts[0] is "mouse" or "sensitivity" or "invert_y" or "deadzone" or "curve" or "full_at") continue;
+                if (!int.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out var vk)) continue;
+                map[parts[0]] = VkName(vk);
+            }
+        }
+        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("读取 Foxhound 键位失败：") + ex.Message); }
+        return map;
+    }
+
+    private static Dictionary<string, string> FallbackDefaults() => new()
+    {
+        ["menu"] = "Esc", ["view"] = "Tab", ["a"] = "Enter", ["b"] = "Backspace",
+        ["x"] = "X", ["y"] = "Y", ["up"] = "↑", ["down"] = "↓", ["left"] = "←", ["right"] = "→",
+        ["lb"] = "Q", ["rb"] = "E", ["ls"] = "F", ["rs"] = "H", ["lt"] = "Z", ["rt"] = "C",
+        ["move_up"] = "W", ["move_down"] = "S", ["move_left"] = "A", ["move_right"] = "D",
+        ["look_up"] = "I", ["look_down"] = "K", ["look_left"] = "J", ["look_right"] = "L"
+    };
+
+    /// <summary>把 Foxhound 的 26 行键位读进键盘表。</summary>
+    public (bool ok, string message) ImportFoxhound()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(FoxhoundControlsPath)) return (false, "没有找到 Foxhound 键位文件：" + FoxhoundControlsPath);
+            var map = FoxhoundDefaults();
+            int n = 0;
+            foreach (var a in Actions)
+                if (map.TryGetValue(a.Key, out var v)) { KeyboardMap[a.Key] = v; n++; }
+            Save();
+            return (true, LeiMeng.Core.I18n.F("已从 Foxhound 读取 {0} 项键位", (n)));
+        }
+        catch (Exception ex) { return (false, "导入失败：" + ex.Message); }
+    }
+
+    /// <summary>把键盘表写回 Foxhound controls.txt，让 Foxhound 层也用同一套键位。</summary>
+    public (bool ok, string message) ExportFoxhound()
+    {
+        try
+        {
+            var lines = new List<string>();
+            foreach (var a in Actions)
+            {
+                if (!KeyboardMap.TryGetValue(a.Key, out var name)) continue;
+                if (!KeyToVk.TryGetValue(name, out var vk)) vk = 0;
+                lines.Add($"{a.Key} {vk:X2} 00");
+            }
+            lines.Add("mouse " + (MouseLook ? "1" : "0"));
+            lines.Add("sensitivity " + Sensitivity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            lines.Add("invert_y " + (InvertY ? "1" : "0"));
+            lines.Add("deadzone " + Deadzone.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            lines.Add("curve 1");
+            lines.Add("full_at 1200");
+
+            var dir = Path.GetDirectoryName(FoxhoundControlsPath)!;
+            Directory.CreateDirectory(dir);
+            if (System.IO.File.Exists(FoxhoundControlsPath))
+                System.IO.File.Copy(FoxhoundControlsPath, FoxhoundControlsPath + ".leimeng.bak", true);
+            System.IO.File.WriteAllLines(FoxhoundControlsPath, lines);
+            return (true, "已写入 Foxhound 键位（原文件备份为 controls.txt.leimeng.bak）");
+        }
+        catch (Exception ex) { return (false, "写入失败：" + ex.Message); }
+    }
+
+    // ---------------- v1.27.0：larp controls.ini 互通 ----------------
+    // larp 的键位文件是 E:\Larp\controls.ini，格式「name = value」，值是 SHIFT / CTRL / SPACE 这类大写记号或单字母；
+    // 和 victory 的「name VK 00」完全不同，也和 Darner 的「按钮 = 键1, 键2」不同，所以单独一套读写。
+
+    /// <summary>larp 的程序目录；对话框读到 AppConfig.LarpDir 后同步过来（默认 E:\Larp）。</summary>
+    public static string LarpDir { get; set; } = @"E:\Larp";
+
+    public static string LarpControlsPath => Path.Combine(LarpDir, "controls.ini");
+
+    /// <summary>v1.28.4：larp 的语义项 → 本表键名。只保留语义真的对得上的几项 ——
+    /// 以前 jump→x（近战）、crouch→ls、sprint→rs、reload→rb 都是硬凑，写进去会把 larp 自带的
+    /// jump=SPACE / crouch=CTRL / sprint=SHIFT / reload=R 顶成怪键，用户按空格就不跳了。
+    /// 没列进来的（confirm / cancel / enter_vehicle / weapon_wheel / look_behind / pause / map …）
+    /// 一律保留 controls.example.ini 的默认值，按 M 出地图靠的就是这一条。</summary>
+    public static readonly (string Game, string Key)[] LarpPairs =
+    {
+        ("move_up", "move_up"), ("move_down", "move_down"), ("move_left", "move_left"), ("move_right", "move_right"),
+        ("jump", "a"), ("interact", "y"), ("cover", "lb"), ("crouch", "b"),
+        ("aim_key", "lt"), ("menu", "menu"),
+        ("dpad_up", "up"), ("dpad_down", "down"), ("dpad_left", "left"), ("dpad_right", "right"),
+        // view / shoot_key 故意不写：我们表里 view = Tab、shoot_key = C，会把 larp 的 weapon_wheel = TAB
+        // 和 look_behind = C 顶掉，按 Tab 变成切视角、按 C 变成开枪 —— 保留 larp 自带的 V 与 X
+    };
+
+    /// <summary>v1.28.4：larp 认的全部键（等于它自带 controls.example.ini 的内容）。
+    /// controls.example.ini 不在时用它兜底生成 controls.ini。</summary>
+    public static readonly (string Name, string Value)[] LarpDefaults =
+    {
+        ("sensitivity", "1.0"), ("invert_y", "0"), ("wheel_invert", "0"), ("vehicle_auto_center", "1"),
+        ("move_up", "W"), ("move_down", "S"), ("move_left", "A"), ("move_right", "D"),
+        ("sprint", "SHIFT"), ("confirm", "ENTER"), ("jump", "SPACE"), ("reload", "R"),
+        ("cancel", "BACKSPACE"), ("enter_vehicle", "F"), ("interact", "E"), ("weapon_wheel", "TAB"),
+        ("cover", "Q"), ("crouch", "CTRL"), ("look_behind", "C"), ("view", "V"),
+        ("menu", "ESC"), ("pause", "P"), ("map", "M"), ("aim_key", "Z"), ("shoot_key", "X"),
+        ("dpad_up", "UP"), ("dpad_down", "DOWN"), ("dpad_left", "LEFT"), ("dpad_right", "RIGHT"),
+    };
+
+    /// <summary>v1.28.4：确保 larp 的 controls.ini 存在 —— larp 没有这个文件就不读键鼠映射，
+    /// 直接退回内置默认（M 不是地图、空格不跳）。已有就不动，绝不覆盖用户改过的键。
+    /// 基底优先用 larp 自带的 controls.example.ini（连注释一起搬），没有就用 LarpDefaults。</summary>
+    public static (bool ok, string message) EnsureLarpControls(string? dir = null)
+    {
+        try
+        {
+            var d = string.IsNullOrWhiteSpace(dir) ? LarpDir : dir!;
+            var path = Path.Combine(d, "controls.ini");
+            if (System.IO.File.Exists(path)) return (true, "controls.ini 已存在，没动它");
+            Directory.CreateDirectory(d);
+            var example = Path.Combine(d, "controls.example.ini");
+            if (System.IO.File.Exists(example))
+            {
+                System.IO.File.Copy(example, path, false);
+                return (true, "已按 controls.example.ini 生成 controls.ini（map = M / jump = SPACE 全在）");
+            }
+            var lines = new List<string> { "; larp controls.ini（由蕾萌启动器生成，基底 = larp 自带默认键位）" };
+            foreach (var (n, v) in LarpDefaults) lines.Add(n + " = " + v);
+            System.IO.File.WriteAllText(path, string.Join("\n", lines) + "\n");
+            return (true, "已生成默认 controls.ini（共 " + LarpDefaults.Length + " 项）");
+        }
+        catch (Exception ex) { return (false, "生成 larp controls.ini 失败：" + ex.Message); }
+    }
+
+    private static string FromLarpToken(string v)
+    {
+        var t = (v ?? "").Trim();
+        var up = t.ToUpperInvariant();
+        switch (up)
+        {
+            case "SHIFT": return "LShift";
+            case "CTRL": case "CONTROL": return "LCtrl";
+            case "ALT": return "LAlt";
+            case "SPACE": return "Space";
+            case "ENTER": case "RETURN": return "Enter";
+            case "TAB": return "Tab";
+            case "ESC": case "ESCAPE": return "Esc";
+            case "BACKSPACE": return "Backspace";
+            case "UP": return "↑";
+            case "DOWN": return "↓";
+            case "LEFT": return "←";
+            case "RIGHT": return "→";
+            case "LMB": case "MOUSE1": return "鼠标左键";
+            case "RMB": case "MOUSE2": return "鼠标右键";
+            case "MMB": case "MOUSE3": return "鼠标中键";
+        }
+        return t.Length == 1 ? t.ToUpperInvariant() : "";
+    }
+
+    /// <summary>本表键名 → larp 的记号；返回 null 表示 larp 认不了（例如鼠标侧键）。</summary>
+    private static string? ToLarpToken(string name)
+    {
+        switch (name)
+        {
+            case "LShift": return "SHIFT";
+            case "LCtrl": return "CTRL";
+            case "LAlt": return "ALT";
+            case "Space": return "SPACE";
+            case "Enter": return "ENTER";
+            case "Tab": return "TAB";
+            case "Esc": return "ESC";
+            case "Backspace": return "BACKSPACE";
+            case "↑": return "UP";
+            case "↓": return "DOWN";
+            case "←": return "LEFT";
+            case "→": return "RIGHT";
+            case "鼠标左键": return "LMB";
+            case "鼠标右键": return "RMB";
+            case "鼠标中键": return "MMB";
+        }
+        return name.Length == 1 ? name.ToUpperInvariant() : null;
+    }
+
+    public (bool ok, string message) ImportLarp()
+    {
+        try
+        {
+            // v1.28.4：缺文件先按 controls.example.ini 生成，再读
+            EnsureLarpControls();
+            if (!System.IO.File.Exists(LarpControlsPath))
+                return (false, "larp 的 controls.ini 生成失败，路径：" + LarpControlsPath);
+            int n = 0;
+            foreach (var raw in System.IO.File.ReadAllLines(LarpControlsPath))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#") || line.StartsWith(";")) continue;
+                var eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                var name = line.Substring(0, eq).Trim().ToLowerInvariant();
+                var val = line.Substring(eq + 1).Trim();
+                if (name == "sensitivity")
+                {
+                    if (double.TryParse(val, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0) Sensitivity = s;
+                    continue;
+                }
+                if (name == "invert_y") { InvertY = val == "1" || val.Equals("true", StringComparison.OrdinalIgnoreCase); continue; }
+                var key = "";
+                foreach (var pair in LarpPairs)
+                    if (pair.Game == name) { key = pair.Key; break; }
+                if (key.Length == 0) continue;
+                var ours = FromLarpToken(val);
+                if (ours.Length == 0) continue;
+                KeyboardMap[key] = ours;
+                n++;
+            }
+            Save();
+            return (true, "已从 larp 读取 " + n + " 项键位（controls.ini）");
+        }
+        catch (Exception ex) { return (false, "导入 larp 键位失败：" + ex.Message); }
+    }
+
+    public (bool ok, string message) ExportLarp()
+    {
+        try
+        {
+            // v1.28.4：文件不存在时先以 larp 自带 controls.example.ini 为基底生成 ——
+            // 只写我们这几项会把 map / pause / enter_vehicle / weapon_wheel / look_behind / sensitivity 全丢掉
+            EnsureLarpControls();
+            var lines = new List<string>();
+            if (System.IO.File.Exists(LarpControlsPath))
+                lines.AddRange(System.IO.File.ReadAllLines(LarpControlsPath));
+            else
+                lines.Add("; larp controls.ini");
+
+            int n = 0;
+            foreach (var pair in LarpPairs)
+            {
+                if (!KeyboardMap.TryGetValue(pair.Key, out var ours)) continue;
+                if (string.IsNullOrWhiteSpace(ours) || ours == "未绑定") continue;
+                var token = ToLarpToken(ours);
+                if (token == null) continue;
+                var newLine = pair.Game + " = " + token;
+                var idx = lines.FindIndex(l => l.Trim().Length > 0 && !l.Trim().StartsWith("#") && !l.Trim().StartsWith(";")
+                    && l.Substring(0, Math.Max(0, l.IndexOf('='))).Trim().Equals(pair.Game, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0) lines[idx] = newLine; else lines.Add(newLine);
+                n++;
+            }
+            // larp 认 sensitivity / invert_y 这两行，顺手写回去
+            void Put(string name, string val)
+            {
+                var idx = lines.FindIndex(l => l.Trim().Length > 0 && !l.Trim().StartsWith("#") && !l.Trim().StartsWith(";")
+                    && l.Substring(0, Math.Max(0, l.IndexOf('='))).Trim().Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0) lines[idx] = name + " = " + val; else lines.Add(name + " = " + val);
+            }
+            Put("sensitivity", Sensitivity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            Put("invert_y", InvertY ? "1" : "0");
+
+            // v1.28.4：清理早期版本写坏的冲突项 —— 同一个键被两个语义项抢，
+            // 按下去只可能触发其中一个，必须交回 larp 自己的默认值
+            string Val(string line) { var i = line.IndexOf('='); return i < 0 ? "" : line.Substring(i + 1).Trim(); }
+            int Idx(string name) => lines.FindIndex(l => l.Trim().Length > 0 && !l.Trim().StartsWith("#") && !l.Trim().StartsWith(";")
+                && l.Substring(0, Math.Max(0, l.IndexOf('='))).Trim().Equals(name, StringComparison.OrdinalIgnoreCase));
+            var vi = Idx("view"); var wi = Idx("weapon_wheel");
+            if (vi >= 0 && wi >= 0 && Val(lines[vi]).Length > 0 && Val(lines[vi]).Equals(Val(lines[wi]), StringComparison.OrdinalIgnoreCase))
+                lines[vi] = "view = V";
+            var si = Idx("shoot_key"); var li = Idx("look_behind");
+            if (si >= 0 && li >= 0 && Val(lines[si]).Length > 0 && Val(lines[si]).Equals(Val(lines[li]), StringComparison.OrdinalIgnoreCase))
+                lines[si] = "shoot_key = X";
+
+            var dir = Path.GetDirectoryName(LarpControlsPath)!;
+            Directory.CreateDirectory(dir);
+            if (System.IO.File.Exists(LarpControlsPath))
+                System.IO.File.Copy(LarpControlsPath, LarpControlsPath + ".leimeng.bak", true);
+            System.IO.File.WriteAllText(LarpControlsPath, string.Join("\n", lines) + "\n");
+            return (true, "已写回 larp " + n + " 项键位（controls.ini，原文件备份 .leimeng.bak）");
+        }
+        catch (Exception ex) { return (false, "写回 larp 键位失败：" + ex.Message); }
+    }
+
+    // ---------------- v1.14.0：ReVIctory / Darner 键位互通 ----------------
+
+    /// <summary>ReVIctory 与 Foxhound 是同一份 victory 二进制，controls.txt 格式完全一样（name VK 00），
+    /// 只是按程序名放在自己目录下：%LOCALAPPDATA%\revictory\controls.txt。</summary>
+    public static string RevictoryControlsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "revictory", "controls.txt");
+
+    /// <summary>Darner 的数据目录；启动器读到 DarnerHome 后同步过来（默认 E:\Darner-Data）。</summary>
+    public static string DarnerHome { get; set; } = @"E:\Darner-Data";
+
+    /// <summary>Darner 的键位文件：每行「按钮 = 键1, 键2」，另有 Sensitivity 一行。</summary>
+    public static string DarnerBindingsPath => Path.Combine(DarnerHome, "bindings.ini");
+
+    /// <summary>Darner bindings.ini 的按钮名 → 本表键位名（Darner 没有独立视角键，鼠标本身就控视角）。</summary>
+    public static readonly (string Game, string Key)[] DarnerPairs =
+    {
+        ("MoveUp", "move_up"), ("MoveDown", "move_down"), ("MoveLeft", "move_left"), ("MoveRight", "move_right"),
+        ("A", "a"), ("B", "b"), ("X", "x"), ("Y", "y"),
+        ("LB", "lb"), ("RB", "rb"), ("LT", "lt"), ("RT", "rt"), ("LS", "ls"), ("RS", "rs"),
+        ("Menu", "menu"), ("View", "view"),
+        ("DpadUp", "up"), ("DpadDown", "down"), ("DpadLeft", "left"), ("DpadRight", "right"),
+    };
+
+    /// <summary>本表的按键名 → Darner 的叫法（大小写与拼写都不一样）。</summary>
+    private static readonly Dictionary<string, string> ToDarnerName = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["鼠标左键"] = "Mouse1", ["鼠标右键"] = "Mouse2", ["鼠标中键"] = "Mouse3",
+        ["LShift"] = "Shift", ["LCtrl"] = "Ctrl", ["LAlt"] = "Alt",
+        ["↑"] = "Up", ["↓"] = "Down", ["←"] = "Left", ["→"] = "Right",
+    };
+
+    private static string? ToDarner(string ours)
+    {
+        if (ours == "鼠标移动" || ours == "未绑定") return null;   // Darner 没有「鼠标移动」这个键位
+        return ToDarnerName.TryGetValue(ours, out var v) ? v : ours;
+    }
+
+    private static string? FromDarner(string game)
+    {
+        foreach (var kv in ToDarnerName)
+            if (string.Equals(kv.Value, game, StringComparison.OrdinalIgnoreCase)) return kv.Key;
+        return game;
+    }
+
+    /// <summary>把 Darner bindings.ini 的键位读进键盘表。</summary>
+    public (bool ok, string message) ImportDarner()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(DarnerBindingsPath)) return (false, "没有找到 Darner 键位文件：" + DarnerBindingsPath);
+            int n = 0;
+            foreach (var raw in System.IO.File.ReadAllLines(DarnerBindingsPath))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                var name = line.Substring(0, eq).Trim();
+                string key = "";
+                foreach (var pair in DarnerPairs)
+                    if (string.Equals(pair.Game, name, StringComparison.OrdinalIgnoreCase)) { key = pair.Key; break; }
+                if (key.Length == 0) continue;
+                var first = line.Substring(eq + 1).Split(',')[0].Trim();
+                var ours = FromDarner(first);
+                if (ours == null) continue;
+                KeyboardMap[key] = ours;
+                n++;
+            }
+            if (n == 0) return (false, "bindings.ini 里没有能识别的按键行");
+            Save();
+            return (true, "已从 Darner 读取 " + n + " 项键位");
+        }
+        catch (Exception ex) { return (false, "读取失败：" + ex.Message); }
+    }
+
+    /// <summary>把键盘表写回 Darner bindings.ini（先备份，注释与其他行原样保留）。</summary>
+    public (bool ok, string message) ExportDarner()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(DarnerBindingsPath)) return (false, "没有找到 Darner 键位文件：" + DarnerBindingsPath);
+            var lines = System.IO.File.ReadAllLines(DarnerBindingsPath).ToList();
+            System.IO.File.Copy(DarnerBindingsPath, DarnerBindingsPath + ".leimeng.bak", true);
+            int n = 0;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i].Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                var name = line.Substring(0, eq).Trim();
+                string key = "";
+                foreach (var pair in DarnerPairs)
+                    if (string.Equals(pair.Game, name, StringComparison.OrdinalIgnoreCase)) { key = pair.Key; break; }
+                if (key.Length == 0) continue;
+                if (!KeyboardMap.TryGetValue(key, out var ours) || string.IsNullOrWhiteSpace(ours) || ours == "未绑定") continue;
+                var dn = ToDarner(ours);
+                if (dn == null) continue;
+                lines[i] = name + " = " + dn;
+                n++;
+            }
+            System.IO.File.WriteAllLines(DarnerBindingsPath, lines);
+            return n > 0
+                ? (true, "已写回 " + n + " 项到 Darner（备份 bindings.ini.leimeng.bak）")
+                : (false, "没有可写回的按键");
+        }
+        catch (Exception ex) { return (false, "写回失败：" + ex.Message); }
+    }
+
+    // ---------------- v1.19.0：按「当前生效的层」读写手柄键位 ----------------
+
+    /// <summary>bindings.ini 的按钮名 → 本表手柄按键名（xA / xLB / xDpadUp …）。</summary>
+    public static readonly (string Game, string Key)[] DarnerPadPairs =
+    {
+        ("A", "xA"), ("B", "xB"), ("X", "xX"), ("Y", "xY"),
+        ("LB", "xLB"), ("RB", "xRB"), ("LT", "xLT"), ("RT", "xRT"),
+        ("LS", "xLS"), ("RS", "xRS"), ("Menu", "xStart"), ("View", "xBack"),
+        ("DpadUp", "xDpadUp"), ("DpadDown", "xDpadDn"), ("DpadLeft", "xDpadLf"), ("DpadRight", "xDpadRt"),
+    };
+
+    /// <summary>当前启动方式用的是哪个层：darner / foxhound / revictory。</summary>
+    public static string LayerOf(AppConfig cfg) => cfg.BootChoice switch
+    {
+        "foxhound" => "foxhound",
+        "revictory" => "revictory",
+        "larp" => "larp",
+        _ => "darner",
+    };
+
+    public static string LayerLabel(string layer) => layer switch
+    {
+        "foxhound" => "Foxhound",
+        "revictory" => "ReVIctory",
+        "larp" => "larp",
+        _ => "Darner",
+    };
+
+    /// <summary>当前层实际读的是哪个键位文件（给界面显示用）。</summary>
+    public static string LayerPath(string layer) => layer switch
+    {
+        "foxhound" => FoxhoundControlsPath,
+        "revictory" => RevictoryControlsPath,
+        "larp" => LarpControlsPath,
+        _ => DarnerBindingsPath,
+    };
+
+    /// <summary>v1.19.0：从「当前生效的层」读手柄按钮键位 —— 界面显示必须等于游戏实际。
+    /// 之前一直只读 Foxhound 的 controls.txt，而用户在 Darner 层玩，两边永远对不上。</summary>
+    public (bool ok, string message) ImportXboxFromLayer(AppConfig cfg) => ImportXboxFromLayerName(LayerOf(cfg));
+
+    /// <summary>v1.28.5：按层名读手柄键位 —— 按键设置里的「读取兼容层方案」用它，
+    /// 不用先把启动方式切过去。层名取 larp / darner / foxhound / revictory。</summary>
+    public (bool ok, string message) ImportXboxFromLayerName(string layer)
+    {
+        // larp 没有手柄按钮表：它的 controls.ini 是「语义动作 = 键」的键鼠映射，走 ImportLarp
+        if (layer == "larp") return (false, "larp 层读的是 controls.ini 的键鼠映射，请用「从 larp 读」那一项");
+        try
+        {
+            int n = 0;
+            if (layer == "darner")
+            {
+                if (!System.IO.File.Exists(DarnerBindingsPath)) return (false, "没找到 Darner 键位文件：" + DarnerBindingsPath);
+                foreach (var raw in System.IO.File.ReadAllLines(DarnerBindingsPath))
+                {
+                    var line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith("#")) continue;
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    var name = line.Substring(0, eq).Trim();
+                    var key = "";
+                    foreach (var pair in DarnerPadPairs)
+                        if (string.Equals(pair.Game, name, StringComparison.OrdinalIgnoreCase)) { key = pair.Key; break; }
+                    if (key.Length == 0) continue;
+                    var first = line.Substring(eq + 1).Split(',')[0].Trim();
+                    var ours = FromDarner(first);
+                    XboxMap[key] = string.IsNullOrWhiteSpace(ours) ? "未绑定" : ours;
+                    n++;
+                }
+            }
+            else
+            {
+                var path = LayerPath(layer);
+                if (!System.IO.File.Exists(path)) return (false, "没找到 " + LayerLabel(layer) + " 键位文件：" + path);
+                var map = ReadVictoryControls(path);
+                foreach (var pair in FoxhoundXboxPairs)
+                    if (map.TryGetValue(pair.Game, out var v)) { XboxMap[pair.Key] = v; n++; }
+            }
+            if (n == 0) return (false, "键位文件里没有能识别的手柄按键行");
+            Save();
+            return (true, "已从 " + LayerLabel(layer) + " 读取 " + n + " 项手柄按键");
+        }
+        catch (Exception ex) { return (false, "读取失败：" + ex.Message); }
+    }
+
+    /// <summary>v1.19.0：把手柄映射写回「当前生效的层」，并顺手镜像到另外两层
+    /// （切启动方式之后键位不会丢）。</summary>
+    public (bool ok, string message) ExportXboxToLayer(AppConfig cfg)
+    {
+        var layer = LayerOf(cfg);
+        var main = layer switch
+        {
+            "foxhound" => ExportXboxToVictoryControls(FoxhoundControlsPath, "Foxhound"),
+            "revictory" => ExportXboxToVictoryControls(RevictoryControlsPath, "ReVIctory"),
+            _ => ExportXboxToDarner(),
+        };
+        if (!main.ok) return main;
+        var extra = new List<string>();
+        foreach (var other in new[] { "darner", "foxhound", "revictory" })
+        {
+            if (other == layer) continue;
+            var r = other switch
+            {
+                "foxhound" => ExportXboxToVictoryControls(FoxhoundControlsPath, "Foxhound"),
+                "revictory" => ExportXboxToVictoryControls(RevictoryControlsPath, "ReVIctory"),
+                _ => ExportXboxToDarner(),
+            };
+            if (r.ok) extra.Add(LayerLabel(other));
+        }
+        var msg = main.message + (extra.Count > 0 ? " · 已同步 " + string.Join(" / ", extra) : "");
+        return (true, msg);
+    }
+
+    /// <summary>Darner bindings.ini：只换第一个键，后面原有的键保留（A = Shift, Enter 不会把 Enter 抹掉）。</summary>
+    private (bool ok, string message) ExportXboxToDarner()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(DarnerBindingsPath)) return (false, "没找到 Darner 键位文件：" + DarnerBindingsPath);
+            var lines = System.IO.File.ReadAllLines(DarnerBindingsPath).ToList();
+            System.IO.File.Copy(DarnerBindingsPath, DarnerBindingsPath + ".leimeng.bak", true);
+            int n = 0;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i].Trim();
+                if (line.Length == 0 || line.StartsWith("#")) continue;
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                var name = line.Substring(0, eq).Trim();
+                var key = "";
+                foreach (var pair in DarnerPadPairs)
+                    if (string.Equals(pair.Game, name, StringComparison.OrdinalIgnoreCase)) { key = pair.Key; break; }
+                if (key.Length == 0) continue;
+                if (!XboxMap.TryGetValue(key, out var ours) || string.IsNullOrWhiteSpace(ours) || ours == "未绑定") continue;
+                var dn = ToDarner(ours);
+                if (dn == null) continue;
+                var rest = line.Substring(eq + 1).Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim()).Where(s => s.Length > 0).Skip(1);
+                var tail = string.Join(", ", rest);
+                lines[i] = name + " = " + dn + (tail.Length > 0 ? ", " + tail : "");
+                n++;
+            }
+            // bindings.ini 是 LF 换行，用 WriteAllLines 会变成 CRLF（多出 27 个字节），这里原样保留
+            System.IO.File.WriteAllText(DarnerBindingsPath, string.Join("\n", lines) + "\n");
+            return n > 0
+                ? (true, "已写回 Darner " + n + " 项（bindings.ini）")
+                : (false, "Darner 里没有可写回的按键");
+        }
+        catch (Exception ex) { return (false, "写回 Darner 失败：" + ex.Message); }
+    }
+
+    /// <summary>Foxhound / ReVIctory 是同一份 controls.txt 格式（name VK 00）：只改 VK，保留第三列。</summary>
+    private (bool ok, string message) ExportXboxToVictoryControls(string path, string label)
+    {
+        try
+        {
+            if (!System.IO.File.Exists(path)) return (false, "没找到 " + label + " 键位文件：" + path);
+            var lines = System.IO.File.ReadAllLines(path).ToList();
+            System.IO.File.Copy(path, path + ".leimeng.bak", true);
+            int n = 0;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var parts = lines[i].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 2) continue;
+                var key = "";
+                foreach (var pair in FoxhoundXboxPairs)
+                    if (pair.Game == parts[0]) { key = pair.Key; break; }
+                if (key.Length == 0) continue;
+                if (!XboxMap.TryGetValue(key, out var ours) || string.IsNullOrWhiteSpace(ours) || ours == "未绑定") continue;
+                if (!KeyToVk.TryGetValue(ours, out var vk)) continue;
+                parts[1] = vk.ToString("X2");
+                lines[i] = string.Join(' ', parts);
+                n++;
+            }
+            System.IO.File.WriteAllLines(path, lines);
+            return n > 0
+                ? (true, "已写回 " + label + " " + n + " 项（controls.txt）")
+                : (false, label + " 里没有可写回的按键");
+        }
+        catch (Exception ex) { return (false, "写回 " + label + " 失败：" + ex.Message); }
+    }
+
+    /// <summary>把 ReVIctory 的 controls.txt 读进键盘表。</summary>
+    public (bool ok, string message) ImportRevictory()
+    {
+        try
+        {
+            if (!System.IO.File.Exists(RevictoryControlsPath)) return (false, "没有找到 ReVIctory 键位文件：" + RevictoryControlsPath);
+            var map = ReadVictoryControls(RevictoryControlsPath);
+            int n = 0;
+            foreach (var a in Actions)
+                if (map.TryGetValue(a.Key, out var v)) { KeyboardMap[a.Key] = v; n++; }
+            Save();
+            return (true, "已从 ReVIctory 读取 " + n + " 项键位");
+        }
+        catch (Exception ex) { return (false, "导入失败：" + ex.Message); }
+    }
+
+    /// <summary>把键盘表写回 ReVIctory controls.txt（文件不存在时新建）。</summary>
+    public (bool ok, string message) ExportRevictory()
+    {
+        try
+        {
+            var lines = new List<string>();
+            foreach (var a in Actions)
+            {
+                if (!KeyboardMap.TryGetValue(a.Key, out var name)) continue;
+                if (!KeyToVk.TryGetValue(name, out var vk)) vk = 0;
+                lines.Add(a.Key + " " + vk.ToString("X2") + " 00");
+            }
+            lines.Add("mouse " + (MouseLook ? "1" : "0"));
+            lines.Add("sensitivity " + Sensitivity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            lines.Add("invert_y " + (InvertY ? "1" : "0"));
+            lines.Add("deadzone " + Deadzone.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            lines.Add("curve 1");
+            lines.Add("full_at 1200");
+
+            var dir = Path.GetDirectoryName(RevictoryControlsPath)!;
+            Directory.CreateDirectory(dir);
+            if (System.IO.File.Exists(RevictoryControlsPath))
+                System.IO.File.Copy(RevictoryControlsPath, RevictoryControlsPath + ".leimeng.bak", true);
+            System.IO.File.WriteAllLines(RevictoryControlsPath, lines);
+            return (true, "已写入 ReVIctory 键位（原文件备份 controls.txt.leimeng.bak）");
+        }
+        catch (Exception ex) { return (false, "写入失败：" + ex.Message); }
+    }
+
+    private static Dictionary<string, string> ReadVictoryControls(string path)
+    {
+        var map = FallbackDefaults();
+        try
+        {
+            if (!System.IO.File.Exists(path)) return map;
+            foreach (var raw in System.IO.File.ReadAllLines(path))
+            {
+                var parts = raw.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length < 2) continue;
+                if (parts[0] is "mouse" or "sensitivity" or "invert_y" or "deadzone" or "curve" or "full_at") continue;
+                if (!int.TryParse(parts[1], System.Globalization.NumberStyles.HexNumber, null, out var vk)) continue;
+                map[parts[0]] = VkName(vk);
+            }
+        }
+        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("读取键位失败：") + ex.Message); }
+        return map;
+    }
+
+    public string Summary(string device)
+    {
+        var map = MapOf(device);
+        var acts = ActionsOf(device);
+        int bound = acts.Count(a => map.TryGetValue(a.Key, out var v) && v != "未绑定");
+        return LeiMeng.Core.I18n.F("{0}/{1} 已绑定", (bound), (acts.Length));
+    }
+}

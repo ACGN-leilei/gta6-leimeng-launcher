@@ -1,0 +1,1077 @@
+using System.IO.Compression;
+using LeiMeng.Controls;
+using LeiMeng.Core;
+
+namespace LeiMeng.Pages;
+
+public sealed class TabDef
+{
+    public string Name = "";
+    public string Icon = "box";
+    public string Repo = "";        // owner/name；空 = 没有独立发布源
+    public string Version = "";
+    /// <summary>Version 为空时用来探测本地版本（返回空则显示「未标注」）。</summary>
+    public Func<string>? LocalVersion = null;
+    /// <summary>更新包覆盖安装的目标目录；null = 只下载不覆盖。</summary>
+    public Func<string>? InstallDir = null;
+    /// <summary>发布包里挑得出 Windows 包才算有可用更新（larp 的 tag 有时只发 linux-proton）。</summary>
+    public Func<string, bool>? AssetFilter = null;
+    /// <summary>true = 跳过「完整源码包」，优先用 Release 附件（larp 的源码包里没有 bin\larp.exe）。</summary>
+    public bool PreferReleaseAsset = false;
+    /// <summary>v1.30.0：本机安装的可执行文件 —— 判断「到底装没装」：没装就直接下最新包装上，不走版本对比。</summary>
+    public Func<string>? LocalExe = null;
+    /// <summary>v1.30.0：更新前要一起备份的设置文件（options.ini / settings.ini / bindings.ini …）。</summary>
+    public Func<string[]>? SettingsFiles = null;
+    public Func<PageBase> Create = null!;
+}
+
+/// <summary>
+/// 「开源兼容层」/「开源启动器」容器页：顶部 tab 切换子页，下面是该工具的 GitHub 更新条。
+/// </summary>
+public sealed class ContainerPage : PageBase
+{
+    private enum Upd { Unknown, Latest, Newer, NoRelease, NoSource, Failed }
+
+    private readonly List<TabDef> _tabs;
+    private readonly List<UiButton> _tabButtons = new();
+    private readonly Panel _body;
+    private readonly UiButton _check, _download, _history, _restore;
+    // v1.31.0：添加层 / 删除层 + 层表的工厂（加删层后按工厂重建页签）
+    private readonly Func<TabDef[]> _factory;
+    private readonly UiButton _addLayer, _delLayer, _restoreLayer;
+    private string _lastBackup = "";   // v1.30.0：本次更新前的备份目录（更新报告里告诉用户）
+    private readonly Dictionary<int, PageBase> _pages = new();
+    private int _active = -1;
+    private string _updateText = I18n.T("尚未检查");
+    private ReleaseInfo? _release;
+    private Upd _state = Upd.Unknown;
+    private int _barTop;
+    private double _progress = -1;   // 0..1：当前下载/安装进度；<0 表示没有进行中的任务
+    private int _installed;          // 上一次覆盖安装的文件数
+    private readonly HashSet<int> _autoChecked = new();   // 已经自动查过更新的 tab（每个会话一次）
+    private const int BarH = 110;
+
+    private ContainerPage(MainForm host, string title, string subtitle, Func<TabDef[]> factory) : base(host)
+    {
+        Title = title;
+        Subtitle = subtitle;
+        _factory = factory;
+        _tabs = factory().ToList();
+
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            var idx = i;
+            var b = new UiButton { Text = _tabs[i].Name, IconKind = _tabs[i].Icon, Style = UiButton.Kind.Ghost, Height = 38, MinWidth = 124 };
+            b.Click += (_, _) => { if (_active != idx) { UiSound.Click(); Activate(idx); } };
+            Controls.Add(b);
+            _tabButtons.Add(b);
+        }
+
+        _body = new Panel { BackColor = Theme.Bg };
+        Controls.Add(_body);
+
+        _check = new UiButton { Text = "检查更新", Style = UiButton.Kind.Soft, IconKind = "refresh", Height = 34, MinWidth = 104 };
+        _check.Click += (_, _) => CheckUpdate();
+        _download = new UiButton { Text = "立即更新", Style = UiButton.Kind.Primary, IconKind = "download", Height = 34, MinWidth = 104 };
+        _download.Click += (_, _) => Download();
+        // v1.30.0：「历史版本」挑一版装回来，「版本还原」从本机备份还原 —— 都挂在这条更新条上
+        _history = new UiButton { Text = "历史版本", Style = UiButton.Kind.Ghost, IconKind = "download", Height = 34, MinWidth = 104 };
+        _history.Click += (_, _) => ShowHistory();
+        _restore = new UiButton { Text = "版本还原", Style = UiButton.Kind.Ghost, IconKind = "undo", Height = 34, MinWidth = 104 };
+        _restore.Click += (_, _) => ShowRestore();
+        foreach (var b in new[] { _check, _download, _history, _restore }) Controls.Add(b);
+
+        // v1.31.0：添加层 / 删除层（靠右，跟页签同一行）
+        _addLayer = new UiButton { Text = "添加层", Style = UiButton.Kind.Ghost, IconKind = "download", Height = 34, MinWidth = 96 };
+        _addLayer.Click += (_, _) => AddLayer();
+        _delLayer = new UiButton { Text = "删除层", Style = UiButton.Kind.Ghost, IconKind = "trash", Height = 34, MinWidth = 96 };
+        _delLayer.Click += (_, _) => RemoveLayer();
+        // v1.31.2：隐藏了内置层之后从这里恢复（只在真有隐藏层时显示）
+        _restoreLayer = new UiButton { Text = "恢复层", Style = UiButton.Kind.Ghost, IconKind = "undo", Height = 34, MinWidth = 96 };
+        _restoreLayer.Click += (_, _) => RestoreLayer();
+        Controls.Add(_addLayer);
+        Controls.Add(_delLayer);
+        Controls.Add(_restoreLayer);
+    }
+
+    public static ContainerPage CompatLayers(MainForm host) => new(host, "开源兼容层",
+        "把 Xbox Series 可执行文件跑在 PC 上的几个层 · 每个层一套参数、一条更新源",
+        () => TabDefs(host));
+
+    /// <summary>v1.31.0：内置四层 + 用户自己加的层（layers.json）。加层/删层后按这张表重建页签。</summary>
+    private static TabDef[] TabDefs(MainForm host)
+    {
+        var list = new List<TabDef>
+        {
+            // v1.28.3：页签顺序与「启动游戏吧」的启动方式下拉一致（larp → Darner → Foxhound → ReVIctory）
+            new TabDef
+            {
+                Name = "larp", Icon = "spark", Repo = "gamingwithhomie/larp",
+                AssetFilter = n => n.Contains("windows", StringComparison.OrdinalIgnoreCase),
+                PreferReleaseAsset = true,
+                InstallDir = () => host.Config.LarpDir,
+                LocalExe = () => LauncherActions.LarpExe(host.Config),
+                SettingsFiles = () => LarpSettings(host),
+                LocalVersion = () => ComponentVersions.LocalTag("larp", LauncherActions.LarpExe(host.Config), true),
+                Create = () => new LarpPage(host)
+            },
+            new TabDef
+            {
+                Name = "Darner", Icon = "spark", Repo = "tyr0nsur/Darner",
+                InstallDir = () => host.Config.DarnerDir,
+                LocalExe = () => LauncherActions.DarnerExe(host.Config),
+                SettingsFiles = () => DirSettings(host.Config.DarnerHome),
+                LocalVersion = () => ComponentVersions.LocalTag("Darner", LauncherActions.DarnerExe(host.Config), true),
+                Create = () => new DarnerPage(host)
+            },
+            new TabDef
+            {
+                Name = "Foxhound", Icon = "chip", Repo = "readmet3xt-lab/foxhound",
+                InstallDir = () => host.Config.FoxhoundDir,
+                LocalExe = () => Path.Combine(host.Config.FoxhoundDir, "Foxhound.exe"),
+                SettingsFiles = () => DirSettings(host.Config.FoxhoundDir),
+                LocalVersion = () => ComponentVersions.LocalTag("Foxhound", Path.Combine(host.Config.FoxhoundDir, "Foxhound.exe")),
+                Create = () => new FoxhoundPage(host)
+            },
+            new TabDef
+            {
+                Name = "ReVIctory", Icon = "spark", Repo = "ReTerryDavis/ReVIctory",
+                InstallDir = () => host.Config.RevictoryDir,
+                LocalExe = () => LauncherActions.RevictoryExe(host.Config),
+                SettingsFiles = () => DirSettings(host.Config.RevictoryDir),
+                LocalVersion = () => ComponentVersions.LocalTag("ReVIctory", LauncherActions.RevictoryExe(host.Config), true),
+                Create = () => new RevictoryPage(host)
+            },
+        };
+
+        // v1.31.0：用户自己加的层 —— 设置页由这层自己的配置文件生成
+        foreach (var l in LayerStore.All())
+        {
+            var layer = l;
+            list.Add(new TabDef
+            {
+                Name = layer.Name, Icon = "chip", Repo = layer.Repo,
+                PreferReleaseAsset = true,
+                InstallDir = () => layer.InstallDir,
+                LocalExe = () => layer.ExePath,
+                SettingsFiles = () => LayerStore.ConfigCandidates(layer.InstallDir).ToArray(),
+                LocalVersion = () => ComponentVersions.LocalTag(layer.Name, layer.ExePath),
+                Create = () => new CustomLayerPage(host, layer)
+            });
+        }
+        // v1.31.2：被隐藏的内置层不在页签里出现（自定义层不受影响）
+        var hidden = host.Config.HiddenLayers ?? new List<string>();
+        if (hidden.Count > 0) list.RemoveAll(t => hidden.Contains(t.Name, StringComparer.OrdinalIgnoreCase));
+        return list.ToArray();
+    }
+
+
+    // v1.31.0：添加层 —— 粘贴 GitHub 链接，下载安装后按这层自己的配置文件生成设置页
+    private void AddLayer()
+    {
+        using var dlg = new AddLayerDialog(Host);
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
+        RebuildTabs(_tabs.Count);
+        Host.SetStatus(LeiMeng.Core.I18n.T("已添加层：") + (dlg.Result?.Name ?? ""));
+    }
+
+    /// <summary>
+    /// v1.31.2：删除层直接作用于当前选中的层（不再弹菜单挑层）。
+    /// 自定义层 → 三选一对话框（只删登记 / 连程序目录 / 取消）+ 是否先备份；
+    /// 内置四层 → 只能「隐藏」（启动逻辑硬编码在启动器里），文件一个都不动，点「恢复层」随时回来。
+    /// </summary>
+    private void RemoveLayer()
+    {
+        var tab = Current;
+        if (tab == null) return;
+        var custom = LayerStore.Find(tab.Name);
+        var isBuiltin = custom == null;
+        var installDir = custom?.InstallDir ?? tab.InstallDir?.Invoke() ?? "";
+        var repo = custom?.Repo ?? tab.Repo;
+
+        using var dlg = new DeleteLayerDialog(tab.Name, installDir, repo, isBuiltin);
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
+
+        var notes = new List<string>();
+        if (dlg.Backup && installDir.Length > 0)
+        {
+            var (bok, bdir, bmsg) = LayerBackup.Create(tab.Name, installDir, "删除前", LayerStore.ConfigCandidates(installDir));
+            if (bok) { Logger.Ok("[" + tab.Name + "] " + bmsg); notes.Add(LeiMeng.Core.I18n.T("已备份：") + bdir); }
+            else { Logger.Error("[" + tab.Name + "] " + bmsg); notes.Add(LeiMeng.Core.I18n.T("备份失败：") + bmsg); }
+        }
+
+        if (dlg.Choice == DeleteLayerDialog.Mode.Hide)
+        {
+            // v1.31.2：内置层除了「隐藏」，还可以顺手把程序目录清掉（保留 data\ 存档），用户要求「四个官方层也要能删」
+            if (dlg.Wipe && installDir.Length > 0)
+            {
+                var ans = MessageBox.Show(
+                    LeiMeng.Core.I18n.F("「{0}」的程序目录里，除了 data\\（存档）以外的文件都会被删掉：\n{1}\n\n这一层要重新装一遍才能再用，确定吗？", (tab.Name), (installDir)),
+                    LeiMeng.Core.I18n.T("清程序目录"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (ans == DialogResult.Yes)
+                {
+                    var wiped = WipeDir(installDir);
+                    notes.Add(wiped);
+                    Logger.Ok("[" + tab.Name + "] " + wiped);
+                }
+                else notes.Add("已跳过清程序目录");
+            }
+            var cfg = Host.Config;
+            if (!cfg.HiddenLayers.Contains(tab.Name, StringComparer.OrdinalIgnoreCase)) cfg.HiddenLayers.Add(tab.Name);
+            cfg.Save();
+            notes.Add("已隐藏 " + tab.Name + "（点「恢复层」随时装回来）");
+            Logger.Info("[" + tab.Name + LeiMeng.Core.I18n.T("] 内置层已隐藏"));
+            Host.SetStatus(string.Join(" · ", notes));
+            RebuildTabs(0);
+            return;
+        }
+
+        if (dlg.Choice == DeleteLayerDialog.Mode.WithDirectory && installDir.Length > 0)
+        {
+            try
+            {
+                if (Directory.Exists(installDir))
+                {
+                    Directory.Delete(installDir, true);
+                    notes.Add("已删除程序目录：" + installDir);
+                    Logger.Ok("[" + tab.Name + LeiMeng.Core.I18n.T("] 已删除程序目录 ") + installDir);
+                }
+            }
+            catch (Exception ex) { notes.Add(LeiMeng.Core.I18n.T("删目录失败：") + ex.Message); Logger.Error("[" + tab.Name + "] " + ex.Message); }
+        }
+
+        if (custom != null)
+        {
+            var (ok, msg) = LayerStore.Remove(tab.Name);
+            if (ok) Logger.Ok(msg); else Logger.Error(msg);
+            notes.Insert(0, msg);
+        }
+        Host.SetStatus(string.Join(" · ", notes));
+        RebuildTabs(0);
+    }
+
+    /// <summary>v1.31.2：清掉某层的程序目录内容，但保留 data\\（存档）。返回一句摘要给状态栏。</summary>
+    private static string WipeDir(string dir)
+    {
+        if (dir.Length == 0 || !Directory.Exists(dir)) return "程序目录不存在，跳过";
+        int items = 0, keeps = 0, failed = 0;
+        foreach (var sub in Directory.GetFileSystemEntries(dir))
+        {
+            if (string.Equals(Path.GetFileName(sub), "data", StringComparison.OrdinalIgnoreCase)) { keeps++; continue; }
+            try
+            {
+                if (Directory.Exists(sub)) Directory.Delete(sub, true);
+                else File.Delete(sub);
+                items++;
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                Logger.Warn(LeiMeng.Core.I18n.T("清 ") + sub + LeiMeng.Core.I18n.T(" 失败：") + ex.Message);
+            }
+        }
+        return LeiMeng.Core.I18n.F("已清程序目录 {0} 项", (items)) + (keeps > 0 ? LeiMeng.Core.I18n.F(" · 保留 data\\ {0} 项", (keeps)) : "") + (failed > 0 ? LeiMeng.Core.I18n.F(" · {0} 项删不掉", (failed)) : "");
+    }
+
+    /// <summary>v1.31.2：把隐藏过的内置层放回界面。</summary>
+    private void RestoreLayer()
+    {
+        var cfg = Host.Config;
+        var hidden = cfg.HiddenLayers ?? new List<string>();
+        if (hidden.Count == 0) { Host.SetStatus(LeiMeng.Core.I18n.T("没有隐藏的层")); return; }
+        var menu = new ContextMenuStrip { BackColor = Theme.Panel, ForeColor = Theme.Text, ShowImageMargin = false };
+        foreach (var name in hidden.ToList())
+        {
+            var n = name;
+            var it = new ToolStripMenuItem("恢复 " + n) { ForeColor = Theme.Text };
+            it.Click += (_, _) =>
+            {
+                cfg.HiddenLayers.RemoveAll(x => string.Equals(x, n, StringComparison.OrdinalIgnoreCase));
+                cfg.Save();
+                Logger.Info("[" + n + LeiMeng.Core.I18n.T("] 已恢复显示"));
+                Host.SetStatus(LeiMeng.Core.I18n.T("已恢复 ") + n);
+                RebuildTabs(0);
+            };
+            menu.Items.Add(it);
+        }
+        menu.Show(_restoreLayer, new Point(0, _restoreLayer.Height + 4));
+    }
+
+    /// <summary>v1.31.0：加/删层后重建页签 —— 旧页与旧按钮全部释放，再按最新的层表建一遍。</summary>
+    private void RebuildTabs(int select)
+    {
+        foreach (var b in _tabButtons) { Controls.Remove(b); b.Dispose(); }
+        _tabButtons.Clear();
+        foreach (var p in _pages.Values) { _body.Controls.Remove(p); p.Dispose(); }
+        _pages.Clear();
+        _tabs.Clear();
+        _tabs.AddRange(_factory());
+
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            var idx = i;
+            var b = new UiButton { Text = _tabs[i].Name, IconKind = _tabs[i].Icon, Style = UiButton.Kind.Ghost, Height = 38, MinWidth = 124 };
+            b.Click += (_, _) => { if (_active != idx) { UiSound.Click(); Activate(idx); } };
+            Controls.Add(b);
+            _tabButtons.Add(b);
+        }
+        _active = -1;
+        if (_tabs.Count > 0) Activate(Math.Clamp(select, 0, _tabs.Count - 1));
+        LayoutContent();
+    }
+
+    private TabDef? Current => _active >= 0 && _active < _tabs.Count ? _tabs[_active] : null;
+
+    /// <summary>
+    /// v1.7.4：比较对象改成界面显示的「当前版本」（VerText：更新记录 → exe 版本 → 本地日期）。
+    /// 原来拿 tab.Version（通常为空）比较，导致版本一致也永远提示「发现新版本」。
+    /// </summary>
+    private bool IsNewer(TabDef tab, string tag)
+    {
+        var cur = VerText(tab);
+        if (string.IsNullOrWhiteSpace(cur) || cur == "未标注" || cur == "本地构建") return true;
+        return GitHubService.CompareVersions(tag, cur) > 0;
+    }
+
+    private string VerText(TabDef tab)
+    {
+        if (!string.IsNullOrWhiteSpace(tab.Version)) return tab.Version;
+        var local = tab.LocalVersion?.Invoke() ?? "";
+        return string.IsNullOrWhiteSpace(local) ? "未标注" : local;
+    }
+
+    /// <summary>把下载到的更新包解压覆盖到安装目录；旧文件先备份到 updates\backup-时间戳。</summary>
+    private static (int copied, string msg) InstallArchive(string archive, string targetDir, IProgress<(int done, int total)>? progress = null)
+    {
+        if (string.IsNullOrWhiteSpace(targetDir)) return (0, "没有配置安装目录");
+        if (!File.Exists(archive)) return (0, "更新包不存在");
+        if (!archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            return (0, "附件不是 zip，已下载到 updates，请手动解压");
+
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        var work = Path.Combine(AppPaths.BaseDir, "updates", "extract-" + stamp);
+        var backup = Path.Combine(AppPaths.BaseDir, "updates", "backup-" + stamp);
+        try
+        {
+            Directory.CreateDirectory(work);
+            ZipFile.ExtractToDirectory(archive, work, true);
+            var root = work;
+            var subs = Directory.GetDirectories(work);
+            if (subs.Length == 1 && Directory.GetFiles(work).Length == 0) root = subs[0];
+
+            Directory.CreateDirectory(targetDir);
+            var allFiles = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
+            int copied = 0, total = allFiles.Length;
+            progress?.Report((0, total));
+            foreach (var src in allFiles)
+            {
+                var rel = Path.GetRelativePath(root, src);
+                var dst = Path.Combine(targetDir, rel);
+                var dir = Path.GetDirectoryName(dst);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                if (File.Exists(dst))
+                {
+                    var bak = Path.Combine(backup, rel);
+                    var bdir = Path.GetDirectoryName(bak);
+                    if (!string.IsNullOrEmpty(bdir)) Directory.CreateDirectory(bdir);
+                    File.Copy(dst, bak, true);
+                }
+                File.Copy(src, dst, true);
+                copied++;
+                progress?.Report((copied, total));
+            }
+            try { Directory.Delete(work, true); } catch { }
+            Logger.Ok($"覆盖安装到 {targetDir}：{copied} 个文件 · 旧文件备份在 {backup}");
+            return (copied, LeiMeng.Core.I18n.T("旧文件已备份到 ") + "updates\\backup-" + stamp);
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(LeiMeng.Core.I18n.T("覆盖安装失败：") + ex.Message);
+            return (0, "覆盖失败：" + ex.Message);
+        }
+    }
+
+    private void Activate(int index)
+    {
+        if (index < 0 || index >= _tabs.Count) return;
+        if (!_pages.TryGetValue(index, out var page))
+        {
+            page = _tabs[index].Create();
+            page.Compact = true;
+            page.Dock = DockStyle.Fill;
+            _pages[index] = page;
+        }
+        _body.SuspendLayout();
+        _body.Controls.Clear();
+        _body.Controls.Add(page);
+        _body.ResumeLayout();
+        _active = index;
+        _release = null;
+        _state = string.IsNullOrWhiteSpace(_tabs[index].Repo) ? Upd.NoSource : Upd.Unknown;
+        _updateText = _state == Upd.NoSource ? I18n.T("没有独立发布源，直接看本地版本") : I18n.T("尚未检查");
+        for (int i = 0; i < _tabButtons.Count; i++)
+        {
+            ToggleBtn(_tabButtons[i], i == index);
+            _tabButtons[i].Invalidate();
+        }
+        SyncDownloadButton();
+        page.OnShown();
+        Invalidate();
+        Host.SetStatus($"{Title} · {_tabs[index].Name}");
+
+        // v1.7.1：进页面就自动查更新（每个 tab 每会话只自动查一次，之后点「检查更新」手动重查）
+        if (!_autoChecked.Contains(index) && !string.IsNullOrWhiteSpace(_tabs[index].Repo))
+        {
+            _autoChecked.Add(index);
+            _updateText = "自动检查更新…";
+            Invalidate();
+            Logger.Info($"自动检查 {_tabs[index].Name} 更新（静默，不弹对比窗）");
+            BeginInvoke(new Action(() => { _ = CheckUpdateCore(false); }));
+        }
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        LayoutContent();
+    }
+
+    private void LayoutContent()
+    {
+        if (Width < 400) return;
+        int y = ContentTop;
+        // v1.31.0：添加层 / 删除层 靠右，跟页签同一行；v1.31.2 多一个「恢复层」（有隐藏层时才显示）
+        _restoreLayer.Visible = (Host.Config.HiddenLayers?.Count ?? 0) > 0;
+        // v1.31.2：先把右侧按钮的宽度算出来当边界，页签排到边界就换行，否则层一多就会盖住「添加层」
+        var tail = new List<UiButton>();
+        foreach (var b in new[] { _delLayer, _restoreLayer, _addLayer })
+        {
+            if (!b.Visible) continue;
+            b.SyncWidth();
+            tail.Add(b);
+        }
+        int limit = Width - Pad;
+        foreach (var b in tail) limit -= b.Width + 8;
+        int x = Pad;
+        foreach (var b in _tabButtons)
+        {
+            b.SyncWidth();
+            if (x > Pad && x + b.Width > limit) { x = Pad; y += 38 + 6; }
+            b.SetBounds(x, y, b.Width, 38);
+            x += b.Width + 8;
+        }
+        int lx = Width - Pad;
+        foreach (var b in tail)
+        {
+            lx -= b.Width;
+            b.SetBounds(lx, ContentTop + 2, b.Width, 34);
+            lx -= 8;
+        }
+        _barTop = y + 46;
+
+        int bx = Width - Pad - 16;
+        foreach (var b in new[] { _download, _check, _history, _restore })
+        {
+            b.SyncWidth();
+            bx -= b.Width;
+            b.SetBounds(bx, _barTop + 24, b.Width, 34);
+            bx -= 8;
+        }
+
+        int bodyTop = _barTop + BarH + 8;
+        _body.SetBounds(Pad, bodyTop, Width - Pad * 2, Math.Max(120, Height - bodyTop - 8));
+    }
+
+    public override void OnShown()
+    {
+        if (_active < 0) Activate(0);
+        LayoutContent();
+        if (_pages.TryGetValue(_active, out var p)) p.OnShown();
+    }
+
+    private void SyncDownloadButton()
+    {
+        switch (_state)
+        {
+            case Upd.Latest:
+                _download.Text = "无需更新";
+                _download.Style = UiButton.Kind.Ghost;
+                break;
+            case Upd.Newer:
+                _download.Text = "立即更新";
+                _download.Style = UiButton.Kind.Primary;
+                break;
+            default:
+                _download.Text = "立即更新";
+                _download.Style = UiButton.Kind.Soft;
+                break;
+        }
+        _download.SyncWidth();
+        _download.Invalidate();
+        LayoutContent();
+    }
+
+    // v1.30.0：点按钮 = 手动检查（会弹版本对比窗）；进页面自动查 = 静默，只改状态文字
+    private void CheckUpdate() => _ = CheckUpdateCore(true);
+
+    private async Task CheckUpdateCore(bool interactive)
+    {
+        var tab = Current;
+        if (tab == null) return;
+        if (string.IsNullOrWhiteSpace(tab.Repo))
+        {
+            _state = Upd.NoSource;
+            _updateText = "没有独立发布源";
+            SyncDownloadButton();
+            Invalidate();
+            return;
+        }
+        _updateText = I18n.T("检查中…");
+        Invalidate();
+
+        string err = "";
+        ReleaseInfo? info = null;
+        for (int attempt = 0; attempt < 3 && info == null; attempt++)
+        {
+            (info, err) = await GitHubService.GetLatestAsync(tab.Repo);
+            if (info == null && (err.Contains("404") || err.Contains("403") || err.Contains("429") || err.Contains("451"))) break;
+            if (info == null && attempt < 2) await Task.Delay(700);
+        }
+
+        if (info == null)
+        {
+            _release = null;
+            if (err.Contains("404"))
+            {
+                _state = Upd.NoRelease;
+                _updateText = "仓库没有 Release 记录";
+            }
+            else if (err.Contains("403") || err.Contains("429"))
+            {
+                _state = Upd.Failed;
+                _updateText = "GitHub 限流 · 稍后重试";
+            }
+            else if (err.Contains("451"))
+            {
+                _state = Upd.Failed;
+                _updateText = "451 · 法律限制，点「仓库页」查看";
+            }
+            else
+            {
+                _state = Upd.Failed;
+                _updateText = "检查失败：" + Short(err);
+            }
+            Logger.Warn($"{tab.Name} 检查更新失败：{err}");
+        }
+        else
+        {
+            _release = info;
+            bool newer = IsNewer(tab, info.Tag);
+            // v1.28.14：larp 版本锁定 —— 上游 v1.1.11 起会把游戏 TAA 强制压成 0，
+            // 画面出现大块灰紫马赛克与环境黑闪（play.log 的 ours put in 行会多出 taa 0）。
+            // 锁定后只提示、不自动升级；真要升级在「立即更新」上二次确认。
+            if (newer && tab.Name == "larp" && Host.Config.LarpLock)
+            {
+                _state = Upd.Latest;
+                _updateText = LeiMeng.Core.I18n.F("已锁定 {0} · 上游 {1} 会强制关 TAA（画面出马赛克），不自动升级", (VerText(tab)), (info.Tag));
+            }
+            // 上游有时只发非 Windows 包（比如 larp 的 v1.1.8 只有 linux-proton），这时别报「发现新版本」
+            else if (newer && tab.AssetFilter != null && info.Assets.Count > 0 && !info.Assets.Any(a => tab.AssetFilter(a.Name)))
+                {
+                newer = false;
+                _state = Upd.Latest;
+                _updateText = LeiMeng.Core.I18n.F("上游 {0} 只有非 Windows 包 · Windows 版停在 {1}", (info.Tag), (VerText(tab)));
+            }
+            else
+            {
+                _state = newer ? Upd.Newer : Upd.Latest;
+                _updateText = newer ? I18n.T("发现新版本") + " " + info.Tag : I18n.T("已是最新") + " (" + info.Tag + ")";
+            }
+            if (info.Assets.Count == 0) _updateText += " · Release 无附件，可去仓库页手动取";
+            Logger.Info($"{tab.Name}：当前 {VerText(tab)} → 最新 {info.Tag}（{_updateText}）");
+        }
+        Host.SetStatus($"{tab.Name} · {_updateText}");
+        SyncDownloadButton();
+        Invalidate();
+        if (interactive) await AfterManualCheck(tab, info);
+    }
+
+    private static string Short(string err, int max = 58)
+    {
+        if (string.IsNullOrWhiteSpace(err)) return "未知错误";
+        var s = err.Replace("\r", " ").Replace("\n", " ").Trim();
+        return s.Length > max ? s.Substring(0, max) + "…" : s;
+    }
+
+    private async void Download()
+    {
+        var tab = Current;
+        if (tab == null) return;
+
+        if (_state == Upd.Latest)
+        {
+            // v1.28.14：larp 被锁定时「已是最新」其实是「被锁定」，点它要能二次确认升级（默认否）
+            if (tab.Name == "larp" && Host.Config.LarpLock && _release != null
+                && !string.Equals(_release.Tag, VerText(tab), StringComparison.OrdinalIgnoreCase))
+            {
+                var ans = MessageBox.Show(
+                    LeiMeng.Core.I18n.F("larp 当前 {0}，上游 {1} 会强制把游戏的 TAA 关掉，", (VerText(tab)), (_release.Tag)) +
+                    "画面出现大块灰紫色马赛克与环境黑闪（v1.1.11 版引入，v1.1.8 没有这项）。\n\n" +
+                    LeiMeng.Core.I18n.F("真要升级到 {0} 吗？升级后想恢复，得再回退一次 v1.1.8。", (_release.Tag)),
+                    "larp 版本锁定", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (ans != DialogResult.Yes)
+                {
+                    Host.SetStatus(LeiMeng.Core.I18n.F("larp 保持 {0}（版本锁定）", (VerText(tab))));
+                    return;
+                }
+                _state = Upd.Newer;
+                SyncDownloadButton();
+            }
+            else
+            {
+                Host.SetStatus(LeiMeng.Core.I18n.F("{0} 已是最新版本 {1}", (tab.Name), (VerText(tab))));
+                return;
+            }
+        }
+        if (_state == Upd.Unknown)
+        {
+            _updateText = "先检查版本…";
+            Invalidate();
+            var (info, err) = await GitHubService.GetLatestAsync(tab.Repo);
+            if (info == null)
+            {
+                _state = err.Contains("404") ? Upd.NoRelease : Upd.Failed;
+                _updateText = err.Contains("404") ? "仓库没有 Release 记录"
+                    : err.Contains("451") ? "451 · 法律限制，点「仓库页」查看"
+                    : "检查失败：" + Short(err, 40);
+                SyncDownloadButton();
+                Invalidate();
+                return;
+            }
+            _release = info;
+            bool newer = IsNewer(tab, info.Tag);
+            _state = newer ? Upd.Newer : Upd.Latest;
+            SyncDownloadButton();
+            Invalidate();
+            if (!newer)
+            {
+                _updateText = I18n.T("已是最新") + " (" + info.Tag + ")";
+                Invalidate();
+                return;
+            }
+        }
+
+        if (_state == Upd.NoRelease || _state == Upd.NoSource || _state == Upd.Failed || _release == null)
+        {
+            // v1.12.0：「仓库页」按钮已按需求删掉，失败只给提示，不再自动弹浏览器
+            _updateText = LeiMeng.Core.I18n.F("{0} 没有可用的发布源 · 手动下载后放进安装目录", (tab.Name));
+            Invalidate();
+            return;
+        }
+
+        // v1.30.0：下载安装这段抽进 InstallAsync —— 「立即更新」「历史版本」「本机未安装自动装」三条路都走它，
+        // 它负责「先备份当前版本与设置 → 下载覆盖 → 完成后弹报告」。
+        await InstallAsync(tab, _release, VerText(tab));
+    }
+
+    /// <summary>v1.30.0：一个层在本机目录里能找到的设置文件（*.ini / *.toml / *.json / *.cfg，只看该目录一层）。</summary>
+    private static string[] DirSettings(string? dir)
+    {
+        var list = new List<string>();
+        try
+        {
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return list.ToArray();
+            foreach (var pat in new[] { "*.ini", "*.toml", "*.json", "*.cfg" })
+                foreach (var f in Directory.GetFiles(dir, pat))
+                    if (!list.Contains(f)) list.Add(f);
+        }
+        catch { }
+        return list.ToArray();
+    }
+
+    /// <summary>v1.30.0：larp 的设置文件 —— options.ini / controls.ini / data\&lt;title&gt;\settings.ini（存档目录不碰）。</summary>
+    private static string[] LarpSettings(MainForm host)
+    {
+        var list = DirSettings(host.Config.LarpDir).ToList();
+        try
+        {
+            var data = Path.Combine(host.Config.LarpDir, "data");
+            if (Directory.Exists(data))
+                foreach (var d in Directory.GetDirectories(data))
+                {
+                    var f = Path.Combine(d, "settings.ini");
+                    if (File.Exists(f) && !list.Contains(f)) list.Add(f);
+                }
+        }
+        catch { }
+        return list.ToArray();
+    }
+
+    /// <summary>
+    /// v1.30.0：装一个指定版本。顺序是用户要的那一套 ——
+    /// ① 先把当前版本文件与设置备份到 layer-backup\&lt;层&gt;\&lt;tag&gt;-&lt;时间&gt;（备份失败会问要不要继续）
+    /// ② 下载（源码包优先，否则 Release 附件）并覆盖安装
+    /// ③ 完成后弹「优化 / 修复 / 可能的 BUG」报告。
+    /// </summary>
+    private async Task<bool> InstallAsync(TabDef tab, ReleaseInfo release, string? fromTag = null)
+    {
+        if (release == null) { Logger.Warn(tab.Name + LeiMeng.Core.I18n.T(" 没有可安装的版本")); return false; }
+        var dir = tab.InstallDir?.Invoke() ?? "";
+        var cur = string.IsNullOrWhiteSpace(fromTag) ? VerText(tab) : fromTag!;
+        _lastBackup = "";
+
+        if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+        {
+            Host.SetStatus(LeiMeng.Core.I18n.F("{0} 更新前备份当前版本…", (tab.Name)));
+            _updateText = "更新前备份当前版本与设置…";
+            Invalidate();
+            var (bok, bdir, bmsg) = LayerBackup.Create(tab.Name, dir, cur, tab.SettingsFiles?.Invoke() ?? Array.Empty<string>());
+            if (!bok)
+            {
+                var ans = MessageBox.Show(LeiMeng.Core.I18n.F("备份失败：{0}\\n\\n还继续更新吗？不备份就更新，出问题只能自己重下旧版。", (bmsg)),
+                    tab.Name + " · 备份失败", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (ans != DialogResult.Yes)
+                {
+                    _updateText = "已取消更新（备份失败）";
+                    Invalidate();
+                    return false;
+                }
+            }
+            else
+            {
+                _lastBackup = bdir;
+                Logger.Info($"[{tab.Name}] 更新前已备份 {cur}：{bdir}（{bmsg}）");
+            }
+        }
+
+        _release = release;
+        _state = Upd.Newer;
+        SyncDownloadButton();
+
+        // 源码包优先（PreferReleaseAsset 的层跳过这步：源码里没有 bin\exe）
+        var tag = release.Tag ?? "";
+        if (tag.Length > 0 && !tab.PreferReleaseAsset)
+        {
+            Host.SetStatus(LeiMeng.Core.I18n.F("{0} 正在获取 {1} 的完整源码包…", (tab.Name), (tag)));
+            var zipName = tab.Repo.Replace('/', '-') + "-" + tag.Replace('/', '_') + ".zip";
+            var zipPath = Path.Combine(AppPaths.BaseDir, "updates", zipName);
+            if (await FetchAndInstall(tab, GitHubService.SourceZipUrl(tab.Repo, tag), zipPath, "源码包"))
+            {
+                FinishUpdate(tab, "源码包");
+                ReportAfterUpdate(tab, cur, release);
+                return true;
+            }
+            Logger.Warn($"{tab.Name} 源码包没下成，回退 Release 附件");
+        }
+
+        var asset = (tab.AssetFilter != null
+                ? release.Assets.FirstOrDefault(a => tab.AssetFilter(a.Name) &&
+                    (a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+                     a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)))
+                : null)
+            ?? release.Assets.FirstOrDefault(a =>
+            a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+            a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)) ?? release.Assets.FirstOrDefault(a =>
+            a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+        if (asset == null)
+        {
+            _updateText = LeiMeng.Core.I18n.F("{0} 没有可下载附件 · 手动下载后放进安装目录", (release.Tag));
+            _download.Text = "重试下载";
+            _progress = -1;
+            _download.SyncWidth();
+            LayoutContent();
+            Invalidate();
+            Logger.Warn(tab.Name + LeiMeng.Core.I18n.T(" 没有可下载附件"));
+            return false;
+        }
+
+        var dest = Path.Combine(AppPaths.BaseDir, "updates", asset.Name);
+        if (await FetchAndInstall(tab, asset.Url, dest, "Release 附件"))
+        {
+            FinishUpdate(tab, "Release 附件");
+            ReportAfterUpdate(tab, cur, release);
+            return true;
+        }
+
+        _updateText = "下载失败 · 手动下载后放进安装目录";
+        _download.Text = "重试下载";
+        _progress = -1;
+        _download.SyncWidth();
+        LayoutContent();
+        Invalidate();
+        Logger.Warn(tab.Name + LeiMeng.Core.I18n.T(" 下载失败"));
+        return false;
+    }
+
+    /// <summary>v1.30.0：手动点「检查更新」之后 —— 没装就直接装；装了且真有新版才弹对比窗。</summary>
+    private async Task AfterManualCheck(TabDef tab, ReleaseInfo? info)
+    {
+        if (info == null) return;
+        var exe = tab.LocalExe?.Invoke() ?? "";
+        bool installed = !string.IsNullOrWhiteSpace(exe) && File.Exists(exe);
+
+        if (!installed)
+        {
+            var target = tab.InstallDir?.Invoke() ?? "（未配置安装目录）";
+            var ans = MessageBox.Show(
+                LeiMeng.Core.I18n.F("本机没有检测到 {0}（找的是 {1}）。\\n\\n直接下载最新版 {2} 并解压安装到\\n{3}\\n吗？", (tab.Name), (exe), (info.Tag), (target)),
+                tab.Name + " · 本机未安装", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (ans == DialogResult.Yes) await InstallAsync(tab, info, "未安装");
+            return;
+        }
+
+        // 已是最新 / larp 被锁定 / 上游只有非 Windows 包 —— 都不弹对比窗，只在状态行说清楚
+        if (_state != Upd.Newer)
+        {
+            Host.SetStatus($"{tab.Name} · {_updateText}");
+            return;
+        }
+
+        var cur = VerText(tab);
+        _updateText = LeiMeng.Core.I18n.F("读取 {0} 的更新说明…", (cur));
+        Invalidate();
+        string curBody = "";
+        var (list, _) = await GitHubService.GetReleasesAsync(tab.Repo, 40);
+        var hit = list.FirstOrDefault(r => string.Equals(r.Tag, cur, StringComparison.OrdinalIgnoreCase));
+        if (hit != null) curBody = MdText.Render(hit);
+        _updateText = LeiMeng.Core.I18n.F("发现新版本 {0}（等你决定）", (info.Tag));
+        Invalidate();
+
+        var dir = tab.InstallDir?.Invoke() ?? "";
+        using var dlg = new UpdateDiffDialog(tab.Name, cur, curBody, info,
+            LeiMeng.Core.I18n.F("确认后先把 {0} 的版本文件与设置备份到 layer-backup\\\\{1}\\\\，再下载 {2} 覆盖到 {3}。右边写的已知问题请自己判断能不能接受。", (cur), (tab.Name), (info.Tag), (dir)));
+        if (dlg.ShowDialog(this) != DialogResult.OK)
+        {
+            _updateText = LeiMeng.Core.I18n.F("已跳过 {0} · 保持 {1}", (info.Tag), (cur));
+            Host.SetStatus(LeiMeng.Core.I18n.F("{0} 保持 {1}", (tab.Name), (cur)));
+            Invalidate();
+            return;
+        }
+        await InstallAsync(tab, info, cur);
+    }
+
+    /// <summary>v1.30.0：更新结束后的报告弹窗（优化 / 修复 / 可能的 BUG + 完整说明 + 本机备份位置）。</summary>
+    private void ReportAfterUpdate(TabDef tab, string fromTag, ReleaseInfo rel)
+    {
+        var text = MdText.Report(tab.Name, fromTag, rel);
+        if (!string.IsNullOrWhiteSpace(_lastBackup))
+            text += "\n" + LeiMeng.Core.I18n.T("【本机备份】") + _lastBackup + "\n" + LeiMeng.Core.I18n.T("想回去就点「版本还原」，选这一份。");
+        try
+        {
+            using var dlg = new TextDialog(LeiMeng.Core.I18n.F("{0} 更新完成", (tab.Name)),
+                LeiMeng.Core.I18n.T("优化内容 / 解决的问题 / 可能出现的 BUG（取自上游发布说明）"), text);
+            dlg.ShowDialog(this);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(LeiMeng.Core.I18n.T("更新报告弹窗失败：") + ex.Message);
+            MessageBox.Show(text, tab.Name + LeiMeng.Core.I18n.T(" 更新完成"));
+        }
+    }
+
+    /// <summary>v1.30.0：「历史版本」—— 列出上游全部版本，挑一版装回来（装之前照样先备份）。</summary>
+    private async void ShowHistory()
+    {
+        var tab = Current;
+        if (tab == null) return;
+        if (string.IsNullOrWhiteSpace(tab.Repo))
+        {
+            MessageBox.Show(LeiMeng.Core.I18n.T("这一层没有独立发布源，装不了历史版本。"), tab.Name + LeiMeng.Core.I18n.T(" · 历史版本"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        _updateText = "读取历史版本列表…";
+        Invalidate();
+        var (list, err) = await GitHubService.GetReleasesAsync(tab.Repo, 50);
+        if (list.Count == 0)
+        {
+            _updateText = "取不到历史版本：" + Short(err);
+            Invalidate();
+            MessageBox.Show(LeiMeng.Core.I18n.T("取不到历史版本：\n") + err, tab.Name + LeiMeng.Core.I18n.T(" · 历史版本"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        var cur = VerText(tab);
+        _updateText = I18n.T("历史版本") + " " + list.Count + I18n.T(" 条 · 当前 ") + cur;
+        Invalidate();
+
+        var items = list.Select(r => (
+            head: r.Tag + (string.Equals(r.Tag, cur, StringComparison.OrdinalIgnoreCase) ? "   （当前装的）" : "")
+                  + (string.IsNullOrWhiteSpace(r.Title) ? "" : "   " + r.Title),
+            sub: (r.PublishedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "未标注时间")
+                 + " · 附件 " + r.Assets.Count + " 个" + (r.Body.Length > 0 ? " · " + FirstLine(r.Body) : ""),
+            key: r.Tag)).ToList();
+
+        using var dlg = new PickDialog(tab.Name + " · 历史版本",
+            "挑一版装回来（下载安装前会先把现在这份备份到 layer-backup\\" + tab.Name + "\\）", items, "备份并安装这一版");
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        var pick = list.FirstOrDefault(r => string.Equals(r.Tag, dlg.SelectedKey, StringComparison.OrdinalIgnoreCase));
+        if (pick == null) return;
+        if (string.Equals(pick.Tag, cur, StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(LeiMeng.Core.I18n.F("现在装的就是 {0}，不用重装。", (cur)), tab.Name + LeiMeng.Core.I18n.T(" · 历史版本"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        await InstallAsync(tab, pick, cur);
+    }
+
+    private static string FirstLine(string body)
+    {
+        foreach (var l in MdText.Lines(body, 40))
+            if (l.Length > 6) return l.Length > 54 ? l.Substring(0, 54) + "…" : l;
+        return "";
+    }
+
+    /// <summary>v1.30.0：「版本还原」—— 从本机 layer-backup 里挑一份，把版本文件与设置还原回去。</summary>
+    private void ShowRestore()
+    {
+        var tab = Current;
+        if (tab == null) return;
+        var snaps = LayerBackup.List(tab.Name);
+        if (snaps.Count == 0)
+        {
+            MessageBox.Show(LeiMeng.Core.I18n.F("layer-backup\\\\{0}\\\\ 下还没有备份。\\n\\n每次「立即更新」/「历史版本」安装前都会自动备份一份，装过一次就会有。", (tab.Name)),
+                LeiMeng.Core.I18n.F("{0} · 版本还原", (tab.Name)), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var items = snaps.Select(s => (
+            head: s.man.Tag + "   ·   " + s.man.Time,
+            sub: s.man.Note + " · " + GitHubService.HumanSize(s.man.Bytes) + " · " + s.dir,
+            key: s.dir)).ToList();
+        using var dlg = new PickDialog(tab.Name + " · 版本还原",
+            "选一份备份还原：先把你现在的同名文件另存成 *.before-restore-时间戳，再覆盖回去", items, "还原这一份", true);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        if (MessageBox.Show(LeiMeng.Core.I18n.T("用这份备份覆盖现在的版本文件与设置？\n\n设置文件也会一起还原（options.ini / settings.ini 等）。"),
+                tab.Name + " · 版本还原", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+        var (ok, msg) = LayerBackup.Restore(dlg.SelectedKey);
+        MessageBox.Show(msg, tab.Name + LeiMeng.Core.I18n.T(" · 版本还原"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+        if (!ok) return;
+        // 还原后组件记录里那条「更新到 X」已经不对了，删掉让它重新读文件里的真实版本
+        ComponentVersions.Remove(tab.Name);
+        tab.Version = "";
+        _state = Upd.Unknown;
+        _updateText = "已还原备份 · 点「检查更新」重新核对版本";
+        SyncDownloadButton();
+        Invalidate();
+    }
+
+    /// <summary>下载一个包（带百分比），下完解压覆盖到安装目录（带 N/M 进度）。成功返回 true。</summary>
+    private async Task<bool> FetchAndInstall(TabDef tab, string url, string dest, string kind)
+    {
+        var mirrorUrl = GitHubService.Mirror(Host.Config.Mirror, url);
+        var name = Path.GetFileName(dest);
+        _progress = 0.02;
+        _updateText = LeiMeng.Core.I18n.F("下载{0} 0% · {1}", (kind), (name));
+        _download.Text = "下载 0%";
+        _download.SyncWidth();
+        LayoutContent();
+        Invalidate();
+
+        var dl = new Progress<double>(p =>
+        {
+            _progress = Math.Min(0.7, p * 0.7);
+            _updateText = LeiMeng.Core.I18n.F("下载{0} {1:F0}% · {2}", (kind), (p * 100), (name));
+            _download.Text = LeiMeng.Core.I18n.F("下载 {0:F0}%", (p * 100));
+            Invalidate();
+        });
+        var (ok, error) = await GitHubService.DownloadAsync(mirrorUrl, dest, dl);
+        if (!ok)
+        {
+            Logger.Error($"{tab.Name} {kind}下载失败：{error}");
+            _progress = -1;
+            Invalidate();
+            return false;
+        }
+
+        long size = 0;
+        try { size = new FileInfo(dest).Length; } catch { }
+        Logger.Ok($"{tab.Name} {kind}已下载：{dest}（{GitHubService.HumanSize(size)}）");
+
+        if (tab.InstallDir == null)
+        {
+            _progress = 1;
+            _updateText = LeiMeng.Core.I18n.F("{0}已下载 → {1}", (kind), (dest));
+            _download.Text = "已下载";
+            Invalidate();
+            return true;
+        }
+
+        var dir = tab.InstallDir();
+        _updateText = LeiMeng.Core.I18n.F("解压{0}并覆盖到 {1}…", (kind), (dir));
+        _download.Text = "解压中…";
+        Invalidate();
+
+        var iv = new Progress<(int done, int total)>(p =>
+        {
+            var frac = p.total <= 0 ? 0 : (double)p.done / p.total;
+            _progress = 0.7 + frac * 0.3;
+            _updateText = LeiMeng.Core.I18n.F("覆盖安装 {0}/{1} 个文件 → {2}", (p.done), (p.total), (dir));
+            _download.Text = LeiMeng.Core.I18n.F("安装 {0:F0}%", (frac * 100));
+            Invalidate();
+        });
+        var (installed, note) = await Task.Run(() => InstallArchive(dest, dir, iv));
+        if (installed <= 0)
+        {
+            Logger.Error($"{tab.Name} {kind}覆盖失败：{note}");
+            _updateText = LeiMeng.Core.I18n.F("{0}已下载，覆盖失败：{1}", (kind), (note));
+            _download.Text = "覆盖失败";
+            _progress = -1;
+            Invalidate();
+            return false;
+        }
+
+        _installed = installed;
+        _progress = 1;
+        _updateText = LeiMeng.Core.I18n.F("已用{0}覆盖 {1} 个文件 · {2}", (kind), (installed), (note));
+        Invalidate();
+        return true;
+    }
+
+    private void FinishUpdate(TabDef tab, string kind)
+    {
+        tab.Version = _release?.Tag ?? tab.Version;
+        if (!string.IsNullOrWhiteSpace(tab.Version)) ComponentVersions.Set(tab.Name, tab.Version);
+        _state = Upd.Latest;
+        _progress = -1;
+        _updateText = LeiMeng.Core.I18n.F("已更新到 {0} · {1} · 覆盖 {2} 个文件", (tab.Version), (kind), (_installed));
+        _download.Text = "已更新";
+        Logger.Ok(_updateText);
+        _download.SyncWidth();
+        LayoutContent();
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var g = e.Graphics;
+        Theme.Quality(g);
+        var tab = Current;
+        if (tab == null) return;
+
+        var bar = new RectangleF(Pad, _barTop, Width - Pad * 2, BarH);
+        Theme.FillRound(g, bar, 14, Theme.Panel);
+        Theme.StrokeRound(g, bar, 14, Theme.LineSoft);
+
+        var iconRect = new RectangleF(bar.X + 16, bar.Y + 30, 34, 34);
+        Theme.FillRound(g, iconRect, 10, Color.FromArgb(70, Theme.Accent));
+        Theme.Glyph(g, iconRect, tab.Icon, Theme.Accent);
+
+        Theme.DrawText(g, tab.Name, Theme.Font(10.5f, true), Theme.Text, new RectangleF(bar.X + 62, bar.Y + 12, 260, 22));
+        Theme.DrawText(g, I18n.T("当前") + " " + VerText(tab), Theme.Font(9f, true), Theme.Accent3,
+            new RectangleF(bar.X + 62, bar.Y + 35, 240, 20));
+        Theme.DrawText(g, string.IsNullOrWhiteSpace(tab.Repo) ? "无独立发布源" : tab.Repo, Theme.Font(7.6f), Theme.Mute,
+            new RectangleF(bar.X + 62, bar.Y + 58, 300, 18));
+
+        var color = _state == Upd.Failed ? Theme.Err : _state == Upd.Newer ? Theme.Ok : Theme.Dim;
+        Theme.DrawText(g, _updateText, Theme.Font(8.6f), color,
+            new RectangleF(bar.X + 62, bar.Y + 80, Math.Max(180, bar.Width - 62 - 8), 18));
+
+        // 下载 / 安装进度条
+        if (_progress >= 0)
+        {
+            var track = new RectangleF(bar.X + 62, bar.Y + 100, Math.Max(60, bar.Width - 78), 4);
+            Theme.FillRound(g, track, 2f, Color.FromArgb(45, Theme.Accent));
+            var w = Math.Max(3f, track.Width * (float)Math.Min(1, _progress));
+            Theme.FillRound(g, new RectangleF(track.X, track.Y, w, track.Height), 2f, Theme.Accent);
+        }
+    }
+}

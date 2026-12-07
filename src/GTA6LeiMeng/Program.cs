@@ -1,0 +1,94 @@
+using LeiMeng;
+using LeiMeng.Core;
+
+namespace LeiMeng;
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+
+        UiSound.Init();
+
+        Application.ThreadException += (_, e) => Logger.Error(LeiMeng.Core.I18n.T("界面异常：") + e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Logger.Error(LeiMeng.Core.I18n.T("未处理异常：") + e.ExceptionObject);
+
+        int startPage = -1;
+        bool builder = false;
+        bool rpfKeys = false;
+        bool texture = false;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i].Equals("--builder", StringComparison.OrdinalIgnoreCase) || args[i].Equals("--rpf", StringComparison.OrdinalIgnoreCase)) builder = true;
+            if (args[i].Equals("--rpfkeys", StringComparison.OrdinalIgnoreCase)) rpfKeys = true;
+            if (args[i].Equals("--texture", StringComparison.OrdinalIgnoreCase)) texture = true;
+            if (args[i].Equals("--page", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                int.TryParse(args[i + 1], out startPage);
+        }
+
+        try
+        {
+            // v1.32.1：语言要在任何窗体之前定好（贴图工具 / RPF 工具也走这里）
+            I18n.Init(AppConfig.Load().UiLanguage);
+            if (args.Length > 0 && args[0].Equals("--ttpfswap", StringComparison.OrdinalIgnoreCase) && args.Length >= 5)
+            {
+                var rr = Core.TtpFSwap.Replace(args[1], int.Parse(args[2]), args[3], args[4]);
+                Console.WriteLine(rr.message);
+                Environment.ExitCode = rr.ok ? 0 : 1;
+                return;
+            }
+            if (args.Length >= 4 && args[0].Equals("--ttpfbatch", StringComparison.OrdinalIgnoreCase))
+            {
+                // v1.26.0：批量换一个库里的多个槽。manifest 每行 "index<TAB>png"（# 开头是注释）
+                var list = new List<(int, string)>();
+                foreach (var line in File.ReadAllLines(args[2]))
+                {
+                    var t = line.Trim();
+                    if (t.Length == 0 || t.StartsWith("#")) continue;
+                    var sp = t.Split('\t');
+                    if (sp.Length < 2) continue;
+                    if (!int.TryParse(sp[0].Trim(), out int idx)) continue;
+                    list.Add((idx, sp[1].Trim()));
+                }
+                var rb = Core.TtpFSwap.ReplaceMany(args[1], list, args[3]);
+                Console.WriteLine(rb.message);
+                Environment.ExitCode = rb.ok ? 0 : 1;
+                return;
+            }
+            if (rpfKeys)
+            {
+                var rr = RpfKeys.Ensure(true);
+                Logger.Info("[RPF] " + rr.message);
+                Console.WriteLine(rr.message);
+                Environment.ExitCode = rr.ok ? 0 : 1;
+                return;
+            }
+            if (texture)
+            {
+                // v1.8.0：贴图替换工具（*.ttpf 纹理库直写）
+                using var tdlg = new Pages.TextureSwapDialog();
+                Application.Run(tdlg);
+                return;
+            }
+            if (builder)
+            {
+                // v1.7.8：「模组制作工具」换成 RPF 打包工具
+                using var dlg = new Pages.RpfToolDialog();
+                Application.Run(dlg);
+                return;
+            }
+            Application.Run(new MainForm(startPage));
+            // v1.32.1：退出时把这一轮没翻到的中文写进 lang-missing.txt，下一版照着补词典
+            I18n.DumpMissing();
+        }
+        catch (Exception ex)
+        {
+            Logger.Error(LeiMeng.Core.I18n.T("启动失败：") + ex);
+            MessageBox.Show(ex.ToString(), "GTA6 蕾萌启动器 · 启动失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+}

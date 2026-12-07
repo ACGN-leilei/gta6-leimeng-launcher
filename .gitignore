@@ -1,0 +1,27 @@
+# build output
+bin/
+obj/
+dist-standalone/
+*.user
+*.suo
+
+# launcher runtime data (generated next to the exe)
+launcher.config.json
+layers.json
+hardware.json
+input.map.json
+input.schemes.json
+trainer.json
+cheats-unlocked.json
+lang-missing.txt
+logs/
+layer-backup/
+saves-backup/
+saves-universal/
+updates/
+MODS/
+*.before-restore-*
+
+# plugins binaries
+plugins/
+*.dll.off
