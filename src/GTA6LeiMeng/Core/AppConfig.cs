@@ -47,6 +47,9 @@ public sealed class AppConfig
     public List<string> HiddenLayers { get; set; } = new();
     /// <summary>v1.32.0：界面语言。auto = 跟随系统显示语言；zh = 中文；en = English。环境变量 LEIMENG_UI_LANG 优先。</summary>
     public string UiLanguage { get; set; } = "auto";
+
+    /// <summary>v1.33.2：可选 GitHub Token —— 匿名每小时只有 60 次 API，填了能到 5000 次（releases 检查更新才用得上）。</summary>
+    public string GitHubToken { get; set; } = "";
     /// <summary>v1.33.0：启动时自动检查更新 —— 发现新版就静默下载、解压、替换并重启（About 页可关）。</summary>
     public bool AutoSelfUpdate { get; set; } = true;
     public bool AutoDetectGame { get; set; } = true;

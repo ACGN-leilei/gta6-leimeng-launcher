@@ -118,8 +118,8 @@ public sealed class ControlScheme
             right: new[]
             {
                 new SchemeAction("", "暂停", "Esc"),
-                new SchemeAction("RT", "开枪", "E") { Slot = "shoot" },
-                new SchemeAction("RT", "加速", "C") { Slot = "accel" },
+                new SchemeAction("RT", "开枪", "E") { Slot = "drive.shoot" },
+                new SchemeAction("RT", "加速", "C") { Slot = "drive.boost" },
                 new SchemeAction("Y", "离开载具", "Y"),
                 new SchemeAction("X", "近战", "X"),
                 new SchemeAction("B", "大灯", "B"),
@@ -141,8 +141,8 @@ public sealed class ControlScheme
             right: new[]
             {
                 new SchemeAction("", "暂停", "Esc"),
-                new SchemeAction("RT", "开枪", "E") { Slot = "shoot" },
-                new SchemeAction("RT", "加速", "C") { Slot = "accel" },
+                new SchemeAction("RT", "开枪", "E") { Slot = "fly.shoot" },
+                new SchemeAction("RT", "加速", "C") { Slot = "fly.boost" },
                 new SchemeAction("Y", "离开载具", "Y"),
                 new SchemeAction("LB", "左偏航", "X"),
                 new SchemeAction("RB", "右偏航", "B"),
@@ -162,8 +162,8 @@ public sealed class ControlScheme
             right: new[]
             {
                 new SchemeAction("", "暂停", "Esc"),
-                new SchemeAction("RT", "开枪", "E") { Slot = "shoot" },
-                new SchemeAction("RT", "蹬车/向前移动", "C") { Slot = "accel" },
+                new SchemeAction("RT", "开枪", "E") { Slot = "bike.shoot" },
+                new SchemeAction("RT", "蹬车/向前移动", "C") { Slot = "bike.boost" },
                 new SchemeAction("Y", "下车", "Y"),
                 new SchemeAction("X", "近战", "X"),
                 new SchemeAction("B", "连跳", "Space"),
@@ -204,8 +204,8 @@ public sealed class ControlScheme
             right: new[]
             {
                 new SchemeAction("", "暂停", "Esc"),
-                new SchemeAction("RT", "开枪", "E") { Slot = "shoot" },
-                new SchemeAction("RT", "拉右伞绳", "C") { Slot = "accel" },
+                new SchemeAction("RT", "开枪", "E") { Slot = "chute.shoot" },
+                new SchemeAction("RT", "拉右伞绳", "C") { Slot = "chute.boost" },
                 new SchemeAction("Y", "脱离降落伞", "Y"),
                 new SchemeAction("A", "打开降落伞", "Space"),
                 new SchemeAction("", "向后看", "H"),
@@ -250,7 +250,12 @@ public sealed class ControlScheme
             {
                 var list = JsonSerializer.Deserialize<List<ControlScheme>>(System.IO.File.ReadAllText(File), Opts);
                 if (list is { Count: > 0 } && list.All(s => s.Left.Count + s.Right.Count > 0))
+                {
+                    // v1.33.2：老数据里的 Slot 是全局的 shoot / accel（改一行会连带另外三套载具），
+                    // 加载时统一补成「本方案前缀」，并给完全没有 Slot 的历史数据补上。
+                    if (NormalizeSlots(list)) SaveAll(list);
                     return list;
+                }
             }
         }
         catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("读取 input.schemes.json 失败，用默认方案：") + ex.Message); }
@@ -319,8 +324,9 @@ public sealed class ControlScheme
     /// 消除旧版「后出现的动作把先出现的覆盖掉」——之前就是这么把蹲下(LCtrl) 写成 E 的。</summary>
     public static void SyncAllToXboxMap(IEnumerable<ControlScheme> schemes, InputMap map)
     {
+        var list = schemes as IList<ControlScheme> ?? schemes.ToList();
         var seen = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var s in schemes)
+        foreach (var s in list)
             foreach (var a in s.All)
             {
                 var key = KeyOfPad(a.Xbox);
@@ -328,15 +334,102 @@ public sealed class ControlScheme
                 if (a.Keys.Count == 0) { if (!seen.ContainsKey(key)) seen[key] = new List<string>(); continue; }
                 if (!seen.ContainsKey(key) || seen[key].Count == 0) seen[key] = a.Keys;
             }
+        // v1.33.2-hotfix：上面「先到先得」会让徒步方案的开枪键永远压住载具方案的加速键，
+        // 用户改完载具键写回层时 RT 还是旧值 —— 用户最后一次改的那条动作说了算。
+        foreach (var kv in map.PadOwner)
+        {
+            if (kv.Value.Length == 0) continue;
+            var act = FindOwner(list, kv.Value);
+            if (act == null) continue;
+            seen[kv.Key] = act.Keys;
+        }
         foreach (var kv in seen) map.XboxMap[kv.Key] = kv.Value.Count > 0 ? kv.Value[0] : "未绑定";
     }
 
-    /// <summary>v1.22.0：改一个动作的键位 = 改这个手柄按钮在八套方案里的全部同按钮动作（游戏里只有一个槽位）。</summary>
+/// <summary>v1.33.2-hotfix2：按键设置页右边那一栏（手柄按钮 + 动作）改过的键，必须落进 larp 的 controls.ini。
+    /// 以前只把方案写进 XboxMap（按钮级），而 larp 那份是语义项级（jump / crouch / sprint / look_behind …），
+    /// 于是用户在启动器里改完、游戏里按新键一点反应都没有。这里只导出「与默认值不同」的动作 ——
+    /// 否则会把 larp 自带的 SHIFT / CTRL / C 顶成我们表里的默认值。</summary>
+    public static Dictionary<string, string> BuildLarpOverrides(IEnumerable<ControlScheme> schemes)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in schemes)
+        {
+            // v1.33.2-hotfix5：larp 只有一份 controls.ini，没有 per-mode，所以整套方案的键只能共用
+            // 同一个按钮槽。徒步方案的语义项先写；载具方案只补两个不跟徒步冲突的：
+            // 离开载具 → enter_vehicle（面板 Enter / Hijack (Y)），载具方向键 → dpad_*。
+            // 加速 / 喇叭这类跟徒步的奔跑共用 LS、油门共用 RT 的，硬写会把徒步的键顶掉，不做。
+            bool drive = string.Equals(s.Id, "drive", StringComparison.OrdinalIgnoreCase);
+            if (!drive && !string.Equals(s.Id, "foot", StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var a in s.All)
+            {
+                var game = drive ? (a.Name == "离开载具" ? "enter_vehicle" : null) : LarpNameOf(a.Name);
+                if (game == null) continue;
+                if (a.Keys.Count == 0) continue;
+                var token = InputMap.LarpToken(a.Keys[0]);
+                if (string.IsNullOrEmpty(token)) continue;    // larp 认不了（鼠标侧键之类）
+                result[game] = token;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>本表动作名 → larp controls.ini 的项名；null = larp 里没有对应项（地图 / 收枪 / 开枪 …）。</summary>
+    private static string? LarpNameOf(string act) => act switch
+    {
+        // v1.33.2-hotfix4：larp 的项名是它自己给「虚拟手柄按钮」起的标签，不是游戏里的动作名。
+        // larp 的 F10 → Controls 面板把对应关系全写出来了：
+        //   Sprint / Handbrake (A)      Jump / Melee (X)        Reload / Cancel (B)
+        //   Enter / Hijack (Y)          Interact (D-pad Right)  Weapon wheel (LB)
+        //   Cover / Car fire (RB)       Crouch / Horn (LS)      Look behind (RS)
+        //   Focus (LS+RS)               Pause (Start)           Camera (Back)
+        // 括号里才是游戏真正按下去的按钮，而 GTA6 里 A = 跳跃、B = 蹲下、X = 近战、
+        // LS = 奔跑、Y = 上下车、RB = 找掩护、LB = 武器轮盘。
+        // 所以「按动作名找同名项」整张表都是错位的 —— 用户按 Shift（sprint=A）在跳、
+        // 按空格（jump=X）只是近战、按 Ctrl（crouch=LS）在跑，正是他报的那三条。
+        "跳跃/攀爬" => "sprint",        // 虚拟 A
+        "蹲下" => "reload",             // 虚拟 B
+        "近战" => "jump",               // 虚拟 X
+        "奔跑" => "crouch",             // 虚拟 LS
+        "找掩护" => "cover",            // 虚拟 RB
+        "互动" => "interact",           // 虚拟 D-pad Right
+        "瞄准/互动" => "aim_key",       // 虚拟 LT（fallback，主输入还是鼠标右键）
+        "暂停" => "menu",               // 虚拟 Start
+        "向后看" => "look_behind",      // 虚拟 RS
+        // v1.33.2-hotfix5：larp 的 F10 面板里根本没有 map 这一行 —— 写 map = TAB 它当没看见，
+        // 真正出地图的是 view 项（面板写作 Camera / View (Back)）。用户实测「按 M 是暂停、按 V 才是地图」，
+        // 因为 view 默认就是 V。所以地图一律写 view。
+        "地图" => "view",
+        "手机" => "dpad_up",
+        "电台操作" => "dpad_left",
+        "目标/小地图" => "dpad_down",
+        "引爆炸药" => "dpad_right",
+        _ => null
+    };
+
+    /// <summary>v1.33.2-hotfix：按 "方案 Id#动作名" 找到那一条动作（PadOwner 的值）。</summary>
+    public static SchemeAction? FindOwner(IEnumerable<ControlScheme> schemes, string owner)
+    {
+        int cut = owner.IndexOf('#');
+        if (cut <= 0 || cut >= owner.Length - 1) return null;
+        var id = owner.Substring(0, cut);
+        var name = owner.Substring(cut + 1);
+        foreach (var s in schemes)
+        {
+            if (!string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var a in s.All)
+                if (string.Equals(a.Name, name, StringComparison.Ordinal)) return a;
+        }
+        return null;
+    }
+
+    /// <summary>v1.22.0：改一个动作的键位 = 改这个手柄按钮在八套方案里的全部同按钮动作（游戏里只有一个槽位）。
+    /// v1.33.2：带独立 Slot 的动作（RT 的开枪 / 加速）不参与，否则两行又会被刷成同一个键。</summary>
     public void ApplyPadKeys(string pad, List<string> keys)
     {
         if (pad.Length == 0) return;
         foreach (var a in All)
-            if (string.Equals(a.Xbox, pad, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(a.Xbox, pad, StringComparison.OrdinalIgnoreCase) && a.Slot.Length == 0)
                 a.Keys = new List<string>(keys);
     }
 
@@ -347,6 +440,61 @@ public sealed class ControlScheme
         foreach (var a in All)
             if (string.Equals(a.Slot, slot, StringComparison.OrdinalIgnoreCase))
                 a.Keys = new List<string>(keys);
+    }
+
+    /// <summary>v1.33.2：把「一个按钮管多件事」的动作 Slot 唯一化到本方案（drive.shoot / drive.boost …）。
+    /// 旧数据里的全局 shoot/accel 一并换掉，没有 Slot 的历史数据补齐 —— 否则改一行会连坐同按钮的其他动作。
+    /// 单独占一个按钮的动作则清掉 Slot（保持按钮级联动）。返回是否改动过。</summary>
+    public static bool NormalizeSlots(IEnumerable<ControlScheme> list)
+    {
+        bool changed = false;
+        var defs = Defaults();
+        foreach (var s in list)
+        {
+            var def = defs.FirstOrDefault(d => d.Id == s.Id);
+            foreach (var group in s.All.Where(a => a.Xbox.Length > 0)
+                         .GroupBy(a => a.Xbox, StringComparer.OrdinalIgnoreCase))
+            {
+                var acts = group.ToList();
+                if (acts.Count < 2)
+                {
+                    foreach (var one in acts)
+                        if (one.Slot.Length > 0) { one.Slot = ""; changed = true; }
+                    continue;
+                }
+                // v1.33.2：旧数据是「一个按钮一个键」时代留下的 —— 同按钮几行的键完全一样，
+                // 说明当年被连坐刷成了同一个键。第一行保留用户值，其余行按默认方案恢复自己的键。
+                if (acts.All(x => x.Slot.Length == 0) && acts[0].Keys.Count > 0
+                    && acts.All(x => x.Keys.SequenceEqual(acts[0].Keys)) && def != null)
+                {
+                    var defActs = def.All.Where(x => string.Equals(x.Xbox, acts[0].Xbox, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (defActs.Count == acts.Count)
+                        for (int i = 1; i < acts.Count; i++)
+                        {
+                            acts[i].Keys = new List<string>(defActs[i].Keys);
+                            changed = true;
+                        }
+                }
+                for (int i = 0; i < acts.Count; i++)
+                {
+                    var want = s.Id + "." + SlotTag(acts[i].Name, i);
+                    if (!string.Equals(acts[i].Slot, want, StringComparison.Ordinal))
+                    {
+                        acts[i].Slot = want;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        return changed;
+    }
+
+    /// <summary>同按钮多动作里的一行取个稳定的槽名后缀：开枪 → shoot；加速 / 蹬车 / 拉右伞绳 → boost；其它 aN。</summary>
+    private static string SlotTag(string name, int index)
+    {
+        if (name.Contains("开枪")) return "shoot";
+        if (name.Contains("加速") || name.Contains("蹬车") || name.Contains("伞绳")) return "boost";
+        return "a" + index;
     }
 
     /// <summary>v1.22.0：同一个手柄按钮在八套方案里被哪些动作复用（用于提示「改一个全变」）。</summary>
@@ -370,7 +518,14 @@ public sealed class ControlScheme
             if (a.Xbox.Length == 0) continue;
             // v1.29.1：有 Slot 的动作（RT 的开枪 / 加速）各自独立，不从「一个按钮一个槽」的层表反推 ——
             // 否则每读一次层键位，两行又会被刷成同一个键。
-            if (a.Slot.Length > 0) continue;
+            // v1.33.2-hotfix：只有「这个按钮最后改的那条」才跟着层走（PadOwner），其余同按钮动作保持不动。
+            if (a.Slot.Length > 0)
+            {
+                var pk = KeyOfPad(a.Xbox);
+                if (pk.Length == 0) continue;
+                if (!map.PadOwner.TryGetValue(pk, out var own)) continue;
+                if (!string.Equals(own, Id + "#" + a.Name, StringComparison.Ordinal)) continue;
+            }
             var key = KeyOfPad(a.Xbox);
             if (key.Length == 0) continue;
             if (!map.XboxMap.TryGetValue(key, out var v) || string.IsNullOrWhiteSpace(v) || v == "未绑定") continue;

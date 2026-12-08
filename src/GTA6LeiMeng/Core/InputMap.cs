@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace LeiMeng.Core;
 
@@ -107,6 +108,16 @@ public sealed class InputMap
 
     public Dictionary<string, string> KeyboardMap { get; set; } = new();
     public Dictionary<string, string> XboxMap { get; set; } = new();
+    /// <summary>v1.33.2-hotfix：每个手柄按钮「最后被改的是哪条动作」，形如 "drive#加速"（方案 Id + 动作名）。
+    /// 层文件（bindings.ini / controls.txt）一个按钮只有一个键位槽，写回时按它取键 —— 否则载具方案里改的键
+    /// 永远被徒步方案的开枪键顶掉，写回层就等于没改。</summary>
+    public Dictionary<string, string> PadOwner { get; set; } = new();
+
+    /// <summary>v1.33.2-hotfix2：按键设置页里「用户改过的动作」翻成 larp controls.ini 的项（jump / crouch / sprint …）。
+    /// 每次保存时由 ControlScheme.BuildLarpOverrides 重建，不写进 json。</summary>
+    [JsonIgnore]
+    public Dictionary<string, string> LarpOverrides { get; set; } = new();
+
     public Dictionary<string, string> PsMap { get; set; } = new();
     public double Sensitivity { get; set; } = 1.0;
     public double Deadzone { get; set; } = 0.2;
@@ -385,11 +396,12 @@ public sealed class InputMap
     public static readonly (string Game, string Key)[] LarpPairs =
     {
         ("move_up", "move_up"), ("move_down", "move_down"), ("move_left", "move_left"), ("move_right", "move_right"),
-        ("jump", "a"), ("interact", "y"), ("cover", "lb"), ("crouch", "b"),
-        ("aim_key", "lt"), ("menu", "menu"),
         ("dpad_up", "up"), ("dpad_down", "down"), ("dpad_left", "left"), ("dpad_right", "right"),
-        // view / shoot_key 故意不写：我们表里 view = Tab、shoot_key = C，会把 larp 的 weapon_wheel = TAB
-        // 和 look_behind = C 顶掉，按 Tab 变成切视角、按 C 变成开枪 —— 保留 larp 自带的 V 与 X
+        // v1.33.2-hotfix4：语义项（sprint / jump / reload / crouch / interact / cover / aim_key / menu）
+        // 一律不再按「Xbox 按钮 → 同名项」机械写 —— larp 的项名是虚拟按钮的标签（sprint = A、
+        // jump = X、reload = B、crouch = LS …），跟游戏动作全错位。这些项改由
+        // ControlScheme.BuildLarpOverrides 按「游戏动作」写，在 ExportLarp 里后写、覆盖这里。
+        // view / shoot_key / weapon_wheel / look_behind 也不在这里写：保留 larp 自带 V / X / TAB / C。
     };
 
     /// <summary>v1.28.4：larp 认的全部键（等于它自带 controls.example.ini 的内容）。
@@ -454,6 +466,9 @@ public sealed class InputMap
         }
         return t.Length == 1 ? t.ToUpperInvariant() : "";
     }
+
+    /// <summary>v1.33.2-hotfix2：把本表键名转成 larp 记号的公开入口（ControlScheme 要把方案里的键翻成 controls.ini）。</summary>
+    public static string? LarpToken(string ours) => ToLarpToken(ours);
 
     /// <summary>本表键名 → larp 的记号；返回 null 表示 larp 认不了（例如鼠标侧键）。</summary>
     private static string? ToLarpToken(string name)
@@ -554,6 +569,31 @@ public sealed class InputMap
             Put("sensitivity", Sensitivity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
             Put("invert_y", InvertY ? "1" : "0");
 
+            // v1.33.2-hotfix3：larp 只有在文件里写了 profile = custom 时，才把整份 controls.ini
+            // 当成一套完整绑定来读。缺这一行它会拿内置 modern 布局（sprint=SPACE / jump=MOUSE3,B /
+            // crouch=SHIFT / reload=CTRL / map 空）补齐并覆盖掉文件里的值 ——
+            // 现象就是「启动器里改了键，游戏里按新键没反应，还是老键」。
+            Put("profile", "custom");
+
+            // v1.33.2-hotfix3：同样地，文件缺项也会继续沿用内置 modern 的怪键，
+            // 所以把 larp 认的全部项一次写全，缺的按它 self 的 classic 默认补。
+            foreach (var (dn, dv) in LarpDefaults)
+            {
+                if (dn == "sensitivity" || dn == "invert_y") continue;
+                if (Idx(dn) >= 0) continue;
+                lines.Add(dn + " = " + dv);
+            }
+
+            // v1.33.2-hotfix2：按键设置页改的是「动作级」（蹲下 / 跳跃 / 奔跑 / 向后看 …），
+            // 而 LarpPairs 只覆盖键位表那几项 —— 不写这一段，用户在启动器改完、游戏里毫无变化。
+            int extra = 0;
+            foreach (var kv in LarpOverrides)
+            {
+                if (string.IsNullOrWhiteSpace(kv.Value)) continue;
+                Put(kv.Key, kv.Value);
+                extra++;
+            }
+
             // v1.28.4：清理早期版本写坏的冲突项 —— 同一个键被两个语义项抢，
             // 按下去只可能触发其中一个，必须交回 larp 自己的默认值
             string Val(string line) { var i = line.IndexOf('='); return i < 0 ? "" : line.Substring(i + 1).Trim(); }
@@ -571,7 +611,8 @@ public sealed class InputMap
             if (System.IO.File.Exists(LarpControlsPath))
                 System.IO.File.Copy(LarpControlsPath, LarpControlsPath + ".leimeng.bak", true);
             System.IO.File.WriteAllText(LarpControlsPath, string.Join("\n", lines) + "\n");
-            return (true, "已写回 larp " + n + " 项键位（controls.ini，原文件备份 .leimeng.bak）");
+            return (true, "已写回 larp " + n + " 项键位（controls.ini，原文件备份 .leimeng.bak）"
+                + (extra > 0 ? LeiMeng.Core.I18n.T(" · 另含方案动作 ") + extra + LeiMeng.Core.I18n.T(" 项") : ""));
         }
         catch (Exception ex) { return (false, "写回 larp 键位失败：" + ex.Message); }
     }
@@ -777,6 +818,9 @@ public sealed class InputMap
         var layer = LayerOf(cfg);
         var main = layer switch
         {
+            // v1.33.2-hotfix：larp 层原来落到 default 去写 Darner 的 bindings.ini —— 启动方式选 larp 时
+            // 点「写回游戏」改的是别的层的文件，游戏里自然一点变化都没有。
+            "larp" => ExportLarp(),
             "foxhound" => ExportXboxToVictoryControls(FoxhoundControlsPath, "Foxhound"),
             "revictory" => ExportXboxToVictoryControls(RevictoryControlsPath, "ReVIctory"),
             _ => ExportXboxToDarner(),

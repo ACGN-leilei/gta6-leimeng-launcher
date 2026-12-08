@@ -27,7 +27,10 @@ public sealed class InputDialog : Form
     private string _hint = "";
 
     private readonly List<RectangleF> _chipHits = new();
-    private readonly UiButton _readGame, _writeGame, _reset, _save, _export, _import, _close, _readLayer;
+    // v1.33.2-hotfix6：按用户要求删掉「读取游戏内方案」「写回游戏」两个按钮 —— larp 的键位只有
+    // controls.ini 一条路径，读回来永远是启动器刚写下去的东西，两个按钮只会让人误点把本地覆盖掉。
+    // 现在只留「读取兼容层方案」（指定从哪层读）和「恢复默认」。
+    private readonly UiButton _reset, _save, _export, _import, _close, _readLayer;
     private readonly string? _preferLayer;   // v1.28.5：从层页打开时锁定的层
     private int _pending;              // v1.20.0：还没写进游戏层的改键条数
     // v1.28.10：当前兼容层里的实际键（手柄显示名 → 键名），手柄一览那一列显示它
@@ -56,10 +59,8 @@ public sealed class InputDialog : Form
         // 双击要能被 OnMouseDoubleClick 收到（自绘窗体不能只靠 StandardClick）
         SetStyle(ControlStyles.StandardClick | ControlStyles.StandardDoubleClick, true);
 
-        _readGame = Btn("读取游戏内方案", "download", UiButton.Kind.Soft, 152, ReadFromGame);
         // v1.28.5：读取兼容层方案 —— 指定从哪一层读（larp / Darner / Foxhound / ReVIctory），不跟随启动方式
         _readLayer = Btn("读取兼容层方案", "download", UiButton.Kind.Soft, 152, ReadFromLayerMenu);
-        _writeGame = Btn("写回游戏", "check", UiButton.Kind.Soft, 116, WriteToGame);
         _reset = Btn("恢复默认", "undo", UiButton.Kind.Ghost, 108, ResetScheme);
         // v1.20.0：保存按钮 —— 自己数「还没写进游戏层的改键」，点它就落盘；退出窗口也会自动补写一次
         _save = Btn("保存", "check", UiButton.Kind.Primary, 112, () => SavePending(false));
@@ -107,7 +108,7 @@ public sealed class InputDialog : Form
         // 左组四个：按剩余宽度等比收窄，绝不允许越过「保存」按钮
         int x = 24;
         int limit = rightX - 12;
-        var left = new[] { _readGame, _readLayer, _writeGame, _reset };
+        var left = new[] { _readLayer, _reset };   // v1.33.2-hotfix6：删掉读取游戏内方案 / 写回游戏
         int total = (left.Length - 1) * 8;
         foreach (var b in left) { b.SyncWidth(); total += b.Width; }
         int shrink = total > limit - x ? total - (limit - x) : 0;
@@ -127,7 +128,12 @@ public sealed class InputDialog : Form
     {
         if (_selSide == 0 && _selRow >= 0 && _selRow < _cur.Left.Count) return _cur.Left[_selRow];
         if (_selSide == 1 && _selRow >= 0 && _selRow < _cur.Right.Count) return _cur.Right[_selRow];
-        if (_selSide < 0 && _selPad.Length > 0) return _cur.All.FirstOrDefault(a => a.Xbox == _selPad);
+        if (_selSide < 0 && _selPad.Length > 0)
+        {
+            // v1.33.2：这个按钮管着多件事时必须先挑一行（否则永远录到第一条「开枪」）
+            var owners = _cur.All.Where(a => a.Xbox == _selPad).ToList();
+            return owners.Count == 1 ? owners[0] : null;
+        }
         return null;
     }
 
@@ -137,6 +143,8 @@ public sealed class InputDialog : Form
     {
         var act = Selected();
         if (act != null) return act.Keys;
+        // v1.33.2：按钮管着多件事、还没挑行时不显示任何键（否则会拿旧的按钮级键冒充）
+        if (_selPad.Length > 0 && _cur.All.Count(a => a.Xbox == _selPad) > 1) return new List<string>();
         if (_selPad.Length > 0 && _map.XboxMap.TryGetValue(ControlScheme.KeyOfPad(_selPad), out var v)
             && !string.IsNullOrWhiteSpace(v) && v != "未绑定")
             return new List<string> { v };
@@ -178,7 +186,7 @@ public sealed class InputDialog : Form
                 }
                 if (diff > 0)
                 {
-                    ControlScheme.SyncAllToXboxMap(_schemes, _map);   // 以本地为准
+                    SyncSchemeToMap();   // 以本地为准
                     _pending = Math.Max(_pending, diff);
                     RefreshSaveButton();
                 }
@@ -321,15 +329,16 @@ public sealed class InputDialog : Form
         public override Color ImageMarginGradientEnd => Theme.PanelAlt;
     }
 
+    [Obsolete("v1.33.2-hotfix6：按钮已删，保留方法给 SavePending 与旧调用兜底")]
     private void WriteToGame()
     {
-        ControlScheme.SyncAllToXboxMap(_schemes, _map);
+        SyncSchemeToMap();
         _map.Save();
         var (ok, msg) = _map.ExportXboxToLayer(_host.Config);
         if (ok) { _pending = 0; RefreshSaveButton(); }
-        _hint = msg;
-        Logger.Write((ok ? "✓ " : "× ") + msg);
-        _host.SetStatus(msg);
+        _hint = msg + OneSlotNote() + LayerNote();
+        Logger.Write((ok ? "✓ " : "× ") + _hint);
+        _host.SetStatus(_hint);
         Invalidate();
     }
 
@@ -347,7 +356,7 @@ public sealed class InputDialog : Form
             InitialDirectory = KeyProfile.DefaultDir,
         };
         if (dlg.ShowDialog(this) != DialogResult.OK) { _hint = "已取消导出"; Invalidate(); return; }
-        ControlScheme.SyncAllToXboxMap(_schemes, _map);
+        SyncSchemeToMap();
         var (ok, msg) = KeyProfile.Export(dlg.FileName, _schemes, _map);
         _hint = msg;
         Logger.Write((ok ? "✓ " : "× ") + msg);
@@ -376,7 +385,7 @@ public sealed class InputDialog : Form
             return;
         }
         string applied = profile.ApplyTo(_schemes, _map);
-        ControlScheme.SyncAllToXboxMap(_schemes, _map);
+        SyncSchemeToMap();
         _schemeIdx = Math.Clamp(_schemes.FindIndex(s => s.Id == "foot"), 0, _schemes.Count - 1);
         _cur = _schemes[_schemeIdx];
         _selSide = -1;
@@ -405,7 +414,7 @@ public sealed class InputDialog : Form
     /// 写游戏层交给「保存」按钮，关窗口时也会自动补写一次。</summary>
     private void AutoSave(string what)
     {
-        ControlScheme.SyncAllToXboxMap(_schemes, _map);
+        SyncSchemeToMap();
         ControlScheme.SaveAll(_schemes);
         _map.Save();
         _pending++;
@@ -425,11 +434,19 @@ public sealed class InputDialog : Form
         _save.Invalidate();
     }
 
+    /// <summary>v1.33.2-hotfix2：把方案同步进 InputMap —— 除了手柄按钮（XboxMap），还要把「改过的动作」
+    /// 翻成 larp 的语义项（LarpOverrides）。不然写回 controls.ini 只写键位表那几项，游戏里等于没改。</summary>
+    private void SyncSchemeToMap()
+    {
+        ControlScheme.SyncAllToXboxMap(_schemes, _map);
+        _map.LarpOverrides = ControlScheme.BuildLarpOverrides(_schemes);
+    }
+
     /// <summary>v1.20.0：把待写入的改动落进当前层的键位文件；失败会弹框说明（不再只在提示条上闪一下）。</summary>
     private void SavePending(bool silent)
     {
         var layer = InputMap.LayerLabel(InputMap.LayerOf(_host.Config));
-        ControlScheme.SyncAllToXboxMap(_schemes, _map);
+        SyncSchemeToMap();
         ControlScheme.SaveAll(_schemes);
         _map.Save();
         var (ok, msg) = _map.ExportXboxToLayer(_host.Config);
@@ -438,7 +455,7 @@ public sealed class InputDialog : Form
             int n = _pending;
             _pending = 0;
             RefreshSaveButton();
-            _hint = n > 0 ? "已保存 " + n + " 项改键到 " + layer + " · " + msg : "已保存到 " + layer + " · " + msg;
+            _hint = (n > 0 ? "已保存 " + n + " 项改键到 " + layer + " · " + msg : "已保存到 " + layer + " · " + msg) + OneSlotNote() + LayerNote();
             _host.SetStatus(_hint);
             Logger.Write(LeiMeng.Core.I18n.T("✓ 按键保存 · ") + _hint);
         }
@@ -469,9 +486,42 @@ public sealed class InputDialog : Form
             act.Keys.Clear();
             if (act.Slot.Length > 0) { foreach (var s in _schemes) s.ApplySlotKeys(act.Slot, new List<string>()); }
             else if (act.Xbox.Length > 0) foreach (var s in _schemes) s.ApplyPadKeys(act.Xbox, new List<string>());
+            MarkOwner(act);
         }
         else _map.XboxMap[ControlScheme.KeyOfPad(_selPad)] = "未绑定";
         AutoSave("已清空 " + (act != null ? (act.Xbox.Length > 0 ? act.Xbox + " · " : "") + act.Name : _selPad));
+    }
+
+    /// <summary>v1.33.2-hotfix：记下这个按钮「最后被改的是哪条动作」—— 层文件一个按钮只有一个键位槽，
+    /// 写回时按它取键（否则载具方案里改的「加速」永远被徒步方案的「开枪」顶掉，写回等于没改）。</summary>
+    private void MarkOwner(SchemeAction act)
+    {
+        if (act == null || act.Xbox.Length == 0 || _cur == null) return;
+        var pk = ControlScheme.KeyOfPad(act.Xbox);
+        if (pk.Length == 0) return;
+        _map.PadOwner[pk] = _cur.Id + "#" + act.Name;
+    }
+
+    /// <summary>v1.33.2-hotfix：一个按钮在方案里挂着多条键不同的动作时，层文件只能写一条 —— 提示里说清楚。</summary>
+    private string OneSlotNote()
+    {
+        if (_cur == null) return "";
+        var pads = _cur.All
+            .Where(a => a.Xbox.Length > 0 && a.Keys.Count > 0)
+            .GroupBy(a => a.Xbox, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Select(a => a.Keys[0]).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1)
+            .Select(g => g.Key)
+            .ToList();
+        return pads.Count == 0 ? ""
+            : " · " + string.Join(" / ", pads) + LeiMeng.Core.I18n.T(" 在层文件里只有一个键位槽，已按你最后改的那条写");
+    }
+
+    /// <summary>v1.33.2-hotfix：larp 层的 controls.ini 只认语义键，载具加速这类没有独立项 —— 提前说清楚，
+    /// 免得用户以为「写回了却没生效」。</summary>
+    private string LayerNote()
+    {
+        if (InputMap.LayerOf(_host.Config) != "larp") return "";
+        return LeiMeng.Core.I18n.T(" · larp 层只认 controls.ini 的语义键（跳跃 / 交互 / 蹲下 / 瞄准），载具加速这类没有独立项");
     }
 
     /// <summary>录入一个键：追加到选中动作（最多 4 个），立刻自动保存。</summary>
@@ -486,27 +536,24 @@ public sealed class InputDialog : Form
             // v1.29.0：有 Slot 的动作（RT 的开枪 / 加速 / 蹬车 / 拉右伞绳）只改本 Slot，不再连坐同按钮的其他动作
             if (act.Slot.Length > 0) { foreach (var s in _schemes) s.ApplySlotKeys(act.Slot, act.Keys); }
             else if (act.Xbox.Length > 0) foreach (var s in _schemes) s.ApplyPadKeys(act.Xbox, act.Keys);
+            MarkOwner(act);
             AutoSave("已加入 " + name + " → " + (act.Xbox.Length > 0 ? act.Xbox + " · " : "") + act.Name);
         }
         else if (_selPad.Length > 0)
         {
-            // v1.29.1：RT 这类一个按钮管两件事（开枪 / 加速），点手柄按钮录键时只改第一条（开枪），
-            // 要改「加速 / 蹬车 / 拉右伞绳」请点右边那一行动作 —— 否则两行会被一起刷成同一个键。
+            // v1.33.2：RT 这类一个按钮管两件事（开枪 / 加速），点按钮会先弹菜单挑行；
+            // 还没挑就按键时只给提示，不再默默改第一条 —— 否则「加速」永远录不进自己的键。
             var owners = _cur.All.Where(a => string.Equals(a.Xbox, _selPad, StringComparison.OrdinalIgnoreCase)).ToList();
-            var first = owners.Count > 1 ? owners[0] : null;
-            if (first != null && first.Slot.Length > 0)
+            if (owners.Count > 1)
             {
-                first.Keys = new List<string> { name };
-                foreach (var s in _schemes) s.ApplySlotKeys(first.Slot, first.Keys);
                 _hint = _selPad + " 管着 " + string.Join(" / ", owners.Select(a => a.Name))
-                    + " —— 这次只改了「" + first.Name + "」，要改别的请点右边那一行再录";
+                    + " —— 先在弹出的小菜单里挑一条（或点右边那一行），再按键录入";
+                Invalidate();
+                return;
             }
-            else
-            {
-                _map.XboxMap[ControlScheme.KeyOfPad(_selPad)] = name;
-                foreach (var s in _schemes) s.ApplyPadKeys(_selPad, new List<string> { name });
-                _hint = "已把 " + _selPad + " 设为 " + name;
-            }
+            _map.XboxMap[ControlScheme.KeyOfPad(_selPad)] = name;
+            foreach (var s in _schemes) s.ApplyPadKeys(_selPad, new List<string> { name });
+            _hint = "已把 " + _selPad + " 设为 " + name;
             AutoSave("已把 " + _selPad + " 设为 " + name);
         }
         else
@@ -724,9 +771,12 @@ public sealed class InputDialog : Form
         Theme.StrokeRound(g, card, 12, Theme.LineSoft);
 
         var act = Selected();
+        int padOwners = _selPad.Length > 0 ? _cur.All.Count(a => a.Xbox == _selPad) : 0;
         string title = act != null
             ? (act.Xbox.Length > 0 ? act.Xbox + " · " : "") + act.Name
-            : (_selPad.Length > 0 ? _selPad + " · 这个按钮没有动作" : "未选中");
+            : (_selPad.Length > 0
+                ? (padOwners > 1 ? _selPad + " · 还没挑动作" : _selPad + " · 这个按钮没有动作")
+                : "未选中");
         Theme.DrawText(g, title, Theme.Font(10.5f, true), Theme.Text, new RectangleF(card.X + 16, card.Y + 10, card.Width - 32, 24));
 
         var keys = KeysOfSelection();
@@ -734,8 +784,12 @@ public sealed class InputDialog : Form
         float x = card.X + 16, y = card.Y + 44;
         if (keys.Count == 0)
         {
-            Theme.DrawText(g, HasSelection ? "还没绑键 · 直接按键盘上的键就录进来（鼠标左键单击 / 右键 / 中键 / 滚轮上下 / 侧键也能录）" : "点手柄按钮或动作行先选中一个动作",
-                Theme.Font(8.2f), Theme.Mute, new RectangleF(x, y + 4, card.Width - 32, 20));
+            string help = act != null
+                ? "还没绑键 · 直接按键盘上的键就录进来（鼠标左键单击 / 右键 / 中键 / 滚轮上下 / 侧键也能录）"
+                : padOwners > 1
+                    ? "这个按钮管着 " + padOwners + " 个动作 —— 在弹出的小菜单里挑一条，或者直接点右边那一行"
+                    : "点手柄按钮或动作行先选中一个动作";
+            Theme.DrawText(g, help, Theme.Font(8.2f), Theme.Mute, new RectangleF(x, y + 4, card.Width - 32, 20));
         }
         else
         {
@@ -828,6 +882,20 @@ public sealed class InputDialog : Form
             if (!rect.Contains(p)) continue;
             // v1.17.2：再点一次已经选中的手柄按钮 = 录「鼠标左键」（第一次点只是选中）
             if (pad == _selPad) { RecordLeftClick(); return; }
+            var owners = _cur.All.Where(a => string.Equals(a.Xbox, pad, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (owners.Count > 1)
+            {
+                // v1.33.2：这个按钮在本方案里管着多件事（RT = 开枪 / 加速）—— 先让用户挑改哪一行，
+                // 不再默默选中第一条，否则「加速」那一行永远录不进自己的键。
+                _selPad = pad;
+                _selSide = -1;
+                _selRow = -1;
+                _hint = pad + " 在这套方案里管着 " + string.Join(" / ", owners.Select(a => a.Name))
+                    + " —— 挑一条再录键，两条各改各的";
+                Invalidate();
+                PickPadOwner(pad, owners);
+                return;
+            }
             _selPad = pad;
             _selSide = -1;
             _selRow = -1;
@@ -923,17 +991,50 @@ public sealed class InputDialog : Form
         Invalidate();
     }
 
+    /// <summary>v1.33.2：一个手柄按钮在本方案里管着多个动作（RT = 开枪 / 加速、Y = 离开载具 / 脱离降落伞）时，
+    /// 点它先弹一层小菜单挑「改哪一条」，选定后把那一条设为当前行 —— 开枪键与加速键从此各改各的。</summary>
+    private void PickPadOwner(string pad, List<SchemeAction> owners)
+    {
+        var menu = new ContextMenuStrip
+        {
+            Font = Theme.Font(9.5f),
+            BackColor = Theme.PanelAlt,
+            ForeColor = Theme.Text,
+            ShowImageMargin = false,
+            Renderer = new ToolStripProfessionalRenderer(new DarkMenu()),
+        };
+        foreach (var act in owners)
+        {
+            var target = act;
+            var keyText = target.Keys.Count > 0 ? string.Join(" / ", target.Keys) : "未绑定";
+            var item = new ToolStripMenuItem(pad + " · " + target.Name + " · " + keyText) { ForeColor = Theme.Text };
+            item.Click += (_, _) =>
+            {
+                int side = _cur.Right.Contains(target) ? 1 : 0;
+                PickRow(side, (side == 1 ? _cur.Right : _cur.Left).IndexOf(target));
+                _selPad = pad;
+                _hint += " · 已挑「" + target.Name + "」，直接按键录入";
+                Invalidate();
+            };
+            menu.Items.Add(item);
+        }
+        menu.Show(Cursor.Position);
+    }
+
     private void PickRow(int side, int row)
     {
         _selSide = side;
         _selRow = row;
         var act = side == 0 ? _cur.Left[row] : _cur.Right[row];
         _selPad = act.Xbox;
-        var shared = act.Xbox.Length > 0 && act.Slot.Length == 0 ? ControlScheme.PadOwners(_schemes, act.Xbox) : new List<string>();
+        var others = act.Xbox.Length > 0
+            ? _cur.All.Where(a => a != act && string.Equals(a.Xbox, act.Xbox, StringComparison.OrdinalIgnoreCase))
+                  .Select(a => a.Name).ToList()
+            : new List<string>();
         _hint = "已选中 " + (act.Xbox.Length > 0 ? act.Xbox + " · " : "") + act.Name
             + (act.Xbox.Length > 0 ? "" : " · 键盘直连动作（游戏里没有手柄按钮，改键只存本地、写不进游戏）")
             + (act.Slot.Length > 0 ? " · 这一行独立设置，改它不会动同按钮的其他动作" : "")
-            + (shared.Count > 1 ? " · 这个按钮还管着 " + string.Join(" / ", shared.Where(n => n != act.Name)) + "，改一个全变" : "")
+            + (others.Count > 0 ? " · 这个按钮还管着 " + string.Join(" / ", others) + "，点按钮可切换要改哪一条" : "")
             + " · 直接按键录入；再点一下这里或编辑区就录鼠标左键；双击清空";
         Invalidate();
     }

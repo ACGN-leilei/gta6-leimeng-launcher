@@ -12,10 +12,10 @@
     <RootNamespace>LeiMeng</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.33.1</Version>
+    <Version>1.33.2</Version>
     <Company>LeiMeng</Company>
     <Product>GTA6 蕾萌启动器</Product>
-    <FileVersion>1.33.1.0</FileVersion>
+    <FileVersion>1.33.2.0</FileVersion>
     <Copyright>LeiMeng Launcher</Copyright>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <DebugType>none</DebugType>

@@ -77,8 +77,10 @@ public sealed class ContainerPage : PageBase
         // v1.30.0：「历史版本」挑一版装回来，「版本还原」从本机备份还原 —— 都挂在这条更新条上
         _history = new UiButton { Text = "历史版本", Style = UiButton.Kind.Ghost, IconKind = "download", Height = 34, MinWidth = 104 };
         _history.Click += (_, _) => ShowHistory();
-        _restore = new UiButton { Text = "版本还原", Style = UiButton.Kind.Ghost, IconKind = "undo", Height = 34, MinWidth = 104 };
-        _restore.Click += (_, _) => ShowRestore();
+        // v1.33.2：一键退回上一个版本；右键打开完整备份列表
+        _restore = new UiButton { Text = "还原上个版本", Style = UiButton.Kind.Ghost, IconKind = "undo", Height = 34, MinWidth = 104 };
+        _restore.Click += (_, _) => RestorePrev();
+        _restore.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) ShowRestore(); };
         foreach (var b in new[] { _check, _download, _history, _restore }) Controls.Add(b);
 
         // v1.31.0：添加层 / 删除层（靠右，跟页签同一行）
@@ -205,7 +207,7 @@ public sealed class ContainerPage : PageBase
             // v1.31.2：内置层除了「隐藏」，还可以顺手把程序目录清掉（保留 data\ 存档），用户要求「四个官方层也要能删」
             if (dlg.Wipe && installDir.Length > 0)
             {
-                var ans = MessageBox.Show(
+                var ans = MessageBoxOwned(
                     LeiMeng.Core.I18n.F("「{0}」的程序目录里，除了 data\\（存档）以外的文件都会被删掉：\n{1}\n\n这一层要重新装一遍才能再用，确定吗？", (tab.Name), (installDir)),
                     LeiMeng.Core.I18n.T("清程序目录"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
                 if (ans == DialogResult.Yes)
@@ -491,7 +493,18 @@ public sealed class ContainerPage : PageBase
 
     private void SyncDownloadButton()
     {
-        switch (_state)
+        // v1.33.2：larp 被锁定时上游有新版本、只是故意不装 —— 按钮不能写「无需更新」
+        var tabNow = Current;
+        bool lockedNewer = _state == Upd.Latest && _release != null && tabNow != null
+            && string.Equals(tabNow.Name, "larp", StringComparison.Ordinal)
+            && Host.Config.LarpLock
+            && GitHubService.CompareVersions(_release.Tag, VerText(tabNow)) > 0;
+        if (lockedNewer)
+        {
+            _download.Text = "立即更新";
+            _download.Style = UiButton.Kind.Soft;
+        }
+        else { switch (_state)
         {
             case Upd.Latest:
                 _download.Text = "无需更新";
@@ -505,7 +518,7 @@ public sealed class ContainerPage : PageBase
                 _download.Text = "立即更新";
                 _download.Style = UiButton.Kind.Soft;
                 break;
-        }
+        } }
         _download.SyncWidth();
         _download.Invalidate();
         LayoutContent();
@@ -546,10 +559,10 @@ public sealed class ContainerPage : PageBase
                 _state = Upd.NoRelease;
                 _updateText = "仓库没有 Release 记录";
             }
-            else if (err.Contains("403") || err.Contains("429"))
+            else if (GitHubService.Cooling || err.Contains("限流") || err.Contains("403") || err.Contains("429"))
             {
                 _state = Upd.Failed;
-                _updateText = "GitHub 限流 · 稍后重试";
+                _updateText = GitHubService.QuotaShort();
             }
             else if (err.Contains("451"))
             {
@@ -562,6 +575,8 @@ public sealed class ContainerPage : PageBase
                 _updateText = "检查失败：" + Short(err);
             }
             Logger.Warn($"{tab.Name} 检查更新失败：{err}");
+            // v1.33.2：手动点检查更新撞上限流时，把恢复时间和解法说清楚（卡片上只放得下一行）
+            if (interactive && GitHubService.Cooling) ShowQuotaBox(tab.Name);
         }
         else
         {
@@ -573,7 +588,7 @@ public sealed class ContainerPage : PageBase
             if (newer && tab.Name == "larp" && Host.Config.LarpLock)
             {
                 _state = Upd.Latest;
-                _updateText = LeiMeng.Core.I18n.F("已锁定 {0} · 上游 {1} 会强制关 TAA（画面出马赛克），不自动升级", (VerText(tab)), (info.Tag));
+                _updateText = LeiMeng.Core.I18n.F("未更新 · 最新版本 {0}（锁定在 {1} · 上游会强制关 TAA，画面出马赛克）", (TagText(info)), (VerText(tab)));
             }
             // 上游有时只发非 Windows 包（比如 larp 的 v1.1.8 只有 linux-proton），这时别报「发现新版本」
             else if (newer && tab.AssetFilter != null && info.Assets.Count > 0 && !info.Assets.Any(a => tab.AssetFilter(a.Name)))
@@ -587,13 +602,34 @@ public sealed class ContainerPage : PageBase
                 _state = newer ? Upd.Newer : Upd.Latest;
                 _updateText = newer ? I18n.T("发现新版本") + " " + info.Tag : I18n.T("已是最新") + " (" + info.Tag + ")";
             }
-            if (info.Assets.Count == 0) _updateText += I18n.T(" · Release 无附件，可去仓库页手动取");
+            if (GitHubService.LastWasCached) _updateText += GitHubService.LastNote;
+            else if (info.Assets.Count == 0) _updateText += I18n.T(" · Release 无附件，可去仓库页手动取");
             Logger.Info(LeiMeng.Core.I18n.F("{0}：当前 {1} → 最新 {2}（{3}）", (tab.Name), (VerText(tab)), (info.Tag), (_updateText)));
         }
         Host.SetStatus(tab.Name + " · " + _updateText);
         SyncDownloadButton();
         Invalidate();
         if (interactive) await AfterManualCheck(tab, info);
+    }
+
+    /// <summary>v1.33.2：版本号后面标出预发布，免得把 v1.2.6-rc.2 当成正式版。</summary>
+    private static string TagText(ReleaseInfo i) => i.PreRelease ? i.Tag + I18n.T(" · 预发布") : i.Tag;
+
+    /// <summary>v1.33.2：GitHub 匿名额度（60 次/小时）刚用完时的说明框。</summary>
+    private void ShowQuotaBox(string layer)
+    {
+        var at = DateTime.Now.AddSeconds(GitHubService.CooldownSeconds).ToString("HH:mm");
+        var mins = Math.Max(1, GitHubService.CooldownSeconds / 60);
+        var text = LeiMeng.Core.I18n.F("GitHub 匿名额度每小时 60 次，刚用完。\n大约 {1} 分钟后（{0}）恢复。\n\n这段时间点「检查更新」\n都会是这个提示。\n\n想马上用：在 launcher.config.json 里\n填 GitHubToken（GitHub 设置里建令牌，\n公开仓库只读即可），重启启动器，\n额度变成 5000 次/小时。\n\n这次没有改动任何文件。", at, mins);
+        MessageBoxOwned(text, layer + " · " + I18n.T("检查更新"));
+    }
+
+    /// <summary>v1.33.2：弹窗要带 owner 才居中在启动器窗口里；不带 owner 会居中屏幕，1000 宽窗口会把右半边裁掉。</summary>
+    private DialogResult MessageBoxOwned(string text, string caption, MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.Information, MessageBoxDefaultButton def = MessageBoxDefaultButton.Button1)
+    {
+        var owner = FindForm();
+        if (owner != null) return MessageBox.Show(owner, text, caption, buttons, icon, def);
+        return MessageBox.Show(text, caption, buttons, icon, def);
     }
 
     private static string Short(string err, int max = 58)
@@ -614,7 +650,7 @@ public sealed class ContainerPage : PageBase
             if (tab.Name == "larp" && Host.Config.LarpLock && _release != null
                 && !string.Equals(_release.Tag, VerText(tab), StringComparison.OrdinalIgnoreCase))
             {
-                var ans = MessageBox.Show(
+                var ans = MessageBoxOwned(
                     LeiMeng.Core.I18n.F("larp 当前 {0}，上游 {1} 会强制把游戏的 TAA 关掉，", (VerText(tab)), (_release.Tag)) +
                     "画面出现大块灰紫色马赛克与环境黑闪（v1.1.11 版引入，v1.1.8 没有这项）。\n\n" +
                     LeiMeng.Core.I18n.F("真要升级到 {0} 吗？升级后想恢复，得再回退一次 v1.1.8。", (_release.Tag)),
@@ -643,6 +679,7 @@ public sealed class ContainerPage : PageBase
                 _state = err.Contains("404") ? Upd.NoRelease : Upd.Failed;
                 _updateText = err.Contains("404") ? "仓库没有 Release 记录"
                     : err.Contains("451") ? "451 · 法律限制，点「仓库页」查看"
+                    : GitHubService.Cooling ? GitHubService.QuotaShort()
                     : "检查失败：" + Short(err, 40);
                 SyncDownloadButton();
                 Invalidate();
@@ -668,6 +705,20 @@ public sealed class ContainerPage : PageBase
             Invalidate();
             return;
         }
+
+        // v1.33.2：检查更新可能是用发布页（Atom）兜底的，没有附件列表 —— 真下载前补一次
+        if (_release.Assets.Count == 0) _release = await GitHubService.GetReleaseByTagAsync(tab.Repo, _release.Tag) ?? _release;
+        if (_release.Assets.Count == 0)
+        {
+            _state = Upd.Failed;
+            _updateText = I18n.T("拿不到附件列表（GitHub 限流）· 稍等或去仓库页手动下");
+            SyncDownloadButton();
+            Invalidate();
+            return;
+        }
+
+        // v1.33.2：动手前先把两版说明摆出来 —— 检查更新只比对，确认这步挪到真正下载这里
+        if (!await ConfirmDiffAsync(tab, _release, VerText(tab))) return;
 
         // v1.30.0：下载安装这段抽进 InstallAsync —— 「立即更新」「历史版本」「本机未安装自动装」三条路都走它，
         // 它负责「先备份当前版本与设置 → 下载覆盖 → 完成后弹报告」。
@@ -728,7 +779,7 @@ public sealed class ContainerPage : PageBase
             var (bok, bdir, bmsg) = LayerBackup.Create(tab.Name, dir, cur, tab.SettingsFiles?.Invoke() ?? Array.Empty<string>());
             if (!bok)
             {
-                var ans = MessageBox.Show(LeiMeng.Core.I18n.F("备份失败：{0}\\n\\n还继续更新吗？不备份就更新，出问题只能自己重下旧版。", (bmsg)),
+                var ans = MessageBoxOwned(LeiMeng.Core.I18n.F("备份失败：{0}\\n\\n还继续更新吗？不备份就更新，出问题只能自己重下旧版。", (bmsg)),
                     tab.Name + " · 备份失败", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (ans != DialogResult.Yes)
                 {
@@ -803,7 +854,7 @@ public sealed class ContainerPage : PageBase
         return false;
     }
 
-    /// <summary>v1.30.0：手动点「检查更新」之后 —— 没装就直接装；装了且真有新版才弹对比窗。</summary>
+    /// <summary>v1.33.2：手动点「检查更新」= 只比对版本、回答需不需要更新，绝不自动下载安装；真要换版本走「立即更新」。</summary>
     private async Task AfterManualCheck(TabDef tab, ReleaseInfo? info)
     {
         if (info == null) return;
@@ -813,41 +864,66 @@ public sealed class ContainerPage : PageBase
         if (!installed)
         {
             var target = tab.InstallDir?.Invoke() ?? "（未配置安装目录）";
-            var ans = MessageBox.Show(
+            var ans = MessageBoxOwned(
                 LeiMeng.Core.I18n.F("本机没有检测到 {0}（找的是 {1}）。\\n\\n直接下载最新版 {2} 并解压安装到\\n{3}\\n吗？", (tab.Name), (exe), (info.Tag), (target)),
                 tab.Name + " · 本机未安装", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (ans == DialogResult.Yes) await InstallAsync(tab, info, "未安装");
             return;
         }
 
-        // 已是最新 / larp 被锁定 / 上游只有非 Windows 包 —— 都不弹对比窗，只在状态行说清楚
-        if (_state != Upd.Newer)
+        var cur = VerText(tab);
+        // v1.33.2：larp 版本锁定时不能说「不用动」—— 上游确实有更新的版本没装，只是这里故意锁着
+        if (tab.Name == "larp" && Host.Config.LarpLock && GitHubService.CompareVersions(info.Tag, cur) > 0)
         {
-            Host.SetStatus($"{tab.Name} · {_updateText}");
+            _updateText = LeiMeng.Core.I18n.F("未更新 · 最新版本 {0}（锁定在 {1}）", (TagText(info)), (cur));
+            Invalidate();
+            Host.SetStatus(tab.Name + " · " + _updateText);
+            MessageBoxOwned(
+                LeiMeng.Core.I18n.F("当前版本：{0}\n最新版本：{1}\n\n需要更新：是 · 有新版本没装。\n\nlarp 被锁定在当前版本：\n上游会强制关 TAA，画面出马赛克。\n真要升级请点右上「立即更新」，\n会先摆两版说明再二次确认。", (cur), (TagText(info))),
+                tab.Name + " · " + I18n.T("检查更新"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
-        var cur = VerText(tab);
+        if (_state == Upd.Newer)
+        {
+            _updateText = I18n.T("发现新版本") + " " + info.Tag + I18n.T(" · 点「立即更新」才会下载");
+            Invalidate();
+            Host.SetStatus(tab.Name + " · " + _updateText);
+            MessageBoxOwned(
+                LeiMeng.Core.I18n.F("当前版本：{0}\n最新版本：{1}\n\n需要更新：是。\n\n检查更新只做版本比对，不会自动下载安装 —— 要换版本请点右上「立即更新」，那里会先给你看两版的说明再确认。", (cur), (info.Tag)),
+                tab.Name + " · " + I18n.T("检查更新"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        // 已是最新 / larp 被锁定 / 上游只有非 Windows 包 —— 结论一样：不用动
+        _updateText = I18n.T("已是最新") + " (" + info.Tag + ")";
+        Invalidate();
+        Host.SetStatus(tab.Name + " · " + _updateText);
+        MessageBoxOwned(
+            LeiMeng.Core.I18n.F("当前版本：{0}\n最新版本：{1}\n\n需要更新：否 · 不用动。", (cur), (info.Tag)),
+            tab.Name + " · " + I18n.T("检查更新"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    /// <summary>v1.33.2：动手前先把「当前版说明 vs 新版本说明」摆出来，确认了才装（原来这步挂在「检查更新」上）。</summary>
+    private async Task<bool> ConfirmDiffAsync(TabDef tab, ReleaseInfo info, string cur)
+    {
         _updateText = LeiMeng.Core.I18n.F("读取 {0} 的更新说明…", (cur));
         Invalidate();
         string curBody = "";
         var (list, _) = await GitHubService.GetReleasesAsync(tab.Repo, 40);
         var hit = list.FirstOrDefault(r => string.Equals(r.Tag, cur, StringComparison.OrdinalIgnoreCase));
         if (hit != null) curBody = MdText.Render(hit);
-        _updateText = LeiMeng.Core.I18n.F("发现新版本 {0}（等你决定）", (info.Tag));
-        Invalidate();
-
         var dir = tab.InstallDir?.Invoke() ?? "";
         using var dlg = new UpdateDiffDialog(tab.Name, cur, curBody, info,
-            LeiMeng.Core.I18n.F("确认后先把 {0} 的版本文件与设置备份到 layer-backup\\\\{1}\\\\，再下载 {2} 覆盖到 {3}。右边写的已知问题请自己判断能不能接受。", (cur), (tab.Name), (info.Tag), (dir)));
+            LeiMeng.Core.I18n.F("确认后先把 {0} 的版本文件与设置备份到 layer-backup\\{1}\\，再下载 {2} 覆盖到 {3}。右边写的已知问题请自己判断能不能接受。", (cur), (tab.Name), (info.Tag), (dir)));
         if (dlg.ShowDialog(this) != DialogResult.OK)
         {
             _updateText = LeiMeng.Core.I18n.F("已跳过 {0} · 保持 {1}", (info.Tag), (cur));
             Host.SetStatus(LeiMeng.Core.I18n.F("{0} 保持 {1}", (tab.Name), (cur)));
             Invalidate();
-            return;
+            return false;
         }
-        await InstallAsync(tab, info, cur);
+        return true;
     }
 
     /// <summary>v1.30.0：更新结束后的报告弹窗（优化 / 修复 / 可能的 BUG + 完整说明 + 本机备份位置）。</summary>
@@ -865,7 +941,7 @@ public sealed class ContainerPage : PageBase
         catch (Exception ex)
         {
             Logger.Warn(LeiMeng.Core.I18n.T("更新报告弹窗失败：") + ex.Message);
-            MessageBox.Show(text, tab.Name + LeiMeng.Core.I18n.T(" 更新完成"));
+            MessageBoxOwned(text, tab.Name + LeiMeng.Core.I18n.T(" 更新完成"));
         }
     }
 
@@ -876,7 +952,7 @@ public sealed class ContainerPage : PageBase
         if (tab == null) return;
         if (string.IsNullOrWhiteSpace(tab.Repo))
         {
-            MessageBox.Show(LeiMeng.Core.I18n.T("这一层没有独立发布源，装不了历史版本。"), tab.Name + LeiMeng.Core.I18n.T(" · 历史版本"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBoxOwned(LeiMeng.Core.I18n.T("这一层没有独立发布源，装不了历史版本。"), tab.Name + LeiMeng.Core.I18n.T(" · 历史版本"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         _updateText = "读取历史版本列表…";
@@ -886,7 +962,7 @@ public sealed class ContainerPage : PageBase
         {
             _updateText = "取不到历史版本：" + Short(err);
             Invalidate();
-            MessageBox.Show(LeiMeng.Core.I18n.T("取不到历史版本：\n") + err, tab.Name + LeiMeng.Core.I18n.T(" · 历史版本"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBoxOwned(LeiMeng.Core.I18n.T("取不到历史版本：\n") + err, tab.Name + LeiMeng.Core.I18n.T(" · 历史版本"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         var cur = VerText(tab);
@@ -907,7 +983,7 @@ public sealed class ContainerPage : PageBase
         if (pick == null) return;
         if (string.Equals(pick.Tag, cur, StringComparison.OrdinalIgnoreCase))
         {
-            MessageBox.Show(LeiMeng.Core.I18n.F("现在装的就是 {0}，不用重装。", (cur)), tab.Name + LeiMeng.Core.I18n.T(" · 历史版本"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBoxOwned(LeiMeng.Core.I18n.F("现在装的就是 {0}，不用重装。", (cur)), tab.Name + LeiMeng.Core.I18n.T(" · 历史版本"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         await InstallAsync(tab, pick, cur);
@@ -928,7 +1004,7 @@ public sealed class ContainerPage : PageBase
         var snaps = LayerBackup.List(tab.Name);
         if (snaps.Count == 0)
         {
-            MessageBox.Show(LeiMeng.Core.I18n.F("layer-backup\\\\{0}\\\\ 下还没有备份。\\n\\n每次「立即更新」/「历史版本」安装前都会自动备份一份，装过一次就会有。", (tab.Name)),
+            MessageBoxOwned(LeiMeng.Core.I18n.F("layer-backup\\\\{0}\\\\ 下还没有备份。\\n\\n每次「立即更新」/「历史版本」安装前都会自动备份一份，装过一次就会有。", (tab.Name)),
                 LeiMeng.Core.I18n.F("{0} · 版本还原", (tab.Name)), MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
@@ -939,16 +1015,53 @@ public sealed class ContainerPage : PageBase
         using var dlg = new PickDialog(tab.Name + " · 版本还原",
             "选一份备份还原：先把你现在的同名文件另存成 *.before-restore-时间戳，再覆盖回去", items, "还原这一份", true);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        if (MessageBox.Show(LeiMeng.Core.I18n.T("用这份备份覆盖现在的版本文件与设置？\n\n设置文件也会一起还原（options.ini / settings.ini 等）。"),
+        if (MessageBoxOwned(LeiMeng.Core.I18n.T("用这份备份覆盖现在的版本文件与设置？\n\n设置文件也会一起还原（options.ini / settings.ini 等）。"),
                 tab.Name + " · 版本还原", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         var (ok, msg) = LayerBackup.Restore(dlg.SelectedKey);
-        MessageBox.Show(msg, tab.Name + LeiMeng.Core.I18n.T(" · 版本还原"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+        MessageBoxOwned(msg, tab.Name + LeiMeng.Core.I18n.T(" · 版本还原"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
         if (!ok) return;
         // 还原后组件记录里那条「更新到 X」已经不对了，删掉让它重新读文件里的真实版本
         ComponentVersions.Remove(tab.Name);
         tab.Version = "";
         _state = Upd.Unknown;
         _updateText = "已还原备份 · 点「检查更新」重新核对版本";
+        SyncDownloadButton();
+        Invalidate();
+    }
+
+    /// <summary>v1.33.2：「还原上个版本」—— 从 layer-backup 里取最近一份与当前版本不同的快照，一键退回。</summary>
+    private void RestorePrev()
+    {
+        var tab = Current;
+        if (tab == null) return;
+        var snaps = LayerBackup.List(tab.Name);
+        if (snaps.Count == 0)
+        {
+            MessageBoxOwned(LeiMeng.Core.I18n.T("还没有备份。\n\n更新过一次、或在「立即更新」里备份成功\n后继续，才会留下快照。\n现在装的就是最原始的版本，没东西可退。"),
+                LeiMeng.Core.I18n.F("{0} · 还原上个版本", (tab.Name)), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var cur = VerText(tab);
+        int idx = snaps.FindIndex(s => !string.Equals(s.man.Tag, cur, StringComparison.OrdinalIgnoreCase));
+        if (idx < 0)
+        {
+            MessageBoxOwned(LeiMeng.Core.I18n.F("备份里只有 {0} 这一版（就是现在装的），\n没有更早的版本可退。\n\n想换上游别的版本，用「历史版本」。", (cur)),
+                LeiMeng.Core.I18n.F("{0} · 还原上个版本", (tab.Name)), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var prev = snaps[idx];
+        var pick = MessageBoxOwned(
+            LeiMeng.Core.I18n.F("把 {0} 还原到上一个版本 {1}\n（{2} 的备份）？\n\n「是」立刻还原；「否」打开备份列表自己挑；\n「取消」什么都不做。\n现在这一份的文件会先另存成 *.before-restore-时间戳。", (tab.Name), (prev.man.Tag), (prev.man.Time)),
+            LeiMeng.Core.I18n.F("{0} · 还原上个版本", (tab.Name)), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        if (pick == DialogResult.No) { ShowRestore(); return; }
+        if (pick != DialogResult.Yes) return;
+        var (ok, msg) = LayerBackup.Restore(prev.dir);
+        MessageBoxOwned(msg, LeiMeng.Core.I18n.F("{0} · 还原上个版本", (tab.Name)), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+        if (!ok) return;
+        ComponentVersions.Remove(tab.Name);
+        tab.Version = "";
+        _state = Upd.Unknown;
+        _updateText = LeiMeng.Core.I18n.T("已还原到上一个版本 · 点「检查更新」重新核对版本");
         SyncDownloadButton();
         Invalidate();
     }

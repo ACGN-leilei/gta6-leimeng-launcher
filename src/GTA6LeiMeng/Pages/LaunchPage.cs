@@ -356,7 +356,7 @@ public sealed class LaunchPage : PageBase
             Logger.Info($"将随游戏注入 {dlls.Count} 个内置菜单插件");
             TrainerService.LaunchAndInject(cfg, _pick.Mode, dlls);
             Host.SetStatus(_pick.Title + LeiMeng.Core.I18n.T(" · 已排队注入插件"));
-            if (cfg.CloseAfterLaunch) FindForm()?.Close();
+            AfterLaunched();
             return;
         }
 
@@ -367,7 +367,7 @@ public sealed class LaunchPage : PageBase
         if (LayerStore.Find(_pick.Mode) is { } customLayer)
         {
             var (cok, cmsg, _) = LauncherActions.StartCustom(customLayer.ExePath, customLayer.InstallDir, customLayer.Name);
-            if (cok) { Logger.Ok(cmsg); Host.SetStatus(cmsg); if (cfg.CloseAfterLaunch) FindForm()?.Close(); }
+            if (cok) { Logger.Ok(cmsg); Host.SetStatus(cmsg); AfterLaunched(); }
             else { Logger.Error(cmsg); Host.SetStatus(cmsg); }
             return;
         }
@@ -387,13 +387,27 @@ public sealed class LaunchPage : PageBase
         {
             Logger.Ok(res.message);
             Host.SetStatus(res.message);
-            if (cfg.CloseAfterLaunch) FindForm()?.Close();
+            AfterLaunched();
         }
         else
         {
             Logger.Error(res.message);
             Host.SetStatus(res.message);
         }
+    }
+
+    /// <summary>v1.33.2：游戏起来之后 —— 配了「启动后关闭启动器」就关掉，否则缩到任务栏，别挡游戏窗口。</summary>
+    private void AfterLaunched()
+    {
+        var form = FindForm();
+        if (form == null) return;
+        if (Host.Config.CloseAfterLaunch)
+        {
+            form.Close();
+            return;
+        }
+        Logger.Info(LeiMeng.Core.I18n.T("启动器已缩到任务栏"));
+        form.WindowState = FormWindowState.Minimized;
     }
 
     protected override void OnPaint(PaintEventArgs e)
