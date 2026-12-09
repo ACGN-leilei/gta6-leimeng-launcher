@@ -333,8 +333,20 @@ public static class LauncherActions
         if (already.Length > 0)
             return (false, LeiMeng.Core.I18n.T("larp 已经在跑（PID ") + already[0].Id + LeiMeng.Core.I18n.T("）· 先关掉再启动：两个实例会把 GPU 分掉，帧数掉到个位数"), null);
 
-        // larp 是 victory 系（run 子命令 + 自带 DLSS），mod 宿主和它同挂会 0x887A0004 闪退 → 先把宿主暂存成 .off
-        ModInjector.DisarmForFoxhound(LeiMeng.Core.I18n.T("larp 层"));
+        // v1.33.2-hotfix7：larp 自带 mods\ DLL/ASI 加载器 —— 装了就进游戏按 F5 出菜单，
+        // 关掉「装蕾萌修改器」时必须真的把文件撤走（删掉，删不掉就改名 .off），
+        // 否则从「启动游戏吧」这条路启动时它照样被加载，开关等于没关。
+        var trainerDir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
+        if (cfg.LarpTrainer)
+        {
+            var (tok, tmsg) = ModInjector.DeployToLarp(trainerDir);
+            Logger.Write((tok ? "✓ " : "× ") + "[larp] " + tmsg);
+        }
+        else
+        {
+            var (tok, tmsg) = ModInjector.RemoveFromLarp(trainerDir);
+            Logger.Write((tok ? "✓ " : "× ") + "[larp] " + tmsg);
+        }
         // 进层前把「通用存档库」合并进来，换层不掉进度
         SaveManager.SyncAll(cfg);
         // v1.28.4：larp 只在 controls.ini 存在时才认自定义键鼠 —— 缺文件就退回内置默认（按 M 不出地图、空格不跳）

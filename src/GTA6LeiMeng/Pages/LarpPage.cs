@@ -161,6 +161,14 @@ public sealed class LarpPage : PageBase
         // v1.28.9：抗锯齿与贴图档位写 larp 自己的 settings.ini（那份文件 F10 菜单也在改，逐行原地写）
         var (sok, smsg) = LarpSettings.Write(cfg, _taa.Value, _texDetail.Value);
         if (sok) Logger.Write("✓ " + smsg); else Logger.Warn("× " + smsg);
+        // v1.33.2-hotfix7：手动点「保存参数」就按开关把修改器装上 / 撤走 ——
+        // 关掉开关的人多半不会再点启动，等启动那一下太晚了。
+        if (loud)
+        {
+            var modsDir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
+            var (tok, tmsg) = cfg.LarpTrainer ? ModInjector.DeployToLarp(modsDir) : ModInjector.RemoveFromLarp(modsDir);
+            Logger.Write((tok ? "✓ " : "× ") + "[larp] " + tmsg);
+        }
         UpdatePreview();
         return msg;
     }

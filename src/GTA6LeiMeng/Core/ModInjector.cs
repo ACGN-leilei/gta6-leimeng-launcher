@@ -163,17 +163,39 @@ public static class ModInjector
 
     public static (bool ok, string message) RemoveFromLarp(string larpDir)
     {
+        var root = LarpModsRoot(larpDir);
+        var host = Path.Combine(root, "gta6-mod-sdk.dll");
+        var sub = Path.Combine(root, "gta6-mod-sdk");
+        // v1.33.2-hotfix7：.off 残留也算「还有」，不然删干净了又被当成没装
+        if (!File.Exists(host) && !Directory.Exists(sub) && !File.Exists(host + ".off") && !Directory.Exists(sub + ".off"))
+            return (true, LeiMeng.Core.I18n.T("larp mods 里本来就没有蕾萌修改器"));
         try
         {
-            var root = LarpModsRoot(larpDir);
-            var host = Path.Combine(root, "gta6-mod-sdk.dll");
-            var sub = Path.Combine(root, "gta6-mod-sdk");
-            if (!File.Exists(host) && !Directory.Exists(sub)) return (true, LeiMeng.Core.I18n.T("larp mods 里本来就没有蕾萌修改器"));
             if (File.Exists(host)) File.Delete(host);
             if (Directory.Exists(sub)) Directory.Delete(sub, true);
+            if (File.Exists(host + ".off")) File.Delete(host + ".off");
+            if (Directory.Exists(sub + ".off")) Directory.Delete(sub + ".off", true);
             return (true, LeiMeng.Core.I18n.T("已从 larp mods 移除蕾萌修改器（游戏内不再有 F5 菜单）"));
         }
-        catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("移除失败：") + ex.Message); }
+        catch (Exception ex)
+        {
+            // 游戏还开着时 DLL 被映射住删不掉 —— 退一步改名成 .off，larp 的 loader 只认 .dll
+            try
+            {
+                if (File.Exists(host))
+                {
+                    if (File.Exists(host + ".off")) File.Delete(host + ".off");
+                    File.Move(host, host + ".off");
+                }
+                if (Directory.Exists(sub))
+                {
+                    if (Directory.Exists(sub + ".off")) Directory.Delete(sub + ".off", true);
+                    Directory.Move(sub, sub + ".off");
+                }
+                return (true, LeiMeng.Core.I18n.T("larp 还占着文件，已改名成 .off 暂存（下次启动不会被加载）"));
+            }
+            catch { return (false, LeiMeng.Core.I18n.T("移除失败（文件被占用）· 关掉 larp 再点一次：") + ex.Message); }
+        }
     }
 
     /// <summary>

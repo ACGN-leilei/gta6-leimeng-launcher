@@ -10,7 +10,10 @@ public sealed class ModPage : PageBase
         ModCategory.CharactersMale, ModCategory.CharactersFemale, ModCategory.CharactersBoth, ModCategory.Vehicles
     };
 
-    private readonly UiButton[] _tabs = new UiButton[Cats.Length];
+    private const int TabCount = 6;   // v1.33.3：原 4 个模组分类 + 修改器 + 联机工具
+    private readonly UiButton[] _tabs = new UiButton[TabCount];
+    private readonly List<ToolCard> _tools = new();
+    private int _toolIdx = -1;        // -1 = 模组列表页；0/1 = 工具页
     private readonly ModList _list = new();
     private readonly UiButton _importZip, _importFolder, _build, _texture, _revertAll, _openDir, _refresh;
     private readonly List<ModEntry> _current = new();
@@ -24,12 +27,12 @@ public sealed class ModPage : PageBase
         Title = "模组管理器";
         Subtitle = "文件级覆盖 + 自动备份 · 男主角 / 女主角 / 双主角 / 车辆载具一键替换与还原";
 
-        for (int i = 0; i < Cats.Length; i++)
+        for (int i = 0; i < TabCount; i++)
         {
             int idx = i;
             var b = new UiButton
             {
-                Text = Cats[i].Title(),
+                Text = TabTitle(i),
                 Style = i == 0 ? UiButton.Kind.Primary : UiButton.Kind.Ghost,
                 Height = 38
             };
@@ -59,7 +62,20 @@ public sealed class ModPage : PageBase
         _list.Location = new Point(Pad, ContentTop + 92);
         _list.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
         Controls.Add(_list);
+
+        // v1.33.3：修改器 / 联机工具两页 —— 每页一张工具卡，卡里每个兼容层一个开关
+        foreach (var tool in ToolCatalog.Tools)
+        {
+            var card = new ToolCard(host, tool) { Visible = false, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+            Controls.Add(card);
+            _tools.Add(card);
+        }
     }
+
+    private static readonly string[] ToolTabs = { "修改器", "联机工具" };
+
+    private static string TabTitle(int i) =>
+        i < Cats.Length ? Cats[i].Title() : ToolTabs[Math.Min(i - Cats.Length, ToolTabs.Length - 1)];
 
     protected override void OnResize(EventArgs e)
     {
@@ -71,9 +87,9 @@ public sealed class ModPage : PageBase
     {
         if (Width < 500) return;
         int x = Pad;
-        for (int i = 0; i < Cats.Length; i++)
+        for (int i = 0; i < TabCount; i++)
         {
-            _tabs[i].MinWidth = 96;
+            _tabs[i].MinWidth = 88;
             _tabs[i].SyncWidth();
             _tabs[i].SetBounds(x, ContentTop, _tabs[i].Width, 38);
             x += _tabs[i].Width + 8;
@@ -129,14 +145,49 @@ public sealed class ModPage : PageBase
 
         // v1.7.7：底部留 140px 给生效判定横幅与路径说明（列表是不透明子控件，会盖住父级 OnPaint）
         _list.SetBounds(Pad, listTop, Width - Pad * 2, Math.Max(120, Height - listTop - 140));
+        if (_toolIdx >= 0 && _toolIdx < _tools.Count)
+        {
+            var card = _tools[_toolIdx];
+            int ch = Math.Min(card.CardHeight, Math.Max(240, Height - ContentTop - 70));
+            card.SetBounds(Pad, ContentTop + 46, Width - Pad * 2, ch);
+        }
         ArrangeCards();
     }
 
     private void SelectCategory(int index)
     {
+        for (int i = 0; i < TabCount; i++) ToggleBtn(_tabs[i], i == index);
+        if (index >= Cats.Length)
+        {
+            _toolIdx = index - Cats.Length;
+            ApplyToolMode();
+            return;
+        }
+        _toolIdx = -1;
         _cat = Cats[index];
-        for (int i = 0; i < Cats.Length; i++) ToggleBtn(_tabs[i], i == index);
+        ApplyToolMode();
         Reload();
+    }
+
+    /// <summary>v1.33.3：切到工具页时藏起模组列表与那一排导入按钮，只留工具卡。</summary>
+    private void ApplyToolMode()
+    {
+        bool tool = _toolIdx >= 0;
+        foreach (var b in new[] { _importZip, _importFolder, _build, _texture, _refresh, _revertAll, _openDir })
+            b.Visible = !tool;
+        _list.Visible = !tool && _current.Count > 0;
+        for (int i = 0; i < _tools.Count; i++)
+        {
+            _tools[i].Visible = tool && _toolIdx == i;
+            if (_tools[i].Visible)
+            {
+                _tools[i].Rebuild();
+                _tools[i].BringToFront();
+            }
+        }
+        if (tool) Host.SetStatus(TabTitle(Cats.Length + _toolIdx) + LeiMeng.Core.I18n.T(" · 每层一个开关，更新走上游发布页"));
+        LayoutContent();
+        Invalidate();
     }
 
     public override void OnShown()
@@ -183,7 +234,7 @@ public sealed class ModPage : PageBase
             _hint = _current.Count == 0
                 ? LeiMeng.Core.I18n.F("「{0}」还没有模组。点右上「导入模组 (.zip)」或把文件夹拖进 MODS\\{1} 后按刷新。", (_cat.Title()), (_cat.Key()))
                 : "";
-        _list.Visible = _current.Count > 0;
+        _list.Visible = _toolIdx < 0 && _current.Count > 0;
         ArrangeCards();
         _list.ResumeLayout();
         Invalidate();
@@ -321,6 +372,8 @@ public sealed class ModPage : PageBase
     {
         base.OnPaint(e);
         var g = e.Graphics;
+
+        if (_toolIdx >= 0) return;   // v1.33.3：工具页只画工具卡
 
         if (_hint.Length > 0)
         {
