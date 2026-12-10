@@ -20,6 +20,12 @@ GTA6 蕾萌启动器  v1.33.7
   · 鼠标左键空手时也出拳（lmb_melee = 1，虚拟 X = 快速攻击），有枪时仍是开火。
   · 撬锁 / 投掷在 larp 里没有独立项，跟着游戏自己的交互提示与 RB 走，改不了。
 
+★ v1.33.7 hotfix（5）：投掷 = G
+  · 侧键和 X 在游戏里是「丢弃」，不是投掷 —— 补丁 4 的 melee = MOUSE4 已撤掉，侧键恢复空闲
+  · 投掷改成 G：写进 larp 的 cover 项（虚拟 RB，装备手雷时就是投掷）
+  · 找掩护 C 与投掷 G 共用同一颗 RB，ini 里是 cover = C, G —— 两个键都能用；装备着投掷物时按 C 也会扔
+  · 丢东西仍按 X；撬锁仍是鼠标中键（left_stick_drag = MOUSE3）
+
 ★ v1.33.7 hotfix（4）
   · 撬锁 = 鼠标滚轮按下（滚轮键）：写进 larp 的 left_stick_drag = MOUSE3，转锁芯时按住它再拖鼠标（stick_drag_range = 400）
   · 投掷 = 鼠标侧键 1：写进 melee = MOUSE4（虚拟 X，近战 / 投掷共用），侧键和 X 都能投掷

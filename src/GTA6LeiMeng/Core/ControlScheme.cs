@@ -57,10 +57,11 @@ public sealed class ControlScheme
             new SchemeAction("", "引爆炸药", "→"),
             new SchemeAction("", "奔跑", "LShift"),
             new SchemeAction("", "移动", "W", "A", "S", "D"),
-            // v1.33.7-hotfix3：撬锁（谜题拖拽）与投掷在两套鼠标键上 —— larp 的 left_stick_drag
-            // 是「按住一个键 + 移动鼠标」驱动左摇杆，正好用来转锁芯 / 转盘；投掷用 melee 项（虚拟 X）。
+            // v1.33.7-hotfix4：撬锁用 larp 的 left_stick_drag（按住一个键 + 移动鼠标驱动左摇杆，
+            // 正好用来转锁芯 / 转盘）；投掷用 G，映射到 cover 项（虚拟 RB）—— 装备手雷时 RB 就是投掷。
+            // 侧键不再参与：用户实测侧键与 X 在游戏里都是「丢弃」，挂上去只会丢东西。
             new SchemeAction("", "撬锁", "鼠标中键"),
-            new SchemeAction("", "投掷", "鼠标侧键1"),
+            new SchemeAction("", "投掷", "G"),
             right: new[]
             {
                 new SchemeAction("Menu", "暂停", "Esc"),
@@ -404,7 +405,13 @@ public sealed class ControlScheme
                     if (game == null) continue;
                     var token = Tok(a);
                     if (token == null) continue;
-                    result[game] = token;
+                    // v1.33.7-hotfix4：两个动作可能落到同一个虚拟按钮（找掩护 C 与投掷 G 都是 RB），
+                    // 以前直接赋值会把前一个顶掉，这里合并成 larp 认的逗号多键 "C, G"。
+                    if (result.TryGetValue(game, out var prev) && prev.Length > 0
+                        && prev.IndexOf(token, StringComparison.OrdinalIgnoreCase) < 0)
+                        result[game] = prev + ", " + token;
+                    else
+                        result[game] = token;
                     continue;
                 }
 
@@ -511,9 +518,10 @@ public sealed class ControlScheme
         "手机" => "dpad_up",
         "电台操作" => "dpad_left",
         "引爆炸药" => "dpad_right",
-        // v1.33.7-hotfix3：撬锁 = 谜题拖拽（hold + 移动鼠标驱动左摇杆）；投掷 = 虚拟 X（与近战同键）
+        // v1.33.7-hotfix4：撬锁 = 谜题拖拽（hold + 移动鼠标驱动左摇杆）；投掷 = 虚拟 RB（cover 项），
+        // 装备手雷时 RB 就是投掷；徒步时 RB 是找掩护，两项共用同一个虚拟按钮，写进 ini 时合并成 "C, G"。
         "撬锁" => "left_stick_drag",
-        "投掷" => "melee",
+        "投掷" => "cover",
         _ => null
     };
 
