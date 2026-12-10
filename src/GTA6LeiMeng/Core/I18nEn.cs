@@ -2317,6 +2317,8 @@ namespace LeiMeng.Core
     [" 补上 runner："] = " runner added: ",
     [" 补 runner 失败："] = " failed to add the runner: ",
     ["{0}：用内置离线文件补齐 {1}（{2}）"] = "{0}: filled {1} from the built-in offline copy ({2})",
+            ["\\n\\n网络一直不通就不用反复点了，直接手动装：\\n{0}\\n下 win-x64-fx.zip（约 22 MB），解压后把里面的 exe 覆盖到你现在这个启动器所在目录，配置和存档都不用动。\\nGitHub 打不开时用镜像：\\n{1}"] = "\\n\\nIf the network keeps failing, skip retries and install by hand:\\n{0}\\nDownload win-x64-fx.zip (~22 MB), unzip and drop the exe next to your current launcher; settings and saves stay as they are.\\nIf GitHub will not open, use the mirror:\\n{1}",
+            ["直连 GitHub 20 秒没下完，换镜像续传"] = "Direct GitHub did not finish in 20s, switching to mirrors with resume",
 };
     }
 }

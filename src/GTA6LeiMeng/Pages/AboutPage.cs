@@ -197,7 +197,12 @@ public sealed class AboutPage : PageBase
             Invalidate();
             if (!ok)
             {
-                MessageBox.Show(msg, I18n.T(kind), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                // v1.33.5：失败时别只报一句「下载失败」——把手动安装的路直接写出来（老版本玩家升级就卡在这）
+                MessageBox.Show(msg + I18n.F(
+                        "\n\n网络一直不通就不用反复点了，直接手动装：\n{0}\n下 win-x64-fx.zip（约 22 MB），解压后把里面的 exe 覆盖到你现在这个启动器所在目录，配置和存档都不用动。\nGitHub 打不开时用镜像：\n{1}",
+                        "https://github.com/" + SelfUpdate.Repo + "/releases/latest",
+                        "https://ghfast.top/https://github.com/" + SelfUpdate.Repo + "/releases/latest"),
+                    I18n.T(kind), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             MessageBox.Show(

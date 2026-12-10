@@ -470,22 +470,49 @@ public static class GitHubService
     public static Task<(bool ok, string error)> DownloadAsync(string url, string dest, IProgress<double>? progress, string preferMirror)
         => DownloadAsync(url, dest, progress, default, preferMirror);
 
+    /// <summary>
+    /// v1.33.5：先用直连 GitHub 试 20 秒（网络好的环境最快、也最省镜像），下不动再换镜像 ——
+    /// 镜像阶段带断点续传（.part + Range）+ 单源 45 秒时间片 + 最多 3 轮。
+    /// </summary>
     public static async Task<(bool ok, string error)> DownloadAsync(string url, string dest, IProgress<double>? progress, CancellationToken ct = default, string preferMirror = "")
     {
         if (string.IsNullOrWhiteSpace(url)) return (false, I18n.T("链接为空"));
         try { Directory.CreateDirectory(Path.GetDirectoryName(dest)!); } catch { }
 
-        // v1.33.4-hotfix：候选源统一由 BuildSources 补全 —— 调用方传原始链接、镜像链接、还是只配了一个镜像，
-        // 都会展开成「镜像 → 全局镜像 → 直连 → ghfast.top / gh-proxy.com」；断点续传与 45 秒时间片对每个源都生效。
-        var sources = BuildSources(url, preferMirror);
-
+        var origin = UnwrapMirror(url);
+        var gh = origin.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase);
         var part = dest + ".part";
         var errs = new List<string>();
         DlBytes = 0;
         DlTotal = 0;
-        // v1.33.6：几十 MB 的包单条连接必被掐断（Menyoo 83 MB 下到 36 MB 就被 RST）。
-        // 改成断点续传：已下到的字节留在 .part 里，下一个源 / 下一轮带 Range 接着要，最多 3 轮。
-        for (int round = 0; round < 3; round++)
+
+        // 阶段一：直连 GitHub，20 秒总超时，只试一次（不续传、不轮询）
+        if (gh)
+        {
+            if (await RunAsync(new List<(string, string)> { (origin, HostOf(origin)) }, 1, TimeSpan.FromSeconds(20), part, dest, progress, errs, ct))
+                return (true, "");
+            Logger.Info(I18n.T("直连 GitHub 20 秒没下完，换镜像续传"));
+        }
+
+        // 阶段二：镜像（用户配的 → 全局配的 → 内置 ghfast.top / gh-proxy.com），断点续传 + 45 秒时间片
+        var all = BuildSources(url, preferMirror);
+        var mirrors = all.Where(s => !string.Equals(s.Url, origin, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (mirrors.Count == 0) mirrors = all;
+        if (await RunAsync(mirrors, 3, TimeSpan.Zero, part, dest, progress, errs, ct))
+            return (true, "");
+
+        try { if (File.Exists(part) && new FileInfo(part).Length == 0) File.Delete(part); } catch { }
+        return (false, errs.Count > 0 ? string.Join("；", errs.Distinct().Take(4)) : I18n.T("网络不通"));
+    }
+
+    /// <summary>
+    /// v1.33.5：把「多源 × 多轮 × 断点续传」抽出来，直连阶段与镜像阶段共用。
+    /// hardLimit 为零时用默认节流（首块续传 20 秒 / 全新 12 秒，拿到数据后单源 45 秒）。
+    /// </summary>
+    private static async Task<bool> RunAsync(List<(string Url, string Who)> sources, int rounds, TimeSpan hardLimit,
+        string part, string dest, IProgress<double>? progress, List<string> errs, CancellationToken ct)
+    {
+        for (int round = 0; round < rounds; round++)
         {
             foreach (var (full, who) in sources)
             {
@@ -496,13 +523,13 @@ public static class GitHubService
                 {
                     using var req = new HttpRequestMessage(HttpMethod.Get, full);
                     if (have > 0) req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
-                    using var head = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    head.CancelAfter(TimeSpan.FromSeconds(15));   // 等响应头也不能无限挂
-                    using var res = await Dl.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, head.Token);
+                    using var slot = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    slot.CancelAfter(hardLimit > TimeSpan.Zero ? hardLimit : TimeSpan.FromSeconds(15));   // 等响应头也不能无限挂
+                    using var res = await Dl.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, slot.Token);
                     if (res.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable)
                     {
                         try { if (File.Exists(dest)) File.Delete(dest); File.Move(part, dest); } catch { }
-                        return (true, "");
+                        return true;
                     }
                     if (!res.IsSuccessStatusCode)
                     {
@@ -519,9 +546,8 @@ public static class GitHubService
                     var buffer = new byte[81920];
                     long read = 0;
                     int n, hits = 0;
-                    // 第一块数据：续传给 20 秒、全新给 12 秒；拿到数据后这条连接最多再占 45 秒就换源续传
-                    using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    idle.CancelAfter(TimeSpan.FromSeconds(have > 0 ? 20 : 12));
+                    using var idle = CancellationTokenSource.CreateLinkedTokenSource(hardLimit > TimeSpan.Zero ? slot.Token : ct);
+                    if (hardLimit <= TimeSpan.Zero) idle.CancelAfter(TimeSpan.FromSeconds(have > 0 ? 20 : 12));
                     while (true)
                     {
                         n = await a.ReadAsync(buffer, idle.Token);
@@ -529,7 +555,7 @@ public static class GitHubService
                         await b.WriteAsync(buffer.AsMemory(0, n), idle.Token);
                         read += n;
                         DlBytes = have + read;
-                        if (++hits == 1) idle.CancelAfter(TimeSpan.FromSeconds(45));
+                        if (hardLimit <= TimeSpan.Zero && ++hits == 1) idle.CancelAfter(TimeSpan.FromSeconds(45));
                         if (total > 0) progress?.Report((double)(have + read) / total);
                     }
                     await b.FlushAsync(ct);
@@ -541,9 +567,8 @@ public static class GitHubService
                     }
                     try { if (File.Exists(dest)) File.Delete(dest); } catch { }
                     File.Move(part, dest);
-                    // v1.33.6：把「从哪个源、用了多久」写进日志，下次再出问题不用猜
                     Logger.Info(I18n.F("下载完成：{0} · {1}", who, HumanSize(have + read)));
-                    return (true, "");
+                    return true;
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
@@ -557,8 +582,7 @@ public static class GitHubService
                 // 失败也保留 .part，下一个源 / 下一轮带 Range 续传
             }
         }
-        try { if (File.Exists(part) && new FileInfo(part).Length == 0) File.Delete(part); } catch { }
-        return (false, errs.Count > 0 ? string.Join("；", errs.Distinct().Take(4)) : I18n.T("网络不通"));
+        return false;
     }
 
     /// <summary>比较 v1.2.3 形式版本号；a &gt; b 返回 1。</summary>
