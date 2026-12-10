@@ -410,6 +410,8 @@ public sealed class InputMap
     {
         // v1.33.7：喇叭 / 大灯 / 载具里 W-S 油门刹车都挂在 keyboard_driving 上，不开这个开关它们全不生效
         ("keyboard_driving", "1"),
+        // v1.33.7-hotfix：鼠标左键在徒手时也打拳（虚拟 X = 快速攻击），有枪时仍是 RT 开火。
+        ("lmb_melee", "1"),
         ("sensitivity", "1.0"), ("invert_y", "0"), ("wheel_invert", "0"), ("vehicle_auto_center", "1"),
         ("move_up", "W"), ("move_down", "S"), ("move_left", "A"), ("move_right", "D"),
         ("sprint", "SHIFT"), ("confirm", "ENTER"), ("jump", "SPACE"), ("reload", "R"),
@@ -580,6 +582,10 @@ public sealed class InputMap
             // v1.33.7：喇叭（horn）和大灯（headlights）是 larp 的 «keyboard driving» 附加项，
             // 只有 keyboard_driving = 1 时 F10 面板才会把它们列出来并生效。
             Put("keyboard_driving", "1");
+
+            // v1.33.7-hotfix：用户要「鼠标左键 = 开火 + 快速攻击」。有枪时 LMB 是 RT 开火，
+            // 空手时同一个键也出拳（虚拟 X）。larp 认 lmb_melee / LARP_LMB_MELEE。
+            Put("lmb_melee", "1");
 
             // v1.33.2-hotfix3：同样地，文件缺项也会继续沿用内置 modern 的怪键，
             // 所以把 larp 认的全部项一次写全，缺的按它 self 的 classic 默认补。

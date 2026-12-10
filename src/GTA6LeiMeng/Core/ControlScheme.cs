@@ -119,7 +119,9 @@ public sealed class ControlScheme
             {
                 new SchemeAction("", "暂停", "Esc"),
                 new SchemeAction("RT", "开枪", "E") { Slot = "drive.shoot" },
-                new SchemeAction("RT", "加速", "LShift") { Slot = "drive.boost" },
+                // v1.33.7-hotfix：加速回到鼠标左键（= RT 油门）。Shift 只留给 crouch（疾跑 / 侧倾），
+                // 一个键只做一个动作 —— 否则 Shift 会同时发 LS 与 RT，游戏里就成了快速攻击 + 投掷一起触发。
+                new SchemeAction("RT", "加速", "鼠标左键") { Slot = "drive.boost" },
                 new SchemeAction("Y", "离开载具", "F"),
                 new SchemeAction("X", "近战", "X"),
                 new SchemeAction("B", "大灯", "J"),
@@ -419,13 +421,15 @@ public sealed class ControlScheme
                     }
                     case "加速":
                     {
-                        var t = Tok(a);
-                        if (t == null) break;
+                        // v1.33.7-hotfix：一个键只做一个动作。以前这里把加速键和开枪键拼成
+                        // `shoot_key = SHIFT, LMB`，而 Shift 同时还是 crouch（疾跑 / 侧倾）——
+                        // 一按 Shift 就同时发出 LS + RT，游戏里表现为「快速攻击 + 投掷」一起触发。
+                        // 载具里 RT 本来就是油门，LMB 已经是 RT，所以只写开枪键，Shift 不再参与。
                         var fire = s.All.FirstOrDefault(x => x.Name == "开枪");
                         var f = fire == null ? null : Tok(fire);
-                        result["shoot_key"] = f != null && !f.Equals(t, StringComparison.OrdinalIgnoreCase)
-                            ? t + ", " + f
-                            : t;
+                        var t = Tok(a);
+                        var only = f ?? t;
+                        if (only != null) result["shoot_key"] = only;
                         break;
                     }
                 }
