@@ -2,6 +2,25 @@
 
 这一版只动按键：载具加速、喇叭、上下车、互动四处的默认值与写回逻辑。
 
+## 补丁 3：飞行载具的油门改成 Shift（2026-12-11 02:25）
+
+玩家反馈：飞行载具的加速还是 Z，和地面/载具上的 Shift 不统一。larp 的 `controls.ini` 本来就有**独立的飞行油门项**（`flight_throttle_up` / `flight_throttle_down`），只是启动器从来没写过它。
+
+- 「编辑按键」→「飞行载具」→「加速」的默认键从 **Z 改成 Shift**（「减速」保持原来的键，单独可改）。
+- 点「保存」时会真的写出 `flight_throttle_up = SHIFT` 与 `flight_throttle_down = ...`（以前这两行不写，还会被导出时的清理逻辑删掉）。
+- 飞行油门是独立项，跟 `shoot_key`（RT 射击/油门）、`crouch`（LS 侧倾）互不影响 —— 飞机里 Shift 只加推力，不会顺手开火。
+- 界面保存提示同步改成「飞行油门是独立项 flight_throttle_up / flight_throttle_down」。
+
+实测（`E:\Larp\controls.ini`，点一次「保存」后）：
+
+```
+sprint = SPACE        # 空格 = 跳跃那项对应的虚拟 A
+jump = X
+crouch = SHIFT        # 地面疾跑 / 载具侧倾
+shoot_key = LMB       # 射击 / 油门
+flight_throttle_up = SHIFT
+flight_throttle_down = Q
+```
 ## 补丁 2：Shift 不再一键多动作（2026-12-11 02:00）
 
 上一版把加速写成 `shoot_key = SHIFT, LMB`，而 Shift 同时还是 `crouch`（疾跑 / 侧倾）——
@@ -16,8 +35,8 @@
 
 | 包 | 大小 | SHA-256 |
 |---|---|---|
-| `GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip` | 22,953,542 B | `0cf064a925dc239a5fef13e840a2a409681fcc7bd97ac0be9c1ddd1c63cb8881` |
-| `GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip` | 86,834,356 B | `2e095ba18caa1e8df7c67832a9d48b7597a1b8d4fe6722a5ba5e833119dfd3ee` |
+| `GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip` | 22,953,843 B | `6c90d0463dad64d4808b1937131de43324518d2e11fd367378e0b3cffd340ad0` |
+| `GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip` | 86,834,781 B | `2e991594f3d2d66edd40487cd7bd402049bbece0c7f0da6aa6dd4e18630f6232` |
 
 ## 这一版修了什么
 
@@ -49,8 +68,8 @@
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip | 82.8 MB | 5ce6e5ead5a822cf5c4aa8e2f47a1ea47160b56e2ca06235871f9c0363262e98 |
-| GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip | 21.9 MB | 791cd348934f9ae5f16c50296887dfd234a35d35cb74068a1b1735ba98c9323c |
+| GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip | 82.8 MB | 2e991594f3d2d66edd40487cd7bd402049bbece0c7f0da6aa6dd4e18630f6232 |
+| GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip | 21.9 MB | 6c90d0463dad64d4808b1937131de43324518d2e11fd367378e0b3cffd340ad0 |
 
 - **standalone** 自带 .NET 运行时，解压双击即用，推荐。
 - **fx** 需要机器上已装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)。
@@ -109,8 +128,8 @@ horn = B              headlights = J
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| \`GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip\` | 86,834,376 B（82.8 MB） | \`5ce6e5ead5a822cf5c4aa8e2f47a1ea47160b56e2ca06235871f9c0363262e98\` |
-| \`GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip\` | 22,953,512 B（21.9 MB） | \`791cd348934f9ae5f16c50296887dfd234a35d35cb74068a1b1735ba98c9323c\` |
+| \`GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip\` | 86,834,781 B（82.8 MB） | \`2e991594f3d2d66edd40487cd7bd402049bbece0c7f0da6aa6dd4e18630f6232\` |
+| \`GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip\` | 22,953,843 B（21.9 MB） | \`6c90d0463dad64d4808b1937131de43324518d2e11fd367378e0b3cffd340ad0\` |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 需要先装 .NET 8 Desktop Runtime。
 

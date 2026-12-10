@@ -521,7 +521,7 @@ public sealed class InputDialog : Form
     private string LayerNote()
     {
         if (InputMap.LayerOf(_host.Config) != "larp") return "";
-        return LeiMeng.Core.I18n.T(" · larp 层只认 controls.ini 的语义键（跳跃 / 交互 / 蹲下 / 瞄准），载具加速这类没有独立项");
+        return LeiMeng.Core.I18n.T(" · larp 层只认 controls.ini 的语义键（跳跃 / 交互 / 蹲下 / 瞄准）；飞行油门是独立项 flight_throttle_up / flight_throttle_down");
     }
 
     /// <summary>录入一个键：追加到选中动作（最多 4 个），立刻自动保存。</summary>

@@ -144,7 +144,7 @@ public sealed class ControlScheme
             {
                 new SchemeAction("", "暂停", "Esc"),
                 new SchemeAction("RT", "开枪", "E") { Slot = "fly.shoot" },
-                new SchemeAction("RT", "加速", "C") { Slot = "fly.boost" },
+                new SchemeAction("RT", "加速", "LShift") { Slot = "fly.boost" },
                 new SchemeAction("Y", "离开载具", "Y"),
                 new SchemeAction("LB", "左偏航", "X"),
                 new SchemeAction("RB", "右偏航", "B"),
@@ -370,7 +370,10 @@ public sealed class ControlScheme
             // 同一个按钮槽。徒步方案的语义项先写，载具方案再补它自己那几个。
             bool foot = string.Equals(s.Id, "foot", StringComparison.OrdinalIgnoreCase);
             bool drive = string.Equals(s.Id, "drive", StringComparison.OrdinalIgnoreCase);
-            if (!foot && !drive) continue;
+            // v1.33.7-hotfix2：飞行载具也要参与映射 —— larp 的油门在飞行里是独立项 flight_throttle_up，
+            // 不写它，界面上的「加速」就只是摆设（飞行时只有鼠标左键 = RT 能加油门）。
+            bool fly = string.Equals(s.Id, "fly", StringComparison.OrdinalIgnoreCase);
+            if (!foot && !drive && !fly) continue;
 
             foreach (var a in s.All)
             {
@@ -392,6 +395,29 @@ public sealed class ControlScheme
                     var token = Tok(a);
                     if (token == null) continue;
                     result[game] = token;
+                    continue;
+                }
+
+                // v1.33.7-hotfix2：飞行载具（pilot 座才生效的 flight_* 项）。
+                // 加速 → flight_throttle_up（RT，实测 F10 面板 `Aircraft: throttle up / climb`），
+                // 减速 → flight_throttle_down（LT）。这两项绑上以后，那个键在飞行中只做这两个动作。
+                if (fly)
+                {
+                    switch (a.Name)
+                    {
+                        case "加速":
+                        {
+                            var t = Tok(a);
+                            if (t != null) result["flight_throttle_up"] = t;
+                            break;
+                        }
+                        case "减速":
+                        {
+                            var t = Tok(a);
+                            if (t != null) result["flight_throttle_down"] = t;
+                            break;
+                        }
+                    }
                     continue;
                 }
 

@@ -2195,7 +2195,7 @@ namespace LeiMeng.Core
         ["用这份备份替换现在的启动器？\n\n替换后立刻重新打开，左下角版本号应变成这份备份的版本。"] = "Replace the current launcher with this backup?\n\nIt reopens right away and the version should become the backup build.",
         ["updates\\backup\\ 下还没有备份。\n\n每次「立即更新」/「历史版本」替换前都会自动备份一份，装过一次就会有。"] = "No backups in updates\\backup\\ yet.\n\nEvery Update now / Version history install backs up the current build first - one install is enough.",
         [" 在层文件里只有一个键位槽，已按你最后改的那条写"] = " — the layer file has one slot per button, so the row you edited last was written",
-        [" · larp 层只认 controls.ini 的语义键（跳跃 / 交互 / 蹲下 / 瞄准），载具加速这类没有独立项"] = " · the larp layer only honours semantic keys in controls.ini (jump / interact / crouch / aim), so keys like vehicle boost have no separate entry",
+        [" · larp 层只认 controls.ini 的语义键（跳跃 / 交互 / 蹲下 / 瞄准）；飞行油门是独立项 flight_throttle_up / flight_throttle_down"] = " · the larp layer only honours semantic keys in controls.ini (jump / interact / crouch / aim); aircraft throttle has its own entries flight_throttle_up / flight_throttle_down",
     ["启动器已缩到任务栏"] = "Launcher minimized to the taskbar",
     [" · 点「立即更新」才会下载"] = " · click Update now to download",
     ["本机未安装"] = "not installed on this PC",
