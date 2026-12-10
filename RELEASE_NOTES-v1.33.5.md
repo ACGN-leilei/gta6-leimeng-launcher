@@ -1,6 +1,6 @@
 # GTA6 蕾萌启动器 v1.33.5
 
-> 这一版主要改下载器：**先直连 GitHub 试 20 秒**（网络好的环境最快），下不动再自动换镜像，带断点续传与单源 45 秒换源；升级失败时的提示里也直接给了手动安装地址。
+> 这一版主要改下载器：**先直连 GitHub 试 20 秒**（网络好的环境最快），下不动再自动换镜像，带断点续传与单源 45 秒换源；升级失败时的提示里也直接给了手动安装地址。另外修了「从旧版升上来提示要装 .NET」：自更新现在跟本机装法选包，自带运行时的玩家不会再被换成需要 .NET 的那份。
 
 ## ⚠️ 从 1.33.3 及更早版本升级：请手动装这一版
 
@@ -18,11 +18,11 @@
 
 | 版本 | 文件 | 大小 | SHA-256 |
 |---|---|---|---|
-| **推荐** | `GTA6LeiMengLauncher-v1.33.5-win-x64-standalone.zip` | 82.8 MB / 86,830,390 B | `fb9cbdb0f406a6d63b2657a7eef7844ee5bf716568044c17317d49f931bd8a0c` |
-| 精简 | `GTA6LeiMengLauncher-v1.33.5-win-x64-fx.zip` | 21.9 MB / 22,949,855 B | `ada908b0a2ba5499a67973abd9237bcbe1ab3ad1853d3cd96c5ccac9badfb17f` |
+| **推荐** | `GTA6LeiMengLauncher-v1.33.5-win-x64-standalone.zip` | 82.8 MB / 86,831,790 B | `5142989dad3bbc337207d1c658db2b37c850da01439832456b26311d674ea0a2` |
+| 精简 | `GTA6LeiMengLauncher-v1.33.5-win-x64-fx.zip` | 21.9 MB / 22,951,421 B | `317eb28bdf8bf58351681111161b028d6d129e198e7b1c8331e90c4658334a04` |
 
 - standalone 自带 .NET 8 运行时，解压双击即用
-- fx 需要先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
+- fx 需要先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)；装完仍提示要 .NET 的，直接换用 standalone 包（解压后整目录覆盖，配置和存档都不用动）
 
 ## 这一版改了什么：下载器
 
@@ -44,8 +44,26 @@
 
 「关于启动器」点「立即更新」失败时，弹框里直接给 release 页面地址（GitHub 打不开时给 `ghfast.top` 镜像地址），以及手动装的三步：下 `win-x64-fx.zip`、解压、把 exe 覆盖到当前启动器所在目录 —— 配置和存档都不用动。
 
-## 这一版修了什么
+## 这一版修了什么（二）：从旧版升上来提示要装 .NET
 
+有玩家用 v1.33.3 的自更新升到 v1.33.4 后，双击会弹「需要安装 .NET」，装了 .NET 8.0 Desktop Runtime 也照样打不开。原因在自更新这条链上：
+
+- 旧版装的是 **standalone 包**（整目录，自带运行时），但 `PickAsset` 永远优先挑 **fx 包**（免运行时、体积小）。
+- fx 包换成新 exe 后是「框架依赖」形态，运行要机器上装 .NET 8 Desktop Runtime；原来那份自带运行时的目录就这么被换成了要 .NET 的。
+- 更麻烦的是玩家**没法自己救**：起不来就点不了更新，只能手动换包。
+
+现在的规则：
+
+| 本机装法（怎么判断） | 自更新拿哪个包 | 替换方式 |
+|---|---|---|
+| **整目录**：启动器目录里有 `GTA6蕾萌启动器.dll` 或 `coreclr.dll` | `win-x64-standalone.zip`（自带运行时，不用装 .NET） | 整包一起换（`xcopy /e`，那堆 dll 一起覆盖） |
+| **单文件**：目录里只有一个 exe | `win-x64-fx.zip` | 只换 exe，配置和存档不动 |
+
+- 起不来那一刻就能看出装法：`关于启动器` 的日志里会写一行「本机装法：整目录（自带运行时） · 取更新包：...standalone.zip」。
+- 整包替换时会先备份旧的 exe 到 `updates\backup\`，再 `xcopy /y /e` 覆盖，用户自己的配置（`launcher.config.json`、`layers.json`、`saves-backup`、`layer-backup`）都不在包里，不会被碰到。
+- 已经卡在「要装 .NET」的玩家：下 standalone 包解压到原目录全覆盖即可，启动器会自动按整目录形态继续更新。
+
+## 这一版修了什么
 - **内置修改器随启动器自带**。`gta6-mod-sdk.dll`（宿主，663 KB）与 `LeimengBridge.dll`（雷萌桥，191 KB）以前只放在开发机的 `plugins\mod-sdk` 里，仓库和发布包都没带 —— 玩家下载后修改器页是灰的、游戏里按 F5 也不出菜单。
   现在两支 DLL 作为嵌入资源打进 exe：启动器启动时检查 `plugins\mod-sdk`，缺了或大小不对就自动释放，日志写「内置修改器已随启动器释放：2 个文件」。
 - 两个发布包额外也带一份 `plugins\mod-sdk\*.dll`（解压即用）。exe 里那套是兜底：就算把 `plugins` 目录删掉，下次启动也会补回来。

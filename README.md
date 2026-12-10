@@ -64,6 +64,8 @@ GTA6蕾萌启动器.exe
 - `GTA6LeiMengLauncher-v1.33.5-win-x64-standalone.zip` —— **推荐**，自带 .NET 运行时，解压双击即用（82.8 MB）
 - `GTA6LeiMengLauncher-v1.33.5-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（21.9 MB）
 
+> 自更新会跟你**本机的装法**选包：整目录（目录里有 `GTA6蕾萌启动器.dll`）继续拿 standalone，单文件拿 fx。所以用 standalone 的玩家升级不会被换成「要装 .NET」的那份；反过来，如果已经卡在提示要 .NET，下 standalone 包整目录覆盖即可。
+
 启动器会在自己所在目录生成配置与数据（`launcher.config.json`、`layers.json`、`logs`、`saves-backup`、`layer-backup` …），**建议放在一个固定目录，不要放在游戏目录里**。
 
 首次运行点「检测游戏目录」指向你的 GTA6 Xbox 版解压目录（含 `game_scarlett_master.exe` 的那一层），之后启动器会自动识别各兼容层是否就绪。

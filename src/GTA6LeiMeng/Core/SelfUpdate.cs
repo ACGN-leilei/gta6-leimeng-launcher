@@ -33,13 +33,41 @@ public static class SelfUpdate
         }
     }
 
-    /// <summary>挑附件：优先免运行时的 fx 包（3~4 MB），其次自带运行时的 standalone，最后随便一个 zip。</summary>
+    /// <summary>
+    /// v1.33.5：本机是「整目录」形态吗 —— 目录里有同名 .dll（或 coreclr.dll）说明装的是自带运行时那份；
+    /// 单文件 exe 的目录里没有这些文件。
+    /// </summary>
+    public static bool InstalledAsFolder
+    {
+        get
+        {
+            try
+            {
+                var dir = AppPaths.BaseDir;
+                if (File.Exists(Path.Combine(dir, "hostfxr.dll"))) return false;
+                return File.Exists(Path.Combine(dir, "GTA6蕾萌启动器.dll"))
+                    || File.Exists(Path.Combine(dir, "coreclr.dll"));
+            }
+            catch { return false; }
+        }
+    }
+
+    /// <summary>整包替换时要一起盖过去的目录（空 = 只换 exe）。</summary>
+    public static string StagedDir = "";
+
+    /// <summary>
+    /// 挑附件：跟本机装法保持一致 —— 整目录形态继续拿 standalone，单文件形态拿 fx。
+    /// v1.33.5 之前一律优先 fx，结果自带运行时的玩家被换成「要装 .NET」的那份，装了 .NET 也起不来。
+    /// </summary>
     public static ReleaseAsset? PickAsset(ReleaseInfo info)
     {
         var zips = info.Assets.Where(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
         if (zips.Count == 0) return null;
-        return zips.FirstOrDefault(a => a.Name.Contains("win-x64-fx", StringComparison.OrdinalIgnoreCase))
-            ?? zips.FirstOrDefault(a => a.Name.Contains("fx", StringComparison.OrdinalIgnoreCase))
+        var fx = zips.FirstOrDefault(a => a.Name.Contains("win-x64-fx", StringComparison.OrdinalIgnoreCase))
+            ?? zips.FirstOrDefault(a => a.Name.Contains("fx", StringComparison.OrdinalIgnoreCase));
+        var sc = zips.FirstOrDefault(a => a.Name.Contains("standalone", StringComparison.OrdinalIgnoreCase));
+        var pick = InstalledAsFolder ? (sc ?? fx) : (fx ?? sc);
+        return pick
             ?? zips.FirstOrDefault(a => a.Name.Contains("win-x64", StringComparison.OrdinalIgnoreCase))
             ?? zips[0];
     }
@@ -50,7 +78,11 @@ public static class SelfUpdate
         var (info, error) = await GitHubService.GetLatestAsync(Repo, ct);
         if (info == null) return (false, null, null, false, string.IsNullOrWhiteSpace(error) ? I18n.T("拿不到 Release") : error);
         bool newer = GitHubService.CompareVersions(info.Tag, AppPaths.LauncherVersion) > 0;
-        return (true, info, PickAsset(info), newer, "");
+        var asset = PickAsset(info);
+        if (asset != null)
+            Logger.Info(I18n.F("本机装法：{0} · 取更新包：{1}",
+                InstalledAsFolder ? I18n.T("整目录（自带运行时）") : I18n.T("单文件"), asset.Name));
+        return (true, info, asset, newer, "");
     }
 
     /// <summary>下载 → 解压 → 把新 exe 挑到 updates\&lt;tag&gt;\new\ 下。替换在 StartSwap 里做。</summary>
@@ -90,9 +122,22 @@ public static class SelfUpdate
             var newDir = Path.Combine(dir, "new");
             if (Directory.Exists(newDir)) Directory.Delete(newDir, true);
             Directory.CreateDirectory(newDir);
+            // v1.33.5：自带运行时的包只拿 exe 没用，旁边那堆 dll 要一起换；单文件包照旧只换 exe。
+            bool whole = InstalledAsFolder || asset.Name.Contains("standalone", StringComparison.OrdinalIgnoreCase);
             var newExe = Path.Combine(newDir, Path.GetFileName(exe));
-            File.Copy(exe, newExe, true);
-            log?.Invoke(I18n.F("已解压并取出新版本：{0}", newExe));
+            if (whole)
+            {
+                var root = Path.GetDirectoryName(exe) ?? unpack;
+                CopyAll(root, newDir);
+                StagedDir = newDir;
+                log?.Invoke(I18n.F("已解压整包（{0} 个文件），替换时连同运行时一起覆盖", CountFiles(newDir)));
+            }
+            else
+            {
+                File.Copy(exe, newExe, true);
+                StagedDir = "";
+                log?.Invoke(I18n.F("已解压并取出新版本：{0}", newExe));
+            }
 
             try
             {
@@ -124,6 +169,17 @@ public static class SelfUpdate
         catch { return ""; }
     }
 
+    /// <summary>把 src 下的文件与子目录整体拷到 dst（整包替换用）。</summary>
+    private static void CopyAll(string src, string dst)
+    {
+        Directory.CreateDirectory(dst);
+        foreach (var f in Directory.GetFiles(src)) File.Copy(f, Path.Combine(dst, Path.GetFileName(f)), true);
+        foreach (var d in Directory.GetDirectories(src)) CopyAll(d, Path.Combine(dst, Path.GetFileName(d)));
+    }
+
+    private static int CountFiles(string dir) =>
+        Directory.Exists(dir) ? Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Length : 0;
+
     /// <summary>写替换脚本并启动它：脚本等本进程退出 → 备份旧 exe → copy 新的盖上去 → 重新启动。</summary>
     public static (bool ok, string message, string script) StartSwap(string newExe)
     {
@@ -149,6 +205,7 @@ public static class SelfUpdate
             psi.ArgumentList.Add(target);
             psi.ArgumentList.Add(newExe);
             psi.ArgumentList.Add(Environment.ProcessId.ToString());
+            psi.ArgumentList.Add(StagedDir ?? "");
             Process.Start(psi);
             Logger.Info(I18n.F("替换脚本已启动：{0}", script));
             return (true, "", script);
@@ -158,7 +215,7 @@ public static class SelfUpdate
             return (false, I18n.F("无法启动替换脚本：{0}", ex.Message), "");
         }
     }
-    /// <summary>纯 ASCII：%1=目标 exe，%2=新 exe，%3=本进程 PID。执行痕迹写 updates\swap.log。</summary>
+    /// <summary>纯 ASCII：%1=目标 exe，%2=新 exe，%3=本进程 PID，%4=整包目录（可空）。执行痕迹写 updates\swap.log。</summary>
     private const string SwapScript = """
 @echo off
 setlocal
@@ -166,10 +223,12 @@ set "LOG=%~dp0swap.log"
 set "TGT=%~1"
 set "NEW=%~2"
 set "PID=%~3"
+set "STAGE=%~4"
 echo === %DATE% %TIME% start >> "%LOG%"
 echo TGT=[%TGT%] >> "%LOG%"
 echo NEW=[%NEW%] >> "%LOG%"
 echo PID=[%PID%] >> "%LOG%"
+echo STAGE=[%STAGE%] >> "%LOG%"
 :wait
 tasklist /FI "PID eq %PID%" 2>nul | find "%PID%" >nul
 if not errorlevel 1 (
@@ -177,6 +236,10 @@ if not errorlevel 1 (
   goto wait
 )
 echo process gone >> "%LOG%"
+if not "%STAGE%"=="" if exist "%STAGE%" (
+  echo whole folder replace >> "%LOG%"
+  xcopy /y /e /i /q "%STAGE%\*" "%~dp1" >> "%LOG%" 2>&1
+)
 if exist "%NEW%" (echo NEW ok >> "%LOG%") else (echo NEW MISSING >> "%LOG%")
 if exist "%TGT%.previous.exe" del /q "%TGT%.previous.exe" >> "%LOG%" 2>&1
 copy /y "%TGT%" "%TGT%.previous.exe" >> "%LOG%" 2>&1

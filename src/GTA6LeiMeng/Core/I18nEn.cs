@@ -2317,8 +2317,13 @@ namespace LeiMeng.Core
     [" 补上 runner："] = " runner added: ",
     [" 补 runner 失败："] = " failed to add the runner: ",
     ["{0}：用内置离线文件补齐 {1}（{2}）"] = "{0}: filled {1} from the built-in offline copy ({2})",
-            ["\\n\\n网络一直不通就不用反复点了，直接手动装：\\n{0}\\n下 win-x64-fx.zip（约 22 MB），解压后把里面的 exe 覆盖到你现在这个启动器所在目录，配置和存档都不用动。\\nGitHub 打不开时用镜像：\\n{1}"] = "\\n\\nIf the network keeps failing, skip retries and install by hand:\\n{0}\\nDownload win-x64-fx.zip (~22 MB), unzip and drop the exe next to your current launcher; settings and saves stay as they are.\\nIf GitHub will not open, use the mirror:\\n{1}",
+            ["\n\n网络一直不通就不用反复点了，直接手动装：\n{0}\n下 win-x64-fx.zip（约 22 MB），解压后把里面的 exe 覆盖到你现在这个启动器所在目录，配置和存档都不用动。\nGitHub 打不开时用镜像：\n{1}"] = "\n\nIf the network keeps failing, skip retries and install by hand:\n{0}\nDownload win-x64-fx.zip (~22 MB), unzip and drop the exe next to your current launcher; settings and saves stay as they are.\nIf GitHub will not open, use the mirror:\n{1}",
             ["直连 GitHub 20 秒没下完，换镜像续传"] = "Direct GitHub did not finish in 20s, switching to mirrors with resume",
+            ["\n\n网络一直不通就不用反复点了，直接手动装：\n{0}\n单文件包 win-x64-fx.zip（约 22 MB）：解压后把里面的 exe 覆盖到启动器所在目录，配置和存档都不用动。\n如果开机提示要装 .NET、或者装完 .NET 还是打不开，改下 win-x64-standalone.zip（约 83 MB）：整个文件夹解压到同一目录全部覆盖，它自带运行时，不用装 .NET。\nGitHub 打不开时用镜像：\n{1}"] = "\n\nIf the network keeps failing, install by hand:\n{0}\nwin-x64-fx.zip (~22 MB): unzip and drop the exe next to the launcher; settings and saves stay untouched.\nIf Windows asks for .NET, or it still will not start after installing .NET, take win-x64-standalone.zip (~83 MB) instead: unzip the whole folder over the same directory - it carries its own runtime.\nIf GitHub will not open, use the mirror:\n{1}",
+            ["已解压整包（{0} 个文件），替换时连同运行时一起覆盖"] = "Whole package unpacked ({0} files); the runtime is replaced together with the exe",
+            ["本机装法：{0} · 取更新包：{1}"] = "Local install: {0} - update package: {1}",
+            ["整目录（自带运行时）"] = "folder with runtime",
+            ["单文件"] = "single file",
 };
     }
 }
