@@ -55,7 +55,7 @@ public sealed class ControlScheme
             new SchemeAction("", "电台操作", "←"),
             new SchemeAction("", "目标/小地图", "↓"),
             new SchemeAction("", "引爆炸药", "→"),
-            new SchemeAction("", "奔跑", "F"),
+            new SchemeAction("", "奔跑", "LShift"),
             new SchemeAction("", "移动", "W", "A", "S", "D"),
             right: new[]
             {
@@ -122,7 +122,7 @@ public sealed class ControlScheme
                 new SchemeAction("RT", "加速", "LShift") { Slot = "drive.boost" },
                 new SchemeAction("Y", "离开载具", "F"),
                 new SchemeAction("X", "近战", "X"),
-                new SchemeAction("B", "大灯", "LCtrl"),
+                new SchemeAction("B", "大灯", "J"),
                 new SchemeAction("A", "手刹", "Space"),
                 new SchemeAction("", "向后看", "H"),
                 new SchemeAction("", "环顾四周", "K", "L"),
@@ -376,15 +376,13 @@ public sealed class ControlScheme
                 {
                     // v1.33.7：互动（D-pad Right）再挂上「近战」的键 —— 游戏里按 X 也能互动 / 接任务。
                     // larp 的多键写法是逗号分隔，F10 面板实测 `interact = E, X` 显示成 `E, X`。
+                    // v1.33.8：互动只写自己的键。以前顺手把「近战」键也挂上来（interact = E, X），
+                    // 结果一个键担两个功能，用户明确要求「一个键只做一件事」——近战已由 jump 项单独承载。
                     if (a.Name == "互动")
                     {
                         var k1 = Tok(a);
                         if (k1 == null) continue;
-                        var melee = s.All.FirstOrDefault(x => x.Name == "近战");
-                        var k2 = melee == null ? null : Tok(melee);
-                        result["interact"] = k2 != null && !k2.Equals(k1, StringComparison.OrdinalIgnoreCase)
-                            ? k1 + ", " + k2
-                            : k1;
+                        result["interact"] = k1;
                         continue;
                     }
                     var game = LarpNameOf(a.Name);
