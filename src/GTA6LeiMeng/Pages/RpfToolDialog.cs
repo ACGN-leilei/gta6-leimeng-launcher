@@ -125,7 +125,8 @@ public sealed class RpfToolDialog : Form
         }
 
         SetStatus(LeiMeng.Core.I18n.T("正在准备引擎与密钥素材…"), Theme.Dim);
-        var r = await Task.Run(() => RpfEngine.PrepareAsync(s => BeginInvoke(new Action(() => _engineText = "引擎状态：" + s))));
+        var p0 = EngineProgress();
+        var r = await Task.Run(() => RpfEngine.PrepareAsync(s => BeginInvoke(new Action(() => _engineText = "引擎状态：" + s)), p0));
         _engineText = "引擎状态：" + r.message;
         SetStatus(r.message, r.ok ? Theme.Ok : Theme.Err);
         if (r.ok && _archive.Text.Trim().Length > 0) await LoadEntriesAsync();
@@ -372,18 +373,33 @@ public sealed class RpfToolDialog : Form
         bool ok; string msg;
         if (force)
         {
-            var u = await Task.Run(() => RpfEngine.UpdateAsync(s => BeginInvoke(new Action(() => _engineText = "引擎状态：" + s))));
+            var prog = EngineProgress();
+            var u = await Task.Run(() => RpfEngine.UpdateAsync(s => BeginInvoke(new Action(() => _engineText = "引擎状态：" + s)), prog));
             ok = u.ok; msg = u.message;
         }
         else
         {
-            var c = await Task.Run(() => RpfEngine.CheckAsync(s => BeginInvoke(new Action(() => _engineText = "引擎状态：" + s))));
+            var prog2 = EngineProgress();
+            var c = await Task.Run(() => RpfEngine.CheckAsync(s => BeginInvoke(new Action(() => _engineText = "引擎状态：" + s)), prog2));
             ok = c.ok; msg = c.message;
         }
         SetBusy(false);
         _engineText = "引擎状态：" + msg;
         SetStatus(msg, ok ? Theme.Ok : Theme.Err);
         Invalidate();
+    }
+
+    /// <summary>v1.33.4-hotfix：下载进度（百分比 + 已下/总量），断点续传时也能看到字节在涨。</summary>
+    private Progress<double> EngineProgress()
+    {
+        return new Progress<double>(p =>
+        {
+            var extra = GitHubService.DlTotal > 0
+                ? " · " + GitHubService.HumanSize(GitHubService.DlBytes) + " / " + GitHubService.HumanSize(GitHubService.DlTotal)
+                : "";
+            _engineText = "引擎状态：" + LeiMeng.Core.I18n.F("下载中 {0:F0}%", (p * 100)) + extra;
+            Invalidate();
+        });
     }
 
     private void SetBusy(bool busy)

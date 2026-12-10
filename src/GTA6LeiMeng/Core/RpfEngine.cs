@@ -45,7 +45,6 @@ public static class RpfEngine
 {
     public const string Repo = "nineforge0/forge9";
     public const string AssetName = "forge9-x86_64-pc-windows-msvc.exe";
-    private static readonly string[] Mirrors = { "", "https://ghfast.top/", "https://gh-proxy.com/", "https://ghproxy.net/" };
 
     private static string? _version;
 
@@ -66,28 +65,44 @@ public static class RpfEngine
     }
 
     /// <summary>准备引擎：先确保密钥素材，再确保 forge9.exe 在位。</summary>
-    public static async Task<(bool ok, string message)> PrepareAsync(Action<string>? log = null)
+    public static async Task<(bool ok, string message)> PrepareAsync(Action<string>? log = null, IProgress<double>? progress = null)
     {
         var k = RpfKeys.Ensure();
         if (!k.ok) return k;
+        // v1.33.5：引擎随 exe 分发，先用内置那份，没有再联网下
+        if (!File.Exists(ExePath))
+        {
+            var off = OfflinePack.Forge9;
+            if (off.Length > 0)
+            {
+                try
+                {
+                    Directory.CreateDirectory(ToolDir);
+                    File.Copy(off, ExePath, true);
+                    _version = null;
+                    Logger.Ok(LeiMeng.Core.I18n.T("forge9 引擎已用内置离线文件就位：") + ExePath);
+                }
+                catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("释放内置 forge9 失败：") + ex.Message); }
+            }
+        }
         if (File.Exists(ExePath))
         {
             var v = LocalVersion();
             return (true, LeiMeng.Core.I18n.T("引擎 forge9 ") + (v.Length > 0 ? "v" + v : "") + LeiMeng.Core.I18n.T(" 就绪 · 密钥素材已在位"));
         }
         log?.Invoke(LeiMeng.Core.I18n.T("首次使用，正在下载 forge9 引擎…"));
-        return await UpdateAsync(log);
+        return await UpdateAsync(log, progress);
     }
 
     /// <summary>检测更新；force=false 时已是最新就只回报版本。</summary>
-    public static async Task<(bool ok, string message, bool updated)> CheckAsync(Action<string>? log = null)
+    public static async Task<(bool ok, string message, bool updated)> CheckAsync(Action<string>? log = null, IProgress<double>? progress = null)
     {
         var (info, err) = await GitHubService.GetLatestAsync(Repo);
         if (info == null) return (false, LeiMeng.Core.I18n.T("查不到 forge9 版本：") + err, false);
         var cur = LocalVersion();
         if (cur.Length > 0 && GitHubService.CompareVersions(info.Tag, cur) <= 0)
             return (true, LeiMeng.Core.I18n.T("forge9 已是最新（v") + cur + "）", false);
-        var r = await UpdateAsync(log);
+        var r = await UpdateAsync(log, progress);
         return (r.ok, r.message, r.ok);
     }
 
@@ -101,23 +116,23 @@ public static class RpfEngine
 
         log?.Invoke(LeiMeng.Core.I18n.T("正在下载 forge9 ") + info.Tag + "（" + GitHubService.HumanSize(asset.Size) + "）…");
         var tmp = ExePath + ".new";
-        string lastErr = "";
-        foreach (var mir in Mirrors)
-        {
-            var url = GitHubService.Mirror(mir, asset.Url);
-            var (ok, e) = await GitHubService.DownloadAsync(url, tmp, progress);
-            if (ok && File.Exists(tmp) && new FileInfo(tmp).Length > 1_000_000)
-            {
-                try { File.Move(tmp, ExePath, true); } catch (Exception ex) { lastErr = ex.Message; continue; }
-                _version = null;
-                var v = LocalVersion();
-                Logger.Ok(LeiMeng.Core.I18n.T("forge9 引擎已就绪：") + ExePath + "（" + info.Tag + "）");
-                return (true, LeiMeng.Core.I18n.T("forge9 已就绪（") + (v.Length > 0 ? "v" + v : info.Tag) + "）");
-            }
-            lastErr = e.Length > 0 ? e : LeiMeng.Core.I18n.T("下载中断");
-            log?.Invoke(LeiMeng.Core.I18n.T("镜像失败（") + (mir.Length == 0 ? LeiMeng.Core.I18n.T("直连") : mir.TrimEnd('/')) + "）：" + lastErr);
-        }
-        return (false, LeiMeng.Core.I18n.T("下载 forge9 失败：") + lastErr);
+        // v1.33.4-hotfix：镜像（ghfast.top / gh-proxy.com）、断点续传、单源 45 秒时间片全部由 DownloadAsync 承担。
+        // 这里再自己轮询镜像的话，每个镜像的 URL 又会被展开一遍，死源（ghproxy.net）还要白等 45 秒 × 3 轮。
+        var (ok, e) = await GitHubService.DownloadAsync(asset.Url, tmp, progress);
+        if (!ok) return (false, LeiMeng.Core.I18n.T("下载 forge9 失败：") + e);
+
+        long size = 0;
+        try { size = new FileInfo(tmp).Length; } catch { }
+        if (size <= 1_000_000)
+            return (false, LeiMeng.Core.I18n.T("下载的引擎不完整：") + GitHubService.HumanSize(size));
+
+        try { File.Move(tmp, ExePath, true); }
+        catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("替换引擎失败：") + ex.Message); }
+
+        _version = null;
+        var v = LocalVersion();
+        Logger.Ok(LeiMeng.Core.I18n.T("forge9 引擎已就绪：") + ExePath + "（" + info.Tag + "）");
+        return (true, LeiMeng.Core.I18n.T("forge9 已就绪（") + (v.Length > 0 ? "v" + v : info.Tag) + "）");
     }
 
     /// <summary>列出归档条目。</summary>

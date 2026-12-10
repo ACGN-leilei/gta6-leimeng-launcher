@@ -28,6 +28,18 @@ public static class GitHubService
 {
     private static readonly HttpClient Http;
 
+    // v1.33.5：GitHub 的 release 下载在国内常常只有几百字节每秒，20 秒总超时等于必然失败
+    // （Kerosene 2.6 MB 的包就是这么卡死的）。下载单独用一个不设总时长的客户端，
+    // 只在「一直没有新数据」时放弃，并且直连 8 秒不吐数据就自动换镜像前缀重试。
+    private static readonly HttpClient Dl;
+    private static readonly string[] DefaultMirrors = { "https://ghfast.top/", "https://gh-proxy.com/" };   // v1.33.6 实测：这两个有 440/163 KB/s 且支持 Range，ghproxy.net 与其余几家已不通
+
+    /// <summary>v1.33.5：自定义下载镜像前缀（空 = 自动用内置的几个）。</summary>
+    public static string DownloadMirror { get; set; } = "";
+    /// <summary>最近一次下载的字节数 / 总长（0 表示不知道），ToolCard 用来显示「已下载 34.5 MB」。</summary>
+    public static long DlBytes;
+    public static long DlTotal;
+
     /// <summary>v1.33.2：可选 GitHub Token —— 匿名每小时只有 60 次 API，填了能到 5000 次。</summary>
     public static string Token { get; set; } = "";
 
@@ -53,6 +65,9 @@ public static class GitHubService
         Http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
         Http.DefaultRequestHeaders.UserAgent.ParseAdd("GTA6-LeiMeng-Launcher/1.0");
         Http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        var dlh = new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate };
+        Dl = new HttpClient(dlh) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        Dl.DefaultRequestHeaders.UserAgent.ParseAdd("GTA6-LeiMeng-Launcher/1.0");
     }
 
     /// <summary>v1.33.2：现在是否处在 API 限流冷却期。</summary>
@@ -187,6 +202,62 @@ public static class GitHubService
         return url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)
             ? m + "/" + url
             : url;
+    }
+
+    /// <summary>
+    /// v1.33.4-hotfix：把 https://ghfast.top/https://github.com/x/y 这种「镜像前缀 + 完整链接」剥回内层原始链接。
+    /// 老调用点是先用 Mirror() 包一层再交给 DownloadAsync，DownloadAsync 看到的不再是 github.com，
+    /// 内置镜像就一个都不会被追加 —— 先剥回来，候选源才补得全。
+    /// </summary>
+    public static string UnwrapMirror(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "";
+        var s = url.Trim();
+        if (!s.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return s;
+        var idx = s.IndexOf("http", 4, StringComparison.OrdinalIgnoreCase);
+        if (idx <= 0) return s;
+        var inner = s.Substring(idx);
+        return inner.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase) ? inner : s;
+    }
+
+    private static string HostOf(string full)
+    {
+        try { return new Uri(full).Host; } catch { return I18n.T("直连"); }
+    }
+
+    /// <summary>
+    /// 下载候选源（去重，按优先级）：调用方指定镜像 → 全局 GitHubMirror → 传入链接原样（若已带镜像）
+    /// → 直连 GitHub → 内置镜像 ghfast.top / gh-proxy.com。任何一处传的是镜像链接也能补齐其余源。
+    /// </summary>
+    public static List<(string Url, string Who)> BuildSources(string url, string preferMirror = "")
+    {
+        var origin = UnwrapMirror(url);
+        var gh = origin.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<(string, string)>();
+
+        void Add(string full)
+        {
+            if (string.IsNullOrWhiteSpace(full)) return;
+            full = full.Trim();
+            if (!seen.Add(full)) return;
+            list.Add((full, HostOf(full)));
+        }
+
+        void AddMirror(string m)
+        {
+            if (!gh || string.IsNullOrWhiteSpace(m)) return;
+            var mm = m.Trim().TrimEnd('/') + "/";
+            if (!mm.StartsWith("http", StringComparison.OrdinalIgnoreCase)) mm = "https://" + mm;
+            Add(mm + origin);
+        }
+
+        AddMirror(preferMirror);
+        AddMirror(DownloadMirror);
+        if (!string.Equals(url.Trim(), origin, StringComparison.OrdinalIgnoreCase)) Add(url);
+        Add(origin);
+        if (gh) foreach (var m in DefaultMirrors) AddMirror(m);
+        return list;
     }
 
     /// <summary>
@@ -395,31 +466,99 @@ public static class GitHubService
         return info;
     }
 
-    public static async Task<(bool ok, string error)> DownloadAsync(string url, string dest, IProgress<double>? progress, CancellationToken ct = default)
+    /// <summary>v1.33.4-hotfix：带「优先镜像」的下载。preferMirror 形如 https://ghfast.top/。</summary>
+    public static Task<(bool ok, string error)> DownloadAsync(string url, string dest, IProgress<double>? progress, string preferMirror)
+        => DownloadAsync(url, dest, progress, default, preferMirror);
+
+    public static async Task<(bool ok, string error)> DownloadAsync(string url, string dest, IProgress<double>? progress, CancellationToken ct = default, string preferMirror = "")
     {
-        try
+        if (string.IsNullOrWhiteSpace(url)) return (false, I18n.T("链接为空"));
+        try { Directory.CreateDirectory(Path.GetDirectoryName(dest)!); } catch { }
+
+        // v1.33.4-hotfix：候选源统一由 BuildSources 补全 —— 调用方传原始链接、镜像链接、还是只配了一个镜像，
+        // 都会展开成「镜像 → 全局镜像 → 直连 → ghfast.top / gh-proxy.com」；断点续传与 45 秒时间片对每个源都生效。
+        var sources = BuildSources(url, preferMirror);
+
+        var part = dest + ".part";
+        var errs = new List<string>();
+        DlBytes = 0;
+        DlTotal = 0;
+        // v1.33.6：几十 MB 的包单条连接必被掐断（Menyoo 83 MB 下到 36 MB 就被 RST）。
+        // 改成断点续传：已下到的字节留在 .part 里，下一个源 / 下一轮带 Range 接着要，最多 3 轮。
+        for (int round = 0; round < 3; round++)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            using var res = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (!res.IsSuccessStatusCode) return (false, $"HTTP {(int)res.StatusCode}");
-            var total = res.Content.Headers.ContentLength ?? -1;
-            await using var src = await res.Content.ReadAsStreamAsync(ct);
-            await using var dst = File.Create(dest);
-            var buffer = new byte[81920];
-            long read = 0;
-            int n;
-            while ((n = await src.ReadAsync(buffer, ct)) > 0)
+            foreach (var (full, who) in sources)
             {
-                await dst.WriteAsync(buffer.AsMemory(0, n), ct);
-                read += n;
-                if (total > 0) progress?.Report((double)read / total);
+                ct.ThrowIfCancellationRequested();
+                long have = 0;
+                try { if (File.Exists(part)) have = new FileInfo(part).Length; } catch { have = 0; }
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Get, full);
+                    if (have > 0) req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
+                    using var head = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    head.CancelAfter(TimeSpan.FromSeconds(15));   // 等响应头也不能无限挂
+                    using var res = await Dl.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, head.Token);
+                    if (res.StatusCode == System.Net.HttpStatusCode.RequestedRangeNotSatisfiable)
+                    {
+                        try { if (File.Exists(dest)) File.Delete(dest); File.Move(part, dest); } catch { }
+                        return (true, "");
+                    }
+                    if (!res.IsSuccessStatusCode)
+                    {
+                        errs.Add(who + " HTTP " + (int)res.StatusCode);
+                        continue;
+                    }
+                    bool append = have > 0 && res.StatusCode == System.Net.HttpStatusCode.PartialContent;
+                    if (!append) have = 0;
+                    long total = res.Content.Headers.ContentLength is long cl ? cl + have : -1;
+                    DlTotal = total;
+                    DlBytes = have;
+                    await using var a = await res.Content.ReadAsStreamAsync(ct);
+                    await using var b = new FileStream(part, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 81920, true);
+                    var buffer = new byte[81920];
+                    long read = 0;
+                    int n, hits = 0;
+                    // 第一块数据：续传给 20 秒、全新给 12 秒；拿到数据后这条连接最多再占 45 秒就换源续传
+                    using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    idle.CancelAfter(TimeSpan.FromSeconds(have > 0 ? 20 : 12));
+                    while (true)
+                    {
+                        n = await a.ReadAsync(buffer, idle.Token);
+                        if (n <= 0) break;
+                        await b.WriteAsync(buffer.AsMemory(0, n), idle.Token);
+                        read += n;
+                        DlBytes = have + read;
+                        if (++hits == 1) idle.CancelAfter(TimeSpan.FromSeconds(45));
+                        if (total > 0) progress?.Report((double)(have + read) / total);
+                    }
+                    await b.FlushAsync(ct);
+                    b.Close();
+                    if (total > 0 && have + read < total)
+                    {
+                        errs.Add(who + I18n.F(" 只收到 {0}/{1}", HumanSize(have + read), HumanSize(total)));
+                        continue;   // .part 留着，下一个源接着续
+                    }
+                    try { if (File.Exists(dest)) File.Delete(dest); } catch { }
+                    File.Move(part, dest);
+                    // v1.33.6：把「从哪个源、用了多久」写进日志，下次再出问题不用猜
+                    Logger.Info(I18n.F("下载完成：{0} · {1}", who, HumanSize(have + read)));
+                    return (true, "");
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    errs.Add(who + I18n.T(" 超时（一直没有数据）"));
+                }
+                catch (Exception ex)
+                {
+                    var m = ex.Message.Length > 40 ? ex.Message.Substring(0, 40) : ex.Message;
+                    errs.Add(who + " " + m);
+                }
+                // 失败也保留 .part，下一个源 / 下一轮带 Range 续传
             }
-            return (true, "");
         }
-        catch (Exception ex)
-        {
-            return (false, ex.Message);
-        }
+        try { if (File.Exists(part) && new FileInfo(part).Length == 0) File.Delete(part); } catch { }
+        return (false, errs.Count > 0 ? string.Join("；", errs.Distinct().Take(4)) : I18n.T("网络不通"));
     }
 
     /// <summary>比较 v1.2.3 形式版本号；a &gt; b 返回 1。</summary>

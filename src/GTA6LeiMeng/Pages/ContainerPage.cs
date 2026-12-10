@@ -18,6 +18,8 @@ public sealed class TabDef
     public Func<string, bool>? AssetFilter = null;
     /// <summary>true = 跳过「完整源码包」，优先用 Release 附件（larp 的源码包里没有 bin\larp.exe）。</summary>
     public bool PreferReleaseAsset = false;
+    /// <summary>v1.33.5：Release 附件是裸文件（darner.exe / Foxhound.exe / victory.exe）时，相对安装目录的落地路径。</summary>
+    public Func<string, string>? AssetDest = null;
     /// <summary>v1.30.0：本机安装的可执行文件 —— 判断「到底装没装」：没装就直接下最新包装上，不走版本对比。</summary>
     public Func<string>? LocalExe = null;
     /// <summary>v1.30.0：更新前要一起备份的设置文件（options.ini / settings.ini / bindings.ini …）。</summary>
@@ -121,6 +123,7 @@ public sealed class ContainerPage : PageBase
             {
                 Name = "Darner", Icon = "spark", Repo = "tyr0nsur/Darner",
                 InstallDir = () => host.Config.DarnerDir,
+                AssetDest = n => "darner.exe",
                 LocalExe = () => LauncherActions.DarnerExe(host.Config),
                 SettingsFiles = () => DirSettings(host.Config.DarnerHome),
                 LocalVersion = () => ComponentVersions.LocalTag("Darner", LauncherActions.DarnerExe(host.Config), true),
@@ -130,6 +133,7 @@ public sealed class ContainerPage : PageBase
             {
                 Name = "Foxhound", Icon = "chip", Repo = "readmet3xt-lab/foxhound",
                 InstallDir = () => host.Config.FoxhoundDir,
+                AssetDest = n => "Foxhound.exe",
                 LocalExe = () => Path.Combine(host.Config.FoxhoundDir, "Foxhound.exe"),
                 SettingsFiles = () => DirSettings(host.Config.FoxhoundDir),
                 LocalVersion = () => ComponentVersions.LocalTag("Foxhound", Path.Combine(host.Config.FoxhoundDir, "Foxhound.exe")),
@@ -139,6 +143,7 @@ public sealed class ContainerPage : PageBase
             {
                 Name = "ReVIctory", Icon = "spark", Repo = "ReTerryDavis/ReVIctory",
                 InstallDir = () => host.Config.RevictoryDir,
+                AssetDest = n => Path.Combine("target", "release", "victory.exe"),
                 LocalExe = () => LauncherActions.RevictoryExe(host.Config),
                 SettingsFiles = () => DirSettings(host.Config.RevictoryDir),
                 LocalVersion = () => ComponentVersions.LocalTag("ReVIctory", LauncherActions.RevictoryExe(host.Config), true),
@@ -343,12 +348,40 @@ public sealed class ContainerPage : PageBase
     }
 
     /// <summary>把下载到的更新包解压覆盖到安装目录；旧文件先备份到 updates\backup-时间戳。</summary>
-    private static (int copied, string msg) InstallArchive(string archive, string targetDir, IProgress<(int done, int total)>? progress = null)
+    private static (int copied, string msg) InstallArchive(string archive, string targetDir, IProgress<(int done, int total)>? progress = null, string destRel = "")
     {
         if (string.IsNullOrWhiteSpace(targetDir)) return (0, "没有配置安装目录");
         if (!File.Exists(archive)) return (0, "更新包不存在");
+
+        // v1.33.5：Darner / Foxhound / ReVIctory 的 Release 只有一个裸 exe（不是 zip）。
+        // 以前这里一律判成「附件不是 zip」直接放弃，玩家点完更新仍然缺文件 —— 现在按 AssetDest 落到安装目录里。
         if (!archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-            return (0, "附件不是 zip，已下载到 updates，请手动解压");
+        {
+            var rel = destRel.Length > 0 ? destRel : Path.GetFileName(archive);
+            var one = Path.Combine(targetDir, rel);
+            try
+            {
+                var odir = Path.GetDirectoryName(one);
+                if (!string.IsNullOrEmpty(odir)) Directory.CreateDirectory(odir);
+                if (File.Exists(one))
+                {
+                    var bstamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                    var obak = Path.Combine(AppPaths.BaseDir, "updates", "backup-" + bstamp, rel);
+                    var obdir = Path.GetDirectoryName(obak);
+                    if (!string.IsNullOrEmpty(obdir)) Directory.CreateDirectory(obdir);
+                    File.Copy(one, obak, true);
+                }
+                File.Copy(archive, one, true);
+                progress?.Report((1, 1));
+                Logger.Ok("单文件安装到 " + one + "（" + new FileInfo(one).Length + " 字节）");
+                return (1, LeiMeng.Core.I18n.T("单文件已放到 ") + rel);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(LeiMeng.Core.I18n.T("安装单文件失败：") + ex.Message);
+                return (0, LeiMeng.Core.I18n.T("安装失败：") + ex.Message);
+            }
+        }
 
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         var work = Path.Combine(AppPaths.BaseDir, "updates", "extract-" + stamp);
@@ -808,6 +841,7 @@ public sealed class ContainerPage : PageBase
             var zipPath = Path.Combine(AppPaths.BaseDir, "updates", zipName);
             if (await FetchAndInstall(tab, GitHubService.SourceZipUrl(tab.Repo, tag), zipPath, "源码包"))
             {
+                EnsureRunner(tab);
                 FinishUpdate(tab, "源码包");
                 ReportAfterUpdate(tab, cur, release);
                 return true;
@@ -839,6 +873,7 @@ public sealed class ContainerPage : PageBase
         var dest = Path.Combine(AppPaths.BaseDir, "updates", asset.Name);
         if (await FetchAndInstall(tab, asset.Url, dest, "Release 附件"))
         {
+            EnsureRunner(tab);
             FinishUpdate(tab, "Release 附件");
             ReportAfterUpdate(tab, cur, release);
             return true;
@@ -1069,7 +1104,6 @@ public sealed class ContainerPage : PageBase
     /// <summary>下载一个包（带百分比），下完解压覆盖到安装目录（带 N/M 进度）。成功返回 true。</summary>
     private async Task<bool> FetchAndInstall(TabDef tab, string url, string dest, string kind)
     {
-        var mirrorUrl = GitHubService.Mirror(Host.Config.Mirror, url);
         var name = Path.GetFileName(dest);
         _progress = 0.02;
         _updateText = LeiMeng.Core.I18n.F("下载{0} 0% · {1}", (kind), (name));
@@ -1085,7 +1119,8 @@ public sealed class ContainerPage : PageBase
             _download.Text = LeiMeng.Core.I18n.F("下载 {0:F0}%", (p * 100));
             Invalidate();
         });
-        var (ok, error) = await GitHubService.DownloadAsync(mirrorUrl, dest, dl);
+        // v1.33.4-hotfix：传原始链接 + 优先镜像，镜像 / 直连 / ghfast.top / gh-proxy.com 由 DownloadAsync 统一排队重试
+        var (ok, error) = await GitHubService.DownloadAsync(url, dest, dl, Host.Config.Mirror);
         if (!ok)
         {
             Logger.Error($"{tab.Name} {kind}下载失败：{error}");
@@ -1120,7 +1155,8 @@ public sealed class ContainerPage : PageBase
             _download.Text = LeiMeng.Core.I18n.F("安装 {0:F0}%", (frac * 100));
             Invalidate();
         });
-        var (installed, note) = await Task.Run(() => InstallArchive(dest, dir, iv));
+        var destRel = tab.AssetDest?.Invoke(Path.GetFileName(dest)) ?? "";
+        var (installed, note) = await Task.Run(() => InstallArchive(dest, dir, iv, destRel));
         if (installed <= 0)
         {
             Logger.Error($"{tab.Name} {kind}覆盖失败：{note}");
@@ -1136,6 +1172,38 @@ public sealed class ContainerPage : PageBase
         _updateText = LeiMeng.Core.I18n.F("已用{0}覆盖 {1} 个文件 · {2}", (kind), (installed), (note));
         Invalidate();
         return true;
+    }
+
+    /// <summary>
+    /// v1.33.5：ReVIctory / Foxhound 的 Release 里没有 runner（victory.exe）——
+    /// 上游要么让你 cargo build，要么单独下 117 MB 的附件，玩家装完就是「缺文件用不了」。
+    /// 这里用手边的 victory.exe（VIctory 层目录，其次是随 exe 分发的离线包）补上。
+    /// </summary>
+    private void EnsureRunner(TabDef tab)
+    {
+        try
+        {
+            var cfg = Host.Config;
+            string dst;
+            if (tab.Name == "ReVIctory") dst = LauncherActions.RevictoryExe(cfg);
+            else if (tab.Name == "Foxhound") dst = Path.Combine(cfg.FoxhoundDir, "victory.exe");
+            else return;
+            if (File.Exists(dst)) return;
+
+            var src = OfflinePack.VictoryExe;
+            if (src.Length == 0)
+            {
+                var alt = Path.Combine(cfg.VictoryDir, "target", "release", "victory.exe");
+                if (File.Exists(alt)) src = alt;
+            }
+            if (src.Length == 0) return;
+
+            var dir = Path.GetDirectoryName(dst);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.Copy(src, dst, true);
+            Logger.Ok(tab.Name + LeiMeng.Core.I18n.T(" 补上 runner：") + dst);
+        }
+        catch (Exception ex) { Logger.Warn(tab.Name + LeiMeng.Core.I18n.T(" 补 runner 失败：") + ex.Message); }
     }
 
     private void FinishUpdate(TabDef tab, string kind)

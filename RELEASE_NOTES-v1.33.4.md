@@ -1,13 +1,13 @@
 # GTA6 蕾萌启动器 v1.33.4
 
-> 只修一件事：开源后玩家反馈「内置修改器缺少文件无法使用」。
+> 两件事：开源后玩家反馈的「内置修改器缺少文件」，以及「开源兼容层 / RPF 打包工具 / Kerosene / Menyoo 缺文件用不了」——都改成把文件直接嵌进 exe。
 
 ## 下载
 
 | 版本 | 文件 | 大小 | SHA-256 |
 |---|---|---|---|
-| **推荐** | `GTA6LeiMengLauncher-v1.33.4-win-x64-standalone.zip` | 65.5 MB / 68,665,909 B | `d4710465bdeca73095cdb49a58d7251260a68e9c7705336cfb4350b439f8bd21` |
-| 精简 | `GTA6LeiMengLauncher-v1.33.4-win-x64-fx.zip` | 4.6 MB / 4,785,812 B | `bce542a4157b458b95f846403a341e731aec8b045920326ec6527bddb9a59494` |
+| **推荐** | `GTA6LeiMengLauncher-v1.33.4-win-x64-standalone.zip` | 82.8 MB / 86,829,156 B | `0ac5859d11e3c201fd2bc32720981b7ae6a221eaa5d88a31584e4689fe44f8db` |
+| 精简 | `GTA6LeiMengLauncher-v1.33.4-win-x64-fx.zip` | 21.9 MB / 22,948,606 B | `f680e36f8495c9564f7faa0d3841f436adb31f0d6cbd7084f417fb7c1a8990b4` |
 
 - standalone 自带 .NET 8 运行时，解压双击即用
 - fx 需要先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
@@ -19,16 +19,32 @@
 - 两个发布包额外也带一份 `plugins\mod-sdk\*.dll`（解压即用）。exe 里那套是兜底：就算把 `plugins` 目录删掉，下次启动也会补回来。
 - 覆盖旧文件时先改名成 `.old` 再写新的，游戏正开着（DLL 被映射住）也不会因为文件占用而失败。
 
+## 这一版还加了：离线文件全部内嵌
+
+- 以前这几样都要联网去上游 release 拉，国内网络经常拉不动，玩家就卡在「缺文件」：
+
+| 文件 | 大小 | 用途 |
+|---|---|---|
+| `forge9.exe` | 3,994,112 B | RPF 打包引擎 |
+| `victory.exe` | 16,770,560 B | Foxhound / ReVIctory 的 runner |
+| `kerosene-larp.zip` | 2,694,540 B | Kerosene 的 larp 包 |
+| `kerosene-victory-darner.zip` | 2,603,280 B | Kerosene 的 victory / Darner 包 |
+| `menyoo-core.zip` | 4,709,386 B | Menyoo（`dxgi.dll` + `menyooStuff`） |
+
+- 全部作为嵌入资源打进 exe，启动时后台释放到 `plugins\offline`（已存在且大小一致就跳过，不覆盖你正在用的版本）；zip 按 marker 文件判断是否已解压，缺了才重解。
+- 程序本体因此从 5.4 MB 变成 36.2 MB（多出来的 30.8 MB 就是它们）。换来的是断网也能「更新引擎」「立即更新」装齐。
+- 实测：删掉 `plugins\offline` 重启 → 9 秒释放完 5 个文件；删掉 `tools\forge9\forge9.exe` → 打开 RPF 工具直接「引擎已用内置离线文件就位」，载入 common.rpf 418 条目；把 Kerosene 版本退回 v0.10.0-alpha 再点「立即更新」→ 日志两条「用内置离线文件补齐 victory-darner / larp」，全程零下载，四层 `Kerosene.asi` 全变 2,716,672 B。
+
 ## 主要功能（一览）
 
 - 六个页面：启动游戏吧 / 开源兼容层 / 内置修改器 / 存档管理器 / 模组管理器 / 关于启动器
 - 开源兼容层：larp / Darner / Foxhound / ReVIctory 四层 + 自定义层，每层一套参数、一条更新源
 - 检查更新只做版本比对（不自动下载）；历史版本回滚、还原上个版本、更新前自动备份
 - 内置修改器：功能开关写入 `trainer.json`、作弊码批量解锁、注入到当前运行层（游戏内 F5）
-- 模组管理器：文件级覆盖 + 自动备份；修改器（Kerosene）与联机工具（Menyoo）按层开关 + 一键更新
+- 模组管理器：文件级覆盖 + 自动备份；修改器（Kerosene）与联机工具（Menyoo）按层开关 + 一键更新；RPF 引擎、Kerosene / Menyoo 安装包、victory.exe 全部随 exe 自带
 - 按键设置：Xbox 按钮与键鼠多键位互转，写回 `controls.ini`（larp 需 `profile = custom`）
 - 启动器自更新：检查更新 / 立即更新 / 历史版本 / 版本还原
-- 界面语言中英双语，词典 2285 条
+- 界面语言中英双语，词典 2304 条
 
 ## 已知限制
 

@@ -97,6 +97,9 @@ public abstract class ToolBase
     public abstract (bool ok, string msg) InstallTo(ToolTarget t, string pkgDir);
     public abstract (bool ok, string msg) Uninstall(ToolTarget t);
 
+    /// <summary>v1.33.5：内嵌离线包目录（有就先用，联网只补没有的）。</summary>
+    protected virtual string OfflineVariant(string variant) => "";
+
     /// <summary>v1.33.3-hotfix：层行显示的热键以磁盘上的实际配置为准（用户可能在游戏里改过）。</summary>
     public virtual string HotkeyOf(ToolTarget t) => t.Hotkey;
 
@@ -162,9 +165,20 @@ public abstract class ToolBase
         {
             var p = Path.Combine(Home, n);
             if (variant.Length > 0) p = Path.Combine(p, variant);
-            if (Directory.Exists(p)) return p;
+            if (HasFiles(p)) return p;
         }
         return "";
+    }
+
+    /// <summary>目录存在且里面真有文件（递归）。空壳目录说明上次下载/解压断在半路，不算有包。</summary>
+    private static bool HasFiles(string dir)
+    {
+        try
+        {
+            return Directory.Exists(dir)
+                && Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any();
+        }
+        catch { return false; }
     }
 
     /// <summary>Home 下最新的一个版本目录名（拿不到发布信息时的兜底）。</summary>
@@ -182,10 +196,26 @@ public abstract class ToolBase
         catch { return ""; }
     }
 
-    /// <summary>确保本机有这一版的解压包；没有就从发布页下。</summary>
-    public async Task<(bool ok, string msg)> FetchAsync(string tag, CancellationToken ct = default)
+    /// <summary>确保本机有这一版的解压包；没有就从发布页下。progress 回报下载比例（0–1）。</summary>
+    public async Task<(bool ok, string msg)> FetchAsync(string tag, IProgress<double>? progress = null, CancellationToken ct = default)
     {
         var need = Variants.Where(v => PkgDir(tag, v).Length == 0).ToList();
+        if (need.Count == 0) return (true, "");
+
+        // v1.33.5：先凭随 exe 分发的离线包补齐，补不上的才联网
+        var home = Path.Combine(Home, tag);
+        foreach (var v in need.ToList())
+        {
+            var off = OfflineVariant(v);
+            if (off.Length == 0) continue;
+            try
+            {
+                CopyDir(off, v.Length > 0 ? Path.Combine(home, v) : home);
+                need.Remove(v);
+                Logger.Ok(LeiMeng.Core.I18n.F("{0}：用内置离线文件补齐 {1}（{2}）", Id, v.Length > 0 ? v : "默认", tag));
+            }
+            catch (Exception ex) { Logger.Warn("离线补包失败：" + ex.Message); }
+        }
         if (need.Count == 0) return (true, "");
 
         var (list, err) = await GitHubService.GetReleasesAsync(Repo, 30, ct);
@@ -198,8 +228,9 @@ public abstract class ToolBase
         }
         if (rel.Assets.Count == 0) return (false, LeiMeng.Core.I18n.T("这一版没有附件"));
 
+        // v1.33.6：以前这里先建目录，下载一失败就留下空壳，下次被当成「已下载」——
+        // Menyoo 的 v3.5.0 空目录就是这么来的，点更新一路「成功」但包里什么都没有。
         var dest = Path.Combine(Home, rel.Tag);
-        Directory.CreateDirectory(dest);
         int got = 0;
         foreach (var a in rel.Assets.Where(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
         {
@@ -207,11 +238,17 @@ public abstract class ToolBase
             if (variant.Length > 0 && need.Contains(variant) == false && PkgDir(rel.Tag, variant).Length > 0) continue;
             var zip = Path.Combine(AppPaths.BaseDir, "cache", rel.Tag + "-" + a.Name);
             Directory.CreateDirectory(Path.GetDirectoryName(zip)!);
-            var (ok, derr) = await GitHubService.DownloadAsync(a.Url, zip, null, ct);
-            if (!ok) return (false, LeiMeng.Core.I18n.T("下载失败：") + derr);
+            var (ok, derr) = await GitHubService.DownloadAsync(a.Url, zip, progress, ct);
+            if (!ok)
+            {
+                // v1.33.5：以前只往弹框写一行，日志里什么都留不下，排查全靠猜
+                Logger.Warn(Id + "：" + a.Name + " 下载失败（" + derr + "）");
+                return (false, LeiMeng.Core.I18n.T("下载失败：") + derr);
+            }
             var target = variant.Length > 0 ? Path.Combine(dest, variant) : dest;
             try
             {
+                Directory.CreateDirectory(target);
                 var work = Path.Combine(dest, "_unpack-" + Guid.NewGuid().ToString("N").Substring(0, 6));
                 Directory.CreateDirectory(work);
                 ZipFile.ExtractToDirectory(zip, work, true);
@@ -221,7 +258,11 @@ public abstract class ToolBase
                 try { Directory.Delete(work, true); } catch { }
                 got++;
             }
-            catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("解压失败：") + ex.Message); }
+            catch (Exception ex)
+            {
+                Logger.Warn("解压失败：" + a.Name + " · " + ex.Message);
+                return (false, LeiMeng.Core.I18n.T("解压失败：") + ex.Message);
+            }
         }
         Logger.Ok($"{Id}：已下载 {rel.Tag}（{got} 个包）到 {dest}");
         return (got > 0, got > 0 ? rel.Tag : LeiMeng.Core.I18n.T("发布页里没有可用的 zip 附件"));
@@ -337,6 +378,10 @@ public sealed class KeroseneTool : ToolBase
             Dir = Path.Combine(cfg.RevictoryHome, "mods") },
     };
 
+    /// <summary>v1.33.5：两个变体都随 exe 分发，装的时候不用联网。</summary>
+    protected override string OfflineVariant(string variant) =>
+        variant.Equals("larp", StringComparison.OrdinalIgnoreCase) ? OfflinePack.KeroseneDir(true) : OfflinePack.KeroseneDir(false);
+
     /// <summary>菜单热键读 mods\Kerosene\settings.ini 的 menu_key；auto 表示插件自己按层挑，回落默认。</summary>
     public override string HotkeyOf(ToolTarget t)
     {
@@ -411,6 +456,9 @@ public sealed class MenyooTool : ToolBase
             Dir = Path.Combine(cfg.RevictoryDir, "target", "release") },
     };
 
+    /// <summary>v1.33.5：dxgi.dll + menyooStuff 随 exe 分发，装的时候不用联网。</summary>
+    protected override string OfflineVariant(string variant) => OfflinePack.MenyooDir();
+
     /// <summary>菜单热键读 menyooStuff\menyooConfig.ini 的 open_key（VK 数字或键名）。</summary>
     public override string HotkeyOf(ToolTarget t)
     {
@@ -424,7 +472,7 @@ public sealed class MenyooTool : ToolBase
     public override (bool ok, string msg) InstallTo(ToolTarget t, string pkgDir)
     {
         var dll = Path.Combine(pkgDir, "dxgi.dll");
-        if (!File.Exists(dll)) return (false, LeiMeng.Core.I18n.T("包里没有 dxgi.dll：") + pkgDir);
+        if (!File.Exists(dll)) return (false, LeiMeng.Core.I18n.T("解压包里没有 dxgi.dll，这份包不完整，点「立即更新」重下一份：") + pkgDir);
         Directory.CreateDirectory(t.Dir);
         File.Copy(dll, Path.Combine(t.Dir, "dxgi.dll"), true);
         var stuff = Path.Combine(t.Dir, "menyooStuff");

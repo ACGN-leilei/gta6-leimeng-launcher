@@ -31,6 +31,11 @@
     <EmbeddedResource Include="Assets\splash.png" LogicalName="splash.png" />
     <EmbeddedResource Include="Assets\mod-sdk\gta6-mod-sdk.dll" LogicalName="mod-sdk/gta6-mod-sdk.dll" />
     <EmbeddedResource Include="Assets\mod-sdk\LeimengBridge.dll" LogicalName="mod-sdk/LeimengBridge.dll" />
+    <EmbeddedResource Include="Assets\offline\forge9.exe" LogicalName="offline/forge9.exe" />
+    <EmbeddedResource Include="Assets\offline\victory.exe" LogicalName="offline/victory.exe" />
+    <EmbeddedResource Include="Assets\offline\kerosene-larp.zip" LogicalName="offline/kerosene-larp.zip" />
+    <EmbeddedResource Include="Assets\offline\kerosene-victory-darner.zip" LogicalName="offline/kerosene-victory-darner.zip" />
+    <EmbeddedResource Include="Assets\offline\menyoo-core.zip" LogicalName="offline/menyoo-core.zip" />
   </ItemGroup>
 
 </Project>

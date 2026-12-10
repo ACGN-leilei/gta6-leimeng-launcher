@@ -165,7 +165,8 @@ public sealed class AddLayerDialog : Form
             Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
 
             Say(LeiMeng.Core.I18n.F("{0} · 下载 {1}（{2}）…", (info.Tag), ((asset != null ? asset.Name : "源码包")), (GitHubService.HumanSize(asset?.Size ?? 0))));
-            var (dok, derr) = await GitHubService.DownloadAsync(GitHubService.Mirror(_cfg.Mirror, url), cache, null);
+            // v1.33.4-hotfix：镜像 / 断点续传 / 45 秒时间片统一由 DownloadAsync 处理
+            var (dok, derr) = await GitHubService.DownloadAsync(url, cache, null, _cfg.Mirror);
             if (!dok)
             {
                 Say("下载失败：" + derr, true);

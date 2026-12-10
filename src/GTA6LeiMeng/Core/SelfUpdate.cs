@@ -70,13 +70,8 @@ public static class SelfUpdate
             if (!File.Exists(zip))
             {
                 log?.Invoke(I18n.F("下载 {0}（{1}）→ {2}", asset.Name, GitHubService.HumanSize(asset.Size), zip));
-                var url = GitHubService.Mirror(mirror, asset.Url);
-                var (ok, err) = await GitHubService.DownloadAsync(url, zip, progress, ct);
-                if (!ok && !string.IsNullOrWhiteSpace(mirror) && url != asset.Url)
-                {
-                    log?.Invoke(I18n.F("镜像下载失败（{0}），改直连", err));
-                    (ok, err) = await GitHubService.DownloadAsync(asset.Url, zip, progress, ct);
-                }
+                // v1.33.4-hotfix：镜像 / 直连 / 内置镜像与断点续传都在 DownloadAsync 内完成，不再自己拼镜像再回退
+                var (ok, err) = await GitHubService.DownloadAsync(asset.Url, zip, progress, ct, mirror);
                 if (!ok) return (false, I18n.F("下载失败：{0}", err), "");
             }
             else

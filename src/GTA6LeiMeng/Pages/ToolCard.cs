@@ -356,12 +356,33 @@ internal sealed class ToolCard : Control
         try
         {
             _tool.Backup(_host.Config, I18n.T("更新前"));
-            var (fok, fmsg) = await _tool.FetchAsync(_latest);
+            // v1.33.6：Menyoo 的包 80 MB，镜像慢的时候要几分钟，没有反馈就像卡死
+            var prog = new Progress<double>(p =>
+            {
+                _status = I18n.F("下载中… {0}%", ((int)(p * 100)));
+                Invalidate();
+            });
+            using var tick = new System.Windows.Forms.Timer { Interval = 800 };
+            tick.Tick += (_, _) =>
+            {
+                if (GitHubService.DlTotal > 0) return;   // 知道总长就交给百分比
+                if (GitHubService.DlBytes > 0)
+                {
+                    _status = I18n.F("下载中… {0}", GitHubService.HumanSize(GitHubService.DlBytes));
+                    Invalidate();
+                }
+            };
+            tick.Start();
+            var (fok, fmsg) = await _tool.FetchAsync(_latest, prog);
+            tick.Stop();
             if (!fok)
             {
                 _state = Upd.Failed;
                 _status = I18n.T("下载失败：") + fmsg;
-                MessageBox.Show(this, _status, TitleText(), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Logger.Warn(I18n.F("{0}：下载 {1} 失败（{2}）", (TitleText()), (_latest), (fmsg)));
+                MessageBox.Show(this, _status + I18n.F("\n\n网络到 GitHub 太慢或不通时，可以自己下载：\n{0}\n解压后放进 {1}，再点「开启」。",
+                        ("https://github.com/" + _tool.Repo + "/releases"), (_tool.Home)),
+                    TitleText(), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             int okCount = 0;
@@ -378,6 +399,8 @@ internal sealed class ToolCard : Control
             ToolStore.Save(_tool.Id, st);
             _state = Upd.Latest;
             _status = I18n.F("已更新到 {0} · {1} 层", (_latest), (okCount));
+            RefreshRows();
+            Update();   // v1.33.5：弹框是模态的，先把新状态画出来，别让背景还停在「下载中…」
             Logger.Ok(I18n.F("{0}：更新到 {1}，{2} 层成功", (TitleText()), (_latest), (okCount)));
             MessageBox.Show(this, _status + (msgs.Count > 0 ? "\n\n" + string.Join("\n", msgs) : ""), TitleText() + I18n.T(" · 立即更新"),
                 MessageBoxButtons.OK, msgs.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
