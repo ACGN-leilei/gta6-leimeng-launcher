@@ -2324,6 +2324,18 @@ namespace LeiMeng.Core
             ["本机装法：{0} · 取更新包：{1}"] = "Local install: {0} - update package: {1}",
             ["整目录（自带运行时）"] = "folder with runtime",
             ["单文件"] = "single file",
+    ["\u25b6 \u70b9\u51fb\uff1a\u542f\u52a8\u6e38\u620f"] = "\u25b6 Click: start game",
+    ["\u8fd8\u6ca1\u6709\u8bc6\u522b\u5230\u6e38\u620f\u76ee\u5f55\u3002\n\n\u70b9\u4e0a\u9762\u7684\u300c\u91cd\u65b0\u8bc6\u522b\u76ee\u5f55\u300d\uff0c\u6216\u8005\u5728\u300c\u5f00\u6e90\u517c\u5bb9\u5c42\u300d\u9875\u91cc\u624b\u52a8\u6307\u5b9a\u6e38\u620f\u76ee\u5f55\uff0c\u518d\u56de\u6765\u70b9\u300c\u542f\u52a8\u6e38\u620f\u300d\u3002"] = "Game folder not detected yet.\n\nClick Detect folder again above, or set the folder on the Open-source layers page, then press Start game.",
+    ["\n\n\u8fd8\u6ca1\u6709\u53ef\u7528\u7684\u517c\u5bb9\u5c42\u3002\n\u53bb\u300c\u5f00\u6e90\u517c\u5bb9\u5c42\u300d\u9875\uff0c\u9009\u4e00\u4e2a\u5c42\u70b9\u300c\u7acb\u5373\u66f4\u65b0\u300d\u88c5\u4e0b\u6765\uff08\u63a8\u8350 larp\uff1a\u4f53\u79ef\u6700\u5c0f\u3001\u6700\u63a5\u8fd1\u539f\u7248\uff09\uff0c\n\u88c5\u5b8c\u56de\u5230\u8fd9\u4e00\u9875\u518d\u70b9\u300c\u542f\u52a8\u6e38\u620f\u300d\u3002"] = "\n\nNo usable layer yet.\nOpen the Open-source layers page, pick a layer and press Update now (larp is recommended: smallest, closest to the original).\nThen come back here and press Start game.",
+    ["\u25b6 \u70b9\u51fb\uff1a\u539f\u751f\u542f\u52a8 larp"] = "\u25b6 Click: start larp",
+    ["\u8fd9\u4e2a\u76ee\u5f55\u91cc\u6ca1\u6709 larp.exe\uff1a\n"] = "There is no larp.exe in this folder:\n",
+    ["\n\n\u5148\u5728\u4e0b\u9762\u628a\u300c\u7a0b\u5e8f\u76ee\u5f55\u300d\u586b\u5bf9\uff0c\u6216\u8005\u56de\u4e0a\u4e00\u9875\u70b9\u300c\u7acb\u5373\u66f4\u65b0\u300d\u81ea\u52a8\u88c5\u4e00\u4efd\u3002"] = "\n\nSet the install folder below, or go back one page and press Update now to install one automatically.",
+    ["larp \u6ca1\u80fd\u542f\u52a8\uff1a\n"] = "larp did not start:\n",
+    ["\u6e38\u620f\u6ca1\u80fd\u542f\u52a8\uff1a\n"] = "The game did not start:\n",
+    ["\n\n\u5e38\u89c1\u539f\u56e0\uff1a\u8fd9\u4e00\u5c42\u7684\u5b89\u88c5\u76ee\u5f55\u4e0d\u5bf9\u3001\u6587\u4ef6\u88ab\u6740\u8f6f\u5220\u4e86\u3001\u6216\u8005\u8fd8\u6ca1\u88c5\u5b8c\u3002\n\u65e5\u5fd7\uff1a"] = "\n\nUsual causes: wrong install folder for this layer, files removed by antivirus, or the install is incomplete.\nLog: ",
+    ["\u81ea\u5b9a\u4e49\u5c42\u6ca1\u80fd\u542f\u52a8\uff1a\n"] = "The custom layer did not start:\n",
+    ["\u8fd9\u4e00\u6b65\u51fa\u9519\u4e86\uff0c\u5df2\u7ecf\u5199\u8fdb\u65e5\u5fd7\uff1a"] = "This step failed. Details are in the log: ",
+    ["GTA6 \u857e\u840c\u542f\u52a8\u5668 \u00b7 \u51fa\u9519"] = "GTA6 LeiMeng Launcher \u00b7 Error",
 };
     }
 }

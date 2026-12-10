@@ -216,6 +216,14 @@ public sealed class MainForm : Form
         _sidebar.Invalidate();
     }
 
+    /// <summary>v1.33.6：动作失败一定要弹框。以前只把原因写进左下角状态栏，
+    /// 玩家看不到，反馈统一是「点了没反应」。</summary>
+    public void Alert(string text)
+    {
+        try { MessageBox.Show(this, text, I18n.T("GTA6 蕾萌启动器"), MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        catch { /* 弹框失败不影响流程 */ }
+    }
+
     public string StatusText => _statusText;
 
     protected override void OnPaint(PaintEventArgs e)

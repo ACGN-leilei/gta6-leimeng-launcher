@@ -202,10 +202,13 @@ public sealed class LarpPage : PageBase
     private void Launch()
     {
         var cfg = Host.Config;
+        Logger.Info(LeiMeng.Core.I18n.T("▶ 点击：原生启动 larp"));
         if (!File.Exists(LauncherActions.LarpExe(cfg)))
         {
             Logger.Error(LeiMeng.Core.I18n.T("没找到 larp.exe：") + LauncherActions.LarpExe(cfg) + LeiMeng.Core.I18n.T("（先在下面填对程序目录）"));
             Host.SetStatus(LeiMeng.Core.I18n.T("larp 未就位 · 检查程序目录"));
+            Host.Alert(LeiMeng.Core.I18n.T("这个目录里没有 larp.exe：\n") + LauncherActions.LarpExe(cfg)
+                + LeiMeng.Core.I18n.T("\n\n先在下面把「程序目录」填对，或者回上一页点「立即更新」自动装一份。"));
             return;
         }
         SaveAll(false);
@@ -228,7 +231,7 @@ public sealed class LarpPage : PageBase
         var script = System.IO.Path.Combine(dir, cfg.LarpSeriesS ? "series-s.cmd" : "series-x.cmd");
         var (nok, nmsg) = NativeLaunch.RunScript(script);
         if (nok) { Logger.Ok(nmsg); Host.SetStatus(LeiMeng.Core.I18n.T("larp 原生启动已开始（") + System.IO.Path.GetFileName(script) + "）"); }
-        else { Logger.Error(nmsg); Host.SetStatus(nmsg); }
+        else { Logger.Error(nmsg); Host.SetStatus(nmsg); Host.Alert(LeiMeng.Core.I18n.T("larp 没能启动：\n") + nmsg); }
     }
 
     /// <summary>v1.28.0：一键自检。着色器堆没设、缓存是空的、窗口不在前台、TDR 太短，

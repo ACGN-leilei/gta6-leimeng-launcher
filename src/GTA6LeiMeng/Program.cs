@@ -14,8 +14,31 @@ internal static class Program
 
         UiSound.Init();
 
-        Application.ThreadException += (_, e) => Logger.Error(LeiMeng.Core.I18n.T("界面异常：") + e.Exception);
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Logger.Error(LeiMeng.Core.I18n.T("未处理异常：") + e.ExceptionObject);
+        // v1.33.6：界面异常要让人看见。以前只写日志，玩家看到的是「点了没反应」。
+        bool alerted = false;
+        void ShowOnce(Exception ex)
+        {
+            if (alerted) return;
+            alerted = true;
+            try
+            {
+                MessageBox.Show(
+                    LeiMeng.Core.I18n.T("这一步出错了，已经写进日志：") + AppPaths.LogFile + Environment.NewLine + Environment.NewLine + ex.Message,
+                    LeiMeng.Core.I18n.T("GTA6 蕾萌启动器 · 出错"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch { }
+        }
+        Application.ThreadException += (_, e) =>
+        {
+            Logger.Error(LeiMeng.Core.I18n.T("界面异常：") + e.Exception);
+            ShowOnce(e.Exception);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            Logger.Error(LeiMeng.Core.I18n.T("未处理异常：") + e.ExceptionObject);
+            if (e.ExceptionObject is Exception ux) ShowOnce(ux);
+        };
 
         int startPage = -1;
         bool builder = false;

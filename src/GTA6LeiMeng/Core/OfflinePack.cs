@@ -29,7 +29,10 @@ public static class OfflinePack
     public static int Ensure()
     {
         if (Volatile.Read(ref _done) != 0) return 0;
-        lock (Gate)
+        // v1.33.6：UI 线程可能顺手调到这里（页面取值），绝不能等后台那 30 MB 释放完 ——
+        // 拿不到锁就先返回，文件齐不齐由调用方自己判断，绝不让界面卡住。
+        if (!Monitor.TryEnter(Gate, 300)) return 0;
+        try
         {
             if (_done != 0) return 0;
             _done = 1;
@@ -58,6 +61,10 @@ public static class OfflinePack
                 Logger.Warn(I18n.T("释放离线文件失败：") + ex.Message);
             }
             return wrote;
+        }
+        finally
+        {
+            Monitor.Exit(Gate);
         }
     }
 

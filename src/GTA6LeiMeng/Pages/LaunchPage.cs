@@ -329,12 +329,15 @@ public sealed class LaunchPage : PageBase
 
     private void AutoLaunch()
     {
+        // v1.33.6：点了要留痕 —— 玩家说「没反应」时，日志里有没有这一行决定问题在界面还是在启动逻辑。
+        Logger.Info(LeiMeng.Core.I18n.T("▶ 点击：启动游戏"));
         var cfg = Host.Config;
         var game = cfg.ResolvedGameDir();
         if (!GameLocator.LooksLikeGame(game))
         {
             Logger.Error(LeiMeng.Core.I18n.T("游戏目录未识别，请点「重新识别目录」或在 Foxhound 页设置"));
             Host.SetStatus(LeiMeng.Core.I18n.T("游戏目录未识别 · 先重新识别"));
+            Host.Alert(LeiMeng.Core.I18n.T("还没有识别到游戏目录。\n\n点上面的「重新识别目录」，或者在「开源兼容层」页里手动指定游戏目录，再回来点「启动游戏」。"));
             return;
         }
 
@@ -343,6 +346,8 @@ public sealed class LaunchPage : PageBase
         {
             Logger.Error(_pick.Reason);
             Host.SetStatus(_pick.Reason);
+            Host.Alert(_pick.Reason + LeiMeng.Core.I18n.T("\n\n还没有可用的兼容层。\n去「开源兼容层」页，选一个层点「立即更新」装下来（推荐 larp：体积最小、最接近原版），\n装完回到这一页再点「启动游戏」。"));
+            Host.ShowPage(1);
             return;
         }
 
@@ -368,7 +373,7 @@ public sealed class LaunchPage : PageBase
         {
             var (cok, cmsg, _) = LauncherActions.StartCustom(customLayer.ExePath, customLayer.InstallDir, customLayer.Name);
             if (cok) { Logger.Ok(cmsg); Host.SetStatus(cmsg); AfterLaunched(); }
-            else { Logger.Error(cmsg); Host.SetStatus(cmsg); }
+            else { Logger.Error(cmsg); Host.SetStatus(cmsg); Host.Alert(LeiMeng.Core.I18n.T("自定义层没能启动：\n") + cmsg); }
             return;
         }
 
@@ -393,6 +398,8 @@ public sealed class LaunchPage : PageBase
         {
             Logger.Error(res.message);
             Host.SetStatus(res.message);
+            Host.Alert(LeiMeng.Core.I18n.T("游戏没能启动：\n") + res.message
+                + LeiMeng.Core.I18n.T("\n\n常见原因：这一层的安装目录不对、文件被杀软删了、或者还没装完。\n日志：") + LeiMeng.Core.AppPaths.LogFile);
         }
     }
 
