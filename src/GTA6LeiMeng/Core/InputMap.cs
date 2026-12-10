@@ -408,6 +408,8 @@ public sealed class InputMap
     /// controls.example.ini 不在时用它兜底生成 controls.ini。</summary>
     public static readonly (string Name, string Value)[] LarpDefaults =
     {
+        // v1.33.7：喇叭 / 大灯 / 载具里 W-S 油门刹车都挂在 keyboard_driving 上，不开这个开关它们全不生效
+        ("keyboard_driving", "1"),
         ("sensitivity", "1.0"), ("invert_y", "0"), ("wheel_invert", "0"), ("vehicle_auto_center", "1"),
         ("move_up", "W"), ("move_down", "S"), ("move_left", "A"), ("move_right", "D"),
         ("sprint", "SHIFT"), ("confirm", "ENTER"), ("jump", "SPACE"), ("reload", "R"),
@@ -574,6 +576,10 @@ public sealed class InputMap
             // crouch=SHIFT / reload=CTRL / map 空）补齐并覆盖掉文件里的值 ——
             // 现象就是「启动器里改了键，游戏里按新键没反应，还是老键」。
             Put("profile", "custom");
+
+            // v1.33.7：喇叭（horn）和大灯（headlights）是 larp 的 «keyboard driving» 附加项，
+            // 只有 keyboard_driving = 1 时 F10 面板才会把它们列出来并生效。
+            Put("keyboard_driving", "1");
 
             // v1.33.2-hotfix3：同样地，文件缺项也会继续沿用内置 modern 的怪键，
             // 所以把 larp 认的全部项一次写全，缺的按它 self 的 classic 默认补。

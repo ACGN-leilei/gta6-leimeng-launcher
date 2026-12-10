@@ -62,7 +62,7 @@ public sealed class ControlScheme
                 new SchemeAction("Menu", "暂停", "Esc"),
                 new SchemeAction("RB", "找掩护", "C"),
                 new SchemeAction("RT", "开枪", "鼠标左键"),
-                new SchemeAction("Y", "互动", "Y"),
+                new SchemeAction("Y", "互动", "E"),
                 new SchemeAction("X", "近战", "X"),
                 new SchemeAction("B", "蹲下", "LCtrl"),
                 new SchemeAction("A", "跳跃/攀爬", "Space"),
@@ -113,16 +113,16 @@ public sealed class ControlScheme
             new SchemeAction("", "打左转灯", "←"),
             new SchemeAction("", "目标/小地图", "↓"),
             new SchemeAction("", "打右转灯", "→"),
-            new SchemeAction("", "喇叭/氮气加速", "F"),
+            new SchemeAction("", "喇叭/氮气加速", "B"),
             new SchemeAction("", "转向", "W", "A", "S", "D"),
             right: new[]
             {
                 new SchemeAction("", "暂停", "Esc"),
                 new SchemeAction("RT", "开枪", "E") { Slot = "drive.shoot" },
-                new SchemeAction("RT", "加速", "C") { Slot = "drive.boost" },
-                new SchemeAction("Y", "离开载具", "Y"),
+                new SchemeAction("RT", "加速", "LShift") { Slot = "drive.boost" },
+                new SchemeAction("Y", "离开载具", "F"),
                 new SchemeAction("X", "近战", "X"),
-                new SchemeAction("B", "大灯", "B"),
+                new SchemeAction("B", "大灯", "LCtrl"),
                 new SchemeAction("A", "手刹", "Space"),
                 new SchemeAction("", "向后看", "H"),
                 new SchemeAction("", "环顾四周", "K", "L"),
@@ -353,22 +353,84 @@ public sealed class ControlScheme
     public static Dictionary<string, string> BuildLarpOverrides(IEnumerable<ControlScheme> schemes)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var s in schemes)
+        var list = schemes as IList<ControlScheme> ?? schemes.ToList();
+
+        static string? Tok(SchemeAction a)
+        {
+            if (a.Keys.Count == 0) return null;
+            var t = InputMap.LarpToken(a.Keys[0]);
+            return string.IsNullOrEmpty(t) ? null : t;    // larp 认不了（鼠标侧键之类）
+        }
+
+        foreach (var s in list)
         {
             // v1.33.2-hotfix5：larp 只有一份 controls.ini，没有 per-mode，所以整套方案的键只能共用
-            // 同一个按钮槽。徒步方案的语义项先写；载具方案只补两个不跟徒步冲突的：
-            // 离开载具 → enter_vehicle（面板 Enter / Hijack (Y)），载具方向键 → dpad_*。
-            // 加速 / 喇叭这类跟徒步的奔跑共用 LS、油门共用 RT 的，硬写会把徒步的键顶掉，不做。
+            // 同一个按钮槽。徒步方案的语义项先写，载具方案再补它自己那几个。
+            bool foot = string.Equals(s.Id, "foot", StringComparison.OrdinalIgnoreCase);
             bool drive = string.Equals(s.Id, "drive", StringComparison.OrdinalIgnoreCase);
-            if (!drive && !string.Equals(s.Id, "foot", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!foot && !drive) continue;
+
             foreach (var a in s.All)
             {
-                var game = drive ? (a.Name == "离开载具" ? "enter_vehicle" : null) : LarpNameOf(a.Name);
-                if (game == null) continue;
-                if (a.Keys.Count == 0) continue;
-                var token = InputMap.LarpToken(a.Keys[0]);
-                if (string.IsNullOrEmpty(token)) continue;    // larp 认不了（鼠标侧键之类）
-                result[game] = token;
+                if (foot)
+                {
+                    // v1.33.7：互动（D-pad Right）再挂上「近战」的键 —— 游戏里按 X 也能互动 / 接任务。
+                    // larp 的多键写法是逗号分隔，F10 面板实测 `interact = E, X` 显示成 `E, X`。
+                    if (a.Name == "互动")
+                    {
+                        var k1 = Tok(a);
+                        if (k1 == null) continue;
+                        var melee = s.All.FirstOrDefault(x => x.Name == "近战");
+                        var k2 = melee == null ? null : Tok(melee);
+                        result["interact"] = k2 != null && !k2.Equals(k1, StringComparison.OrdinalIgnoreCase)
+                            ? k1 + ", " + k2
+                            : k1;
+                        continue;
+                    }
+                    var game = LarpNameOf(a.Name);
+                    if (game == null) continue;
+                    var token = Tok(a);
+                    if (token == null) continue;
+                    result[game] = token;
+                    continue;
+                }
+
+                // v1.33.7：载具这三项在 larp 里是独立项，不再跟徒步抢同一个槽 ——
+                // 离开载具 → enter_vehicle（Enter / Hijack (Y)）
+                // 喇叭 / 氮气加速 → horn（Horn (in vehicle)，要先开 keyboard_driving）
+                // 加速（RT 油门）→ shoot_key，而 RT 同时是开枪，所以两个键都写上
+                switch (a.Name)
+                {
+                    case "离开载具":
+                    {
+                        var t = Tok(a);
+                        if (t != null) result["enter_vehicle"] = t;
+                        break;
+                    }
+                    case "喇叭/氮气加速":
+                    {
+                        var t = Tok(a);
+                        if (t != null) result["horn"] = t;
+                        break;
+                    }
+                    case "大灯":
+                    {
+                        var t = Tok(a);
+                        if (t != null) result["headlights"] = t;
+                        break;
+                    }
+                    case "加速":
+                    {
+                        var t = Tok(a);
+                        if (t == null) break;
+                        var fire = s.All.FirstOrDefault(x => x.Name == "开枪");
+                        var f = fire == null ? null : Tok(fire);
+                        result["shoot_key"] = f != null && !f.Equals(t, StringComparison.OrdinalIgnoreCase)
+                            ? t + ", " + f
+                            : t;
+                        break;
+                    }
+                }
             }
         }
         return result;
