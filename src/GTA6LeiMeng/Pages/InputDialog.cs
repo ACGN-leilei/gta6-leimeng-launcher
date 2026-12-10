@@ -521,7 +521,7 @@ public sealed class InputDialog : Form
     private string LayerNote()
     {
         if (InputMap.LayerOf(_host.Config) != "larp") return "";
-        return LeiMeng.Core.I18n.T(" · larp 层只认 controls.ini 的语义键（跳跃 / 交互 / 蹲下 / 瞄准）；飞行油门是独立项 flight_throttle_up / flight_throttle_down；投掷（G）要先在武器轮里选一次手雷（武器轮已挂到鼠标侧键：按住侧键拨到投掷物、松手即装备）—— larp 没有组合键宏，装好之后连扔就只按 G");
+        return LeiMeng.Core.I18n.T(" · larp 层只认 controls.ini 的语义键（跳跃 / 交互 / 蹲下 / 瞄准）；飞行油门是独立项 flight_throttle_up / flight_throttle_down；撬锁是「按住鼠标中键 + 移动鼠标」转锁芯（不灵就换鼠标侧键1，两条都绑了；灵敏度已调细）；投掷（G）要先在武器轮里选一次手雷（武器轮已挂到鼠标侧键：按住侧键拨到投掷物、松手即装备）—— larp 没有组合键宏，装好之后连扔就只按 G");
     }
 
     /// <summary>录入一个键：追加到选中动作（最多 4 个），立刻自动保存。</summary>

@@ -421,6 +421,9 @@ public sealed class InputMap
         ("cover", "Q"), ("crouch", "CTRL"), ("look_behind", "C"), ("view", "V"),
         ("menu", "ESC"), ("pause", "P"), ("map", "M"), ("aim_key", "Z"), ("shoot_key", "X"),
         ("dpad_up", "UP"), ("dpad_down", "P"), ("dpad_left", "LEFT"), ("dpad_right", "RIGHT"),
+        // v1.33.7-hotfix7：撬锁到底是左摇杆还是右摇杆说不准，两条都备好 —— 左 = 撬锁键（鼠标中键），
+        // 右 = 鼠标侧键 1，按着不动就试另一个；larp 的示例里这两个拖动项本来就分别占 Mouse4 / Mouse5。
+        ("right_stick_drag", "MOUSE5"),
     };
 
     /// <summary>v1.28.4：确保 larp 的 controls.ini 存在 —— larp 没有这个文件就不读键鼠映射，
@@ -588,6 +591,10 @@ public sealed class InputMap
             // v1.33.7：喇叭（horn）和大灯（headlights）是 larp 的 «keyboard driving» 附加项，
             // 只有 keyboard_driving = 1 时 F10 面板才会把它们列出来并生效。
             Put("keyboard_driving", "1");
+
+            // v1.33.7-hotfix7：谜题拖拽的灵敏度 —— 400 是 larp 默认（从中心到满摇杆 400 计数），
+            // 转锁芯这种小幅操作手感太钝，压到 200 让鼠标动一点就能把锁芯带动起来。
+            Put("stick_drag_range", "200");
 
             // v1.33.7-hotfix：用户要「鼠标左键 = 开火 + 快速攻击」。有枪时 LMB 是 RT 开火，
             // 空手时同一个键也出拳（虚拟 X）。larp 认 lmb_melee / LARP_LMB_MELEE。

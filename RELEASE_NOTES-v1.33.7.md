@@ -2,6 +2,31 @@
 
 这一版只动按键：载具加速、喇叭、上下车、互动四处的默认值与写回逻辑。
 
+## 补丁 7：撬锁按住滚轮键 + 拖鼠标（左右摇杆都绑上）（2026-12-11 04:05）
+
+玩家反馈：「撬锁按住滚轮键 + 拖鼠标无效」。
+
+larp 里没有「撬锁」这个动作，它的对应机制叫 Puzzle drag（controls.example.ini 第 77-82 行原文）：按住一个键不放，移动鼠标驱动对应摇杆并在原地保持，松开回中心，按住期间镜头暂停 —— 用来做滑锁 / 拖动 / 转盘 / 转锁芯这类谜题。它配一个 stick_drag_range（从中心到满摇杆的鼠标计数，默认 400）。
+
+这一版改三处：
+
+| 项 | 之前 | 现在 | 为什么 |
+|---|---|---|---|
+| left_stick_drag | MOUSE3 | MOUSE3（不变） | 撬锁到底读左摇杆还是右摇杆，从配置和 exe 字符串都判断不出来 |
+| right_stick_drag | 没写 | MOUSE5（鼠标侧键 1） | 两条路都铺好，按住滚轮键不动就换侧键 1 试 |
+| stick_drag_range | 400（larp 默认） | 200 | 400 要拖很远才算满行程，轻拖一小段带不动锁芯，玩家看起来就是「没反应」 |
+
+- Core/InputMap.cs：LarpDefaults 增加 right_stick_drag = MOUSE5（缺项才补，玩家自己改过的不覆盖）；ExportLarp 覆盖写 stick_drag_range = 200。
+- 「编辑按键 → 保存」的提示串里加了玩法说明，避免再被当成坏了。
+- 实证（F10 → 右方向键切到 Controls 页，2026-12-11 04:05）：
+
+    Puzzle drag: left stick (hold)    Mouse3
+    Puzzle drag: right stick (hold)   Mouse5
+    Headlights (in vehicle)           J
+    Aircraft: throttle up / climb     Shift
+
+玩法：**按住**滚轮键别松，再慢慢拖鼠标；按住期间镜头不动是对的。左摇杆那条不灵，就按住侧键 1 用右摇杆。
+
 ## 补丁 6：切手雷改到鼠标侧键（投掷仍是 G）（2026-12-11 03:45）
 
 larp 没有组合键宏 —— 一个物理键只能映射到一个虚拟手柄按钮（cover = C, G 这种逗号写法是「两个键发同一个按钮」，反过来不行）。
@@ -88,8 +113,8 @@ flight_throttle_down = Q
 
 | 包 | 大小 | SHA-256 |
 |---|---|---|
-| `GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip` | 22,955,398 B | `91787ddd8dba8444f53cb166eb4a34ffe1275bdb2e912280afe34f0142532eed` |
-| `GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip` | 86,836,708 B | `f6c26b4afdf6044511a35fa18ffcc223ba00bb156a69c592b9cba30a0c516874` |
+| `GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip` | 22,956,371 B | `5a99bb2561218bb8663623cd1fc61144ca441c0d4fd5e62326f4b63d17f57f40` |
+| `GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip` | 86,837,160 B | `d174b0cecf45535784d757881a2590f6defb4063cbc420a0c54e478a6c53ce77` |
 
 ## 这一版修了什么
 
@@ -121,8 +146,8 @@ flight_throttle_down = Q
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip | 82.8 MB | f6c26b4afdf6044511a35fa18ffcc223ba00bb156a69c592b9cba30a0c516874 |
-| GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip | 21.9 MB | 91787ddd8dba8444f53cb166eb4a34ffe1275bdb2e912280afe34f0142532eed |
+| GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip | 82.8 MB | d174b0cecf45535784d757881a2590f6defb4063cbc420a0c54e478a6c53ce77 |
+| GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip | 21.9 MB | 5a99bb2561218bb8663623cd1fc61144ca441c0d4fd5e62326f4b63d17f57f40 |
 
 - **standalone** 自带 .NET 运行时，解压双击即用，推荐。
 - **fx** 需要机器上已装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)。
@@ -181,8 +206,8 @@ horn = B              headlights = J
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| \`GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip\` | 86,836,708 B（82.8 MB） | \`f6c26b4afdf6044511a35fa18ffcc223ba00bb156a69c592b9cba30a0c516874\` |
-| \`GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip\` | 22,955,398 B（21.9 MB） | \`91787ddd8dba8444f53cb166eb4a34ffe1275bdb2e912280afe34f0142532eed\` |
+| \`GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip\` | 86,837,160 B（82.8 MB） | \`d174b0cecf45535784d757881a2590f6defb4063cbc420a0c54e478a6c53ce77\` |
+| \`GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip\` | 22,956,371 B（21.9 MB） | \`5a99bb2561218bb8663623cd1fc61144ca441c0d4fd5e62326f4b63d17f57f40\` |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 需要先装 .NET 8 Desktop Runtime。
 
