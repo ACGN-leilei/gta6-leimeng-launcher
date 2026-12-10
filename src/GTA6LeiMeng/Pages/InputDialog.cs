@@ -751,7 +751,8 @@ public sealed class InputDialog : Form
         for (int i = 0; i < list.Count; i++)
         {
             var a = list[i];
-            var r = new RectangleF(area.X, area.Y + i * 34, area.Width, 30);
+            // v1.33.7-hotfix3：徒步方案左列多到 11 行，行高 34 时最后一行会被下面的编辑卡盖住，压到 28。
+            var r = new RectangleF(area.X, area.Y + i * 28, area.Width, 26);
             bool on = _selSide == side && _selRow == i;
             Theme.FillRound(g, r, 8, on ? Theme.PanelAlt : Color.FromArgb(90, Theme.Panel));
             Theme.DrawText(g, a.Name, Theme.Font(8.2f, on), on ? Theme.Text : Theme.Dim,
@@ -913,13 +914,13 @@ public sealed class InputDialog : Form
         }
         // v1.17.2：第一次点选中，再点同一个动作行 = 录「鼠标左键」（用户就是卡在这里）
         for (int i = 0; i < _cur.Left.Count; i++)
-            if (new RectangleF(218, 146 + i * 34, 232, 30).Contains(p))
+            if (new RectangleF(218, 146 + i * 28, 232, 26).Contains(p))
             {
                 if (_selSide == 0 && _selRow == i) RecordLeftClick(); else PickRow(0, i);
                 return;
             }
         for (int i = 0; i < _cur.Right.Count; i++)
-            if (new RectangleF(772, 146 + i * 34, 232, 30).Contains(p))
+            if (new RectangleF(772, 146 + i * 28, 232, 26).Contains(p))
             {
                 if (_selSide == 1 && _selRow == i) RecordLeftClick(); else PickRow(1, i);
                 return;
@@ -951,10 +952,10 @@ public sealed class InputDialog : Form
             if (new RectangleF(20, 146 + i * 38, 188, 32).Contains(p)) return;   // 方案列表不参与清空
         var inLeft = false;
         for (int i = 0; i < _cur.Left.Count; i++)
-            if (new RectangleF(218, 146 + i * 34, 232, 30).Contains(p)) { inLeft = true; break; }
+            if (new RectangleF(218, 146 + i * 28, 232, 26).Contains(p)) { inLeft = true; break; }
         var inRight = false;
         for (int i = 0; i < _cur.Right.Count; i++)
-            if (new RectangleF(772, 146 + i * 34, 232, 30).Contains(p)) { inRight = true; break; }
+            if (new RectangleF(772, 146 + i * 28, 232, 26).Contains(p)) { inRight = true; break; }
         bool inPad = PadRects(PadBody()).Any(x => x.Rect.Contains(p));
         bool inEditor = new RectangleF(20, 486, Width - 40, 108).Contains(p);
         if (!inLeft && !inRight && !inPad && !inEditor) return;

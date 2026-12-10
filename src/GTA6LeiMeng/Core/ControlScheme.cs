@@ -57,6 +57,10 @@ public sealed class ControlScheme
             new SchemeAction("", "引爆炸药", "→"),
             new SchemeAction("", "奔跑", "LShift"),
             new SchemeAction("", "移动", "W", "A", "S", "D"),
+            // v1.33.7-hotfix3：撬锁（谜题拖拽）与投掷在两套鼠标键上 —— larp 的 left_stick_drag
+            // 是「按住一个键 + 移动鼠标」驱动左摇杆，正好用来转锁芯 / 转盘；投掷用 melee 项（虚拟 X）。
+            new SchemeAction("", "撬锁", "鼠标中键"),
+            new SchemeAction("", "投掷", "鼠标侧键1"),
             right: new[]
             {
                 new SchemeAction("Menu", "暂停", "Esc"),
@@ -143,7 +147,7 @@ public sealed class ControlScheme
             right: new[]
             {
                 new SchemeAction("", "暂停", "Esc"),
-                new SchemeAction("RT", "开枪", "E") { Slot = "fly.shoot" },
+                new SchemeAction("RT", "开枪", "鼠标左键") { Slot = "fly.shoot" },
                 new SchemeAction("RT", "加速", "LShift") { Slot = "fly.boost" },
                 new SchemeAction("Y", "离开载具", "Y"),
                 new SchemeAction("LB", "左偏航", "X"),
@@ -220,6 +224,12 @@ public sealed class ControlScheme
         SchemeAction fourth, SchemeAction fifth, SchemeAction sixth, SchemeAction seventh, SchemeAction eighth,
         SchemeAction ninth, SchemeAction[] right)
         => Build(id, name, new[] { first, second, third, fourth, fifth, sixth, seventh, eighth, ninth }, right);
+
+    /// <summary>v1.33.7-hotfix3：徒步方案加了「撬锁」「投掷」两条，左列 11 项。</summary>
+    private static ControlScheme Make(string id, string name, SchemeAction first, SchemeAction second, SchemeAction third,
+        SchemeAction fourth, SchemeAction fifth, SchemeAction sixth, SchemeAction seventh, SchemeAction eighth,
+        SchemeAction ninth, SchemeAction tenth, SchemeAction eleventh, SchemeAction[] right)
+        => Build(id, name, new[] { first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh }, right);
 
     private static ControlScheme Make(string id, string name, SchemeAction first, SchemeAction second,
         SchemeAction third, SchemeAction[] right)
@@ -417,6 +427,14 @@ public sealed class ControlScheme
                             if (t != null) result["flight_throttle_down"] = t;
                             break;
                         }
+                        // v1.33.7-hotfix3：飞机武器 = flight_fire（RB）。绑上以后 LMB 在飞行座里只开火，
+                        // 落地仍是 shoot_key（RT）。
+                        case "开枪":
+                        {
+                            var t = Tok(a);
+                            if (t != null) result["flight_fire"] = t;
+                            break;
+                        }
                     }
                     continue;
                 }
@@ -493,6 +511,9 @@ public sealed class ControlScheme
         "手机" => "dpad_up",
         "电台操作" => "dpad_left",
         "引爆炸药" => "dpad_right",
+        // v1.33.7-hotfix3：撬锁 = 谜题拖拽（hold + 移动鼠标驱动左摇杆）；投掷 = 虚拟 X（与近战同键）
+        "撬锁" => "left_stick_drag",
+        "投掷" => "melee",
         _ => null
     };
 

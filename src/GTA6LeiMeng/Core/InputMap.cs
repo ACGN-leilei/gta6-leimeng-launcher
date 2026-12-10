@@ -474,7 +474,7 @@ public sealed class InputMap
     /// <summary>v1.33.2-hotfix2：把本表键名转成 larp 记号的公开入口（ControlScheme 要把方案里的键翻成 controls.ini）。</summary>
     public static string? LarpToken(string ours) => ToLarpToken(ours);
 
-    /// <summary>本表键名 → larp 的记号；返回 null 表示 larp 认不了（例如鼠标侧键）。</summary>
+    /// <summary>本表键名 → larp 的记号；返回 null 表示 larp 认不了（滚轮上下滚动、没有对应项的动作名）。</summary>
     private static string? ToLarpToken(string name)
     {
         switch (name)
@@ -493,7 +493,11 @@ public sealed class InputMap
             case "→": return "RIGHT";
             case "鼠标左键": return "LMB";
             case "鼠标右键": return "RMB";
-            case "鼠标中键": return "MMB";
+            // v1.33.7-hotfix3：larp 认 Mouse1..Mouse5（示例与 F10 面板都这么写），中键 = Mouse3、
+            // 侧键 = Mouse4 / Mouse5；滚轮上下滚动没有可绑项，只能绑滚轮按下（中键）。
+            case "鼠标中键": return "MOUSE3";
+            case "鼠标侧键1": return "MOUSE4";
+            case "鼠标侧键2": return "MOUSE5";
         }
         return name.Length == 1 ? name.ToUpperInvariant() : null;
     }
