@@ -1,7 +1,7 @@
 # GTA6 蕾萌启动器 · LeiMeng Launcher
 
 > 给 GTA6 Xbox Series 版在 PC 上跑的开源兼容层做一个统一启动器：**一层一套参数、一条更新源、一个存档入口**。
-> 纯 WinForms 自绘暗色界面，单文件发布，全功能离线可用。当前版本 **v1.33.3**。
+> 纯 WinForms 自绘暗色界面，单文件发布，全功能离线可用。当前版本 **v1.33.4**。
 
 ![主界面](docs/layers-zh.png)
 
@@ -15,7 +15,7 @@ larp / Darner / Foxhound / ReVIctory 这几个开源兼容层各有各的启动�
 
 - **启动游戏吧** —— 硬件检测与性能评级、自动选层、全屏 / 开场（跳过开场动画）、按键方案一键同步、启动后自动缩到任务栏
 - **开源兼容层** —— 每层独立配置页、检查更新只比对版本（不自动下载）、还原上个版本、历史版本回滚、更新前自动备份、装完给优化与已知问题报告
-- **内置修改器** —— 功能开关写入 `trainer.json`、作弊码批量解锁、注入到当前运行层（游戏内 F5 呼出）
+- **内置修改器** —— 功能开关写入 `trainer.json`、作弊码批量解锁、注入到当前运行层（游戏内 F5 呼出）；宿主与雷萌桥两支 DLL 已嵌进 exe，启动时自动释放到 `plugins\mod-sdk`，不用另外下载
 - **存档管理器** —— 扫描各层 Xbox 存档容器、按层筛选、一键备份 / 导出 / 导入 / 复制到别的层、一键还原与删除
 - **模组管理器** —— 文件级覆盖 + 自动备份，男主角 / 女主角 / 双主角 / 车辆载具一键替换与还原，修改器（Kerosene）与联机工具（Menyoo）按兼容层开关 + 一键更新，内置 RPF 打包工具与贴图替换
 - **关于启动器** —— 游戏本体 / 各层版本一览、界面语言切换、启动器自更新（版本还原 / 历史版本 / 检查更新 / 立即更新）
@@ -32,7 +32,7 @@ larp / Darner / Foxhound / ReVIctory 这几个开源兼容层各有各的启动�
 
 ## 界面语言
 
-启动时自动识别本机语言：系统是中文就显示中文，其它语言显示英文。词典内置 **2281 条**，除写进文件的 README 模板与本机 PowerShell 脚本外，界面、日志、弹窗、右键菜单全部覆盖。
+启动时自动识别本机语言：系统是中文就显示中文，其它语言显示英文。词典内置 **2285 条**，除写进文件的 README 模板与本机 PowerShell 脚本外，界面、日志、弹窗、右键菜单全部覆盖。
 
 也可以在「关于启动器 → 界面语言」里手动锁定，或用环境变量强制指定（方便测试）：
 
@@ -61,8 +61,8 @@ GTA6蕾萌启动器.exe
 
 到 [Releases](../../releases) 下最新版，二选一：
 
-- `GTA6LeiMengLauncher-v1.33.3-win-x64-standalone.zip` —— **推荐**，自带 .NET 运行时，解压双击即用（64.6 MB）
-- `GTA6LeiMengLauncher-v1.33.3-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（3.7 MB）
+- `GTA6LeiMengLauncher-v1.33.4-win-x64-standalone.zip` —— **推荐**，自带 .NET 运行时，解压双击即用（65.5 MB）
+- `GTA6LeiMengLauncher-v1.33.4-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（4.6 MB）
 
 启动器会在自己所在目录生成配置与数据（`launcher.config.json`、`layers.json`、`logs`、`saves-backup`、`layer-backup` …），**建议放在一个固定目录，不要放在游戏目录里**。
 

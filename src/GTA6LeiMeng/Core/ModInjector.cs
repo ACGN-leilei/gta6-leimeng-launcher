@@ -15,7 +15,8 @@ public static class ModInjector
     private static int _busy;
 
     /// <summary>随启动器分发的 mod-sdk 目录。</summary>
-    public static string PackDir => Path.Combine(AppPaths.BaseDir, "plugins", "mod-sdk");
+    /// v1.33.4：这些 DLL 现在嵌在 exe 里，取路径前先补一次（开源版玩家机器上原来是空的）。
+    public static string PackDir { get { ModPack.Ensure(); return ModPack.Dir; } }
 
     public static string HostDll => Path.Combine(PackDir, "gta6-mod-sdk.dll");
 
@@ -57,7 +58,7 @@ public static class ModInjector
     public static string VictoryMods => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "victory", "mods");
 
-    public static bool Available => File.Exists(HostDll);
+    public static bool Available { get { ModPack.Ensure(); return File.Exists(HostDll); } }
 
     /// <summary>mods 目录里宿主的实际位置。注意 %LOCALAPPDATA%\victory 是 %LOCALAPPDATA%\darner 的 junction，
     /// 两个路径指向同一份文件 —— 所以「Foxhound 层」与「Darner 层」共享同一个 mods 目录。</summary>

@@ -12,10 +12,10 @@
     <RootNamespace>LeiMeng</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.33.3</Version>
+    <Version>1.33.4</Version>
     <Company>LeiMeng</Company>
     <Product>GTA6 蕾萌启动器</Product>
-    <FileVersion>1.33.3.0</FileVersion>
+    <FileVersion>1.33.4.0</FileVersion>
     <Copyright>LeiMeng Launcher</Copyright>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <DebugType>none</DebugType>
@@ -29,6 +29,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets\logo.png" LogicalName="logo.png" />
     <EmbeddedResource Include="Assets\splash.png" LogicalName="splash.png" />
+    <EmbeddedResource Include="Assets\mod-sdk\gta6-mod-sdk.dll" LogicalName="mod-sdk/gta6-mod-sdk.dll" />
+    <EmbeddedResource Include="Assets\mod-sdk\LeimengBridge.dll" LogicalName="mod-sdk/LeimengBridge.dll" />
   </ItemGroup>
 
 </Project>

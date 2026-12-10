@@ -2294,6 +2294,9 @@ namespace LeiMeng.Core
     ["还原所有已应用模组覆盖的文件？\n（游戏文件将回到替换前状态）"] = "Restore every file overwritten by applied mods?\n(game files go back to their pre-mod state)",
     ["菜单语言在游戏内 Settings 里选，改完要重开游戏才生效（中文翻译覆盖约七成，其余回落英文）。"] = "Set the menu language in the in-game Settings; restart the game to apply (Chinese covers about 70%).",
     ["Menyoo DX12：dxgi.dll 放在 runner 的 exe 目录，进游戏按这一层显示的热键开菜单；P2P 联机在菜单里建房，双方填同一个房间码。"] = "Menyoo DX12: dxgi.dll next to the runner exe; press that layer's hotkey. P2P: host a room, both enter the same code.",
+    ["释放内置修改器失败："] = "Failed to unpack the built-in trainer: ",
+    ["内置修改器已随启动器释放："] = "Built-in trainer unpacked: ",
+    [" 个文件 → "] = " files -> ",
 };
     }
 }

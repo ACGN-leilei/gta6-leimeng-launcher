@@ -35,7 +35,8 @@ internal static class Program
             // v1.32.1：语言要在任何窗体之前定好（贴图工具 / RPF 工具也走这里）
             var bootCfg = AppConfig.Load();
             I18n.Init(bootCfg.UiLanguage);
-            GitHubService.Token = bootCfg.GitHubToken;   // v1.33.2：填了 Token 就不会被 GitHub 每小时 60 次的匿名额度卡住
+            GitHubService.Token = bootCfg.GitHubToken;
+            ModPack.Ensure();   // v1.33.4：内置修改器的两支 DLL 嵌在 exe 里，开机补到 plugins\mod-sdk   // v1.33.2：填了 Token 就不会被 GitHub 每小时 60 次的匿名额度卡住
             if (args.Length > 0 && args[0].Equals("--ttpfswap", StringComparison.OrdinalIgnoreCase) && args.Length >= 5)
             {
                 var rr = Core.TtpFSwap.Replace(args[1], int.Parse(args[2]), args[3], args[4]);
