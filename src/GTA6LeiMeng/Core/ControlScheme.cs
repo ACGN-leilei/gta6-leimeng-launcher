@@ -462,7 +462,6 @@ public sealed class ControlScheme
         "地图" => "view",
         "手机" => "dpad_up",
         "电台操作" => "dpad_left",
-        "目标/小地图" => "dpad_down",
         "引爆炸药" => "dpad_right",
         _ => null
     };

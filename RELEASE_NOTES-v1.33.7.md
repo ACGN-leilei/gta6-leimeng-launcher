@@ -32,8 +32,8 @@
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip | 82.8 MB | 70592f8becc79272a9815eaeab860509e7592501c7201a5abea5acaf36351820 |
-| GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip | 21.9 MB | 5ab3f4d398e1f1f0fe400a7468a3635d5f1ef1d757175371c262dc1b903b0c41 |
+| GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip | 82.8 MB | 5ce6e5ead5a822cf5c4aa8e2f47a1ea47160b56e2ca06235871f9c0363262e98 |
+| GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip | 21.9 MB | 791cd348934f9ae5f16c50296887dfd234a35d35cb74068a1b1735ba98c9323c |
 
 - **standalone** 自带 .NET 运行时，解压双击即用，推荐。
 - **fx** 需要机器上已装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)。
@@ -92,8 +92,8 @@ horn = B              headlights = J
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| \`GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip\` | 86,834,377 B（82.8 MB） | \`70592f8becc79272a9815eaeab860509e7592501c7201a5abea5acaf36351820\` |
-| \`GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip\` | 22,953,512 B（21.9 MB） | \`5ab3f4d398e1f1f0fe400a7468a3635d5f1ef1d757175371c262dc1b903b0c41\` |
+| \`GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip\` | 86,834,376 B（82.8 MB） | \`5ce6e5ead5a822cf5c4aa8e2f47a1ea47160b56e2ca06235871f9c0363262e98\` |
+| \`GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip\` | 22,953,512 B（21.9 MB） | \`791cd348934f9ae5f16c50296887dfd234a35d35cb74068a1b1735ba98c9323c\` |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 需要先装 .NET 8 Desktop Runtime。
 

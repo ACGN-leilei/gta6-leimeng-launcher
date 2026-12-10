@@ -396,7 +396,7 @@ public sealed class InputMap
     public static readonly (string Game, string Key)[] LarpPairs =
     {
         ("move_up", "move_up"), ("move_down", "move_down"), ("move_left", "move_left"), ("move_right", "move_right"),
-        ("dpad_up", "up"), ("dpad_down", "down"), ("dpad_left", "left"), ("dpad_right", "right"),
+        ("dpad_up", "up"), ("dpad_left", "left"), ("dpad_right", "right"),
         // v1.33.2-hotfix4：语义项（sprint / jump / reload / crouch / interact / cover / aim_key / menu）
         // 一律不再按「Xbox 按钮 → 同名项」机械写 —— larp 的项名是虚拟按钮的标签（sprint = A、
         // jump = X、reload = B、crouch = LS …），跟游戏动作全错位。这些项改由
@@ -416,7 +416,7 @@ public sealed class InputMap
         ("cancel", "BACKSPACE"), ("enter_vehicle", "F"), ("interact", "E"), ("weapon_wheel", "TAB"),
         ("cover", "Q"), ("crouch", "CTRL"), ("look_behind", "C"), ("view", "V"),
         ("menu", "ESC"), ("pause", "P"), ("map", "M"), ("aim_key", "Z"), ("shoot_key", "X"),
-        ("dpad_up", "UP"), ("dpad_down", "DOWN"), ("dpad_left", "LEFT"), ("dpad_right", "RIGHT"),
+        ("dpad_up", "UP"), ("dpad_down", "P"), ("dpad_left", "LEFT"), ("dpad_right", "RIGHT"),
     };
 
     /// <summary>v1.28.4：确保 larp 的 controls.ini 存在 —— larp 没有这个文件就不读键鼠映射，
