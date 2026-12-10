@@ -415,7 +415,9 @@ public sealed class InputMap
         ("sensitivity", "1.0"), ("invert_y", "0"), ("wheel_invert", "0"), ("vehicle_auto_center", "1"),
         ("move_up", "W"), ("move_down", "S"), ("move_left", "A"), ("move_right", "D"),
         ("sprint", "SHIFT"), ("confirm", "ENTER"), ("jump", "SPACE"), ("reload", "R"),
-        ("cancel", "BACKSPACE"), ("enter_vehicle", "F"), ("interact", "E"), ("weapon_wheel", "TAB"),
+        // v1.33.7-hotfix6：武器轮（切手雷的唯一入口）从 TAB 换到鼠标侧键 —— 按住侧键拨轮盘比 TAB+鼠标顺手，
+        // 拇指就在鼠标上，选完松手即装备，之后按 G（虚拟 RB）连扔。
+        ("cancel", "BACKSPACE"), ("enter_vehicle", "F"), ("interact", "E"), ("weapon_wheel", "MOUSE4"),
         ("cover", "Q"), ("crouch", "CTRL"), ("look_behind", "C"), ("view", "V"),
         ("menu", "ESC"), ("pause", "P"), ("map", "M"), ("aim_key", "Z"), ("shoot_key", "X"),
         ("dpad_up", "UP"), ("dpad_down", "P"), ("dpad_left", "LEFT"), ("dpad_right", "RIGHT"),
@@ -590,6 +592,14 @@ public sealed class InputMap
             // v1.33.7-hotfix：用户要「鼠标左键 = 开火 + 快速攻击」。有枪时 LMB 是 RT 开火，
             // 空手时同一个键也出拳（虚拟 X）。larp 认 lmb_melee / LARP_LMB_MELEE。
             Put("lmb_melee", "1");
+
+            // v1.33.7-hotfix6：武器轮（切手雷的唯一入口）默认从 TAB 换到鼠标侧键。老玩家的
+            // controls.ini 里早就有 weapon_wheel = TAB 这一行，下面的 LarpDefaults 只补缺项、
+            // 不会覆盖已有行 —— 所以这里做一次性迁移：值仍是 larp 出厂默认的 TAB 才改成 MOUSE4，
+            // 玩家自己挪过武器轮就别动。
+            var wiOld = Idx("weapon_wheel");
+            if (wiOld >= 0 && Val(lines[wiOld]).Equals("TAB", StringComparison.OrdinalIgnoreCase))
+                lines[wiOld] = "weapon_wheel = MOUSE4";
 
             // v1.33.2-hotfix3：同样地，文件缺项也会继续沿用内置 modern 的怪键，
             // 所以把 larp 认的全部项一次写全，缺的按它 self 的 classic 默认补。

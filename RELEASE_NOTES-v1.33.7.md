@@ -2,6 +2,29 @@
 
 这一版只动按键：载具加速、喇叭、上下车、互动四处的默认值与写回逻辑。
 
+## 补丁 6：切手雷改到鼠标侧键（投掷仍是 G）（2026-12-11 03:45）
+
+larp 没有组合键宏 —— 一个物理键只能映射到一个虚拟手柄按钮（cover = C, G 这种逗号写法是「两个键发同一个按钮」，反过来不行）。
+所以「按 G 直接切出手雷再投出去」不在它的能力范围内，投掷前必须在武器轮里选一次投掷物（Xbox 手柄也一样）。
+这一版把「选一次」这一步做顺手：
+
+| 之前 | 现在 |
+|---|---|
+| 按 TAB 打开武器轮 → 动鼠标选投掷物 → 松开 → 按 G 扔 | 按住鼠标侧键拨到投掷物 → 松手即装备 → 按 G 扔（装好后可连扔） |
+
+- weapon_wheel：TAB → MOUSE4（鼠标侧键）；LarpDefaults 与 ExportLarp 同步，老的 weapon_wheel = TAB 会被一次性迁到 MOUSE4，玩家自己改过的值不动。
+- 投掷仍是 cover = G, C（虚拟 RB，与找掩护共用同一条按钮）；melee（虚拟 X）是「丢弃」，不挂任何键。
+- 「编辑按键 → 保存」的提示里写清了这条限制，避免玩家以为 G 坏了。
+
+## 关于「投掷到路人后游戏闪退」
+
+不是启动器崩的，是游戏代码自己崩的：
+- E:/Larp/data/7952987A/temp/00000000-0000-0000-0000-000000000000.dmp（32,823,624 B）
+- ExceptionCode = 0xC0000005（ACCESS_VIOLATION），参数 0x0 / 0x18（读空指针 +0x18），异常地址落在 E:/Larp/cache/images/larp-image-b99f876b74d4a77f.dll +0x3de6d94，即游戏自身的 larp 重编译镜像。
+- 崩溃前 19:33:51 / 19:33:54 有两条 larp_gpu::queue WARN（present 时 fence 未到），19:33:57 有一条 descriptor WARN（unordered buffer view 被拒绝）。
+- 现场未出现显卡 TDR（无 nvlddmkm 153、无 device removed）；那 32.8 MB 的 minidump 可以直接发给 larp 上游。
+- 缓解：别对着人群扔爆炸物、扔前存个档；显存只有 8 GB，1080p + 粒子品质降档更稳。
+
 ## 补丁 5：投掷 = G 键（侧键与 X 其实是「丢弃」）（2026-12-11 03:30）
 
 玩家实测：鼠标侧键与 X 在游戏里触发的是**丢弃**，不是投掷。补丁 4 把投掷挂在 `melee`（虚拟 X）上是错的，这一版改掉。
@@ -65,8 +88,8 @@ flight_throttle_down = Q
 
 | 包 | 大小 | SHA-256 |
 |---|---|---|
-| `GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip` | 22,954,609 B | `ba9ed58ab0bdc6a0e2598cf6b9be7c836f539130cbad58e5191a96e280af797a` |
-| `GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip` | 86,835,746 B | `c29b147408d90cbf6732a79d262ac008f1f88b0ee0dfb0b3430bdf4b22136050` |
+| `GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip` | 22,955,398 B | `91787ddd8dba8444f53cb166eb4a34ffe1275bdb2e912280afe34f0142532eed` |
+| `GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip` | 86,836,708 B | `f6c26b4afdf6044511a35fa18ffcc223ba00bb156a69c592b9cba30a0c516874` |
 
 ## 这一版修了什么
 
@@ -98,8 +121,8 @@ flight_throttle_down = Q
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip | 82.8 MB | c29b147408d90cbf6732a79d262ac008f1f88b0ee0dfb0b3430bdf4b22136050 |
-| GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip | 21.9 MB | ba9ed58ab0bdc6a0e2598cf6b9be7c836f539130cbad58e5191a96e280af797a |
+| GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip | 82.8 MB | f6c26b4afdf6044511a35fa18ffcc223ba00bb156a69c592b9cba30a0c516874 |
+| GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip | 21.9 MB | 91787ddd8dba8444f53cb166eb4a34ffe1275bdb2e912280afe34f0142532eed |
 
 - **standalone** 自带 .NET 运行时，解压双击即用，推荐。
 - **fx** 需要机器上已装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)。
@@ -158,8 +181,8 @@ horn = B              headlights = J
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| \`GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip\` | 86,835,746 B（82.8 MB） | \`c29b147408d90cbf6732a79d262ac008f1f88b0ee0dfb0b3430bdf4b22136050\` |
-| \`GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip\` | 22,954,609 B（21.9 MB） | \`ba9ed58ab0bdc6a0e2598cf6b9be7c836f539130cbad58e5191a96e280af797a\` |
+| \`GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip\` | 86,836,708 B（82.8 MB） | \`f6c26b4afdf6044511a35fa18ffcc223ba00bb156a69c592b9cba30a0c516874\` |
+| \`GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip\` | 22,955,398 B（21.9 MB） | \`91787ddd8dba8444f53cb166eb4a34ffe1275bdb2e912280afe34f0142532eed\` |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 需要先装 .NET 8 Desktop Runtime。
 
