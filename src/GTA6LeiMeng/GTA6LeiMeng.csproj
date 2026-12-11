@@ -12,10 +12,10 @@
     <RootNamespace>LeiMeng</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.33.7</Version>
+    <Version>1.33.8</Version>
     <Company>LeiMeng</Company>
     <Product>GTA6 蕾萌启动器</Product>
-    <FileVersion>1.33.7.0</FileVersion>
+    <FileVersion>1.33.8.0</FileVersion>
     <Copyright>LeiMeng Launcher</Copyright>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <DebugType>none</DebugType>
@@ -36,6 +36,8 @@
     <EmbeddedResource Include="Assets\offline\kerosene-larp.zip" LogicalName="offline/kerosene-larp.zip" />
     <EmbeddedResource Include="Assets\offline\kerosene-victory-darner.zip" LogicalName="offline/kerosene-victory-darner.zip" />
     <EmbeddedResource Include="Assets\offline\menyoo-core.zip" LogicalName="offline/menyoo-core.zip" />
+    <!-- v1.33.8：vodka 层的官方包（17 MB）也随 exe 走，停网也能把「本地构建」换成正式版 -->
+    <EmbeddedResource Include="Assets\offline\vodka-win64.zip" LogicalName="offline/vodka-win64.zip" />
   </ItemGroup>
 
 </Project>

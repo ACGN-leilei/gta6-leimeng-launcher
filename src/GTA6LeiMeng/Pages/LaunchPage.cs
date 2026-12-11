@@ -7,8 +7,9 @@ namespace LeiMeng.Pages;
 public sealed class LaunchPage : PageBase
 {
     private readonly HeroBanner _hero;
-    private readonly UiButton _boot, _detect, _editKeys, _importKeys, _refreshHw;
+    private readonly UiButton _boot, _detect, _editKeys, _refreshHw;
     private readonly UiButton _full;          // v1.8.4 全屏开关（v1.9.0 删掉帧率开关）
+    private readonly UiButton _manual;        // v1.33.8：手动选游戏目录（自动搜不到时用）
     private readonly UiButton _intro;         // v1.29.0 开场动画开关（默认关 = 跳过开场直接进游戏）
     private readonly UiCombo _mode;
     private readonly TextBox _log;
@@ -20,6 +21,8 @@ public sealed class LaunchPage : PageBase
     private PerfVerdict _perf = new();
     private int _saves;
     private int _compatOk;
+    private string _compatLine = "—";
+    private static readonly string[] CompatAll = AutoBoot.Choices.Select(c => c.name).ToArray();
     private bool _hwBusy;
     private static readonly Dictionary<string, string> ModeByName =
         AutoBoot.Choices.ToDictionary(c => c.name, c => c.mode);
@@ -54,20 +57,34 @@ public sealed class LaunchPage : PageBase
         // v1.14.0：启动行为按钮按需求删掉 —— 每层只剩一条固定流程：
         // Darner = 静默起（控制台不出现）；Foxhound = 跳过欢迎/自动认路径/自动点开始游戏，等翻译完进游戏。
         // v1.20.0：全屏按钮从封面右上角挪到「重新识别目录」右边，和启动按钮同一行
-        _full = new UiButton { Text = "全屏", Style = UiButton.Kind.Ghost, Height = 44, MinWidth = 96 };
+        _full = new UiButton { Text = "全屏", Style = UiButton.Kind.Ghost, Height = 44, MinWidth = 84 };
         _full.Click += (_, _) => ToggleFull();
         Controls.Add(_full);
 
         // v1.29.0：开场按钮 —— 默认关闭开场动画直接进游戏，点亮才保留开场
-        _intro = new UiButton { Text = "开场", Style = UiButton.Kind.Ghost, Height = 44, MinWidth = 96 };
+        _intro = new UiButton { Text = "开场", Style = UiButton.Kind.Ghost, Height = 44, MinWidth = 84 };
         _intro.Click += (_, _) => ToggleIntro();
         Controls.Add(_intro);
+
+        // v1.33.8：玩家反馈自动搜不到游戏目录，又没有手动选择的地方 —— 补一个
+        _manual = new UiButton { Text = "手动选择", Style = UiButton.Kind.Ghost, IconKind = "folder", Height = 44, MinWidth = 96 };
+        _manual.Click += (_, _) => PickGameDir();
+        Controls.Add(_manual);
 
 
 
         _refreshHw = new UiButton { Text = "重新检测", Style = UiButton.Kind.Ghost, IconKind = "refresh", Height = 28, MinWidth = 96 };
         _refreshHw.Click += (_, _) => LoadHardwareAsync(true);
         Controls.Add(_refreshHw);
+
+        // v1.33.8：默认启动方式改 vodka —— 老配置里存着 larp 的一次性迁过来（vodka 已装才迁，否则保留玩家选的那层）
+        var bootCfg = Host.Config;
+        if (string.Equals(bootCfg.BootChoice, "larp", StringComparison.OrdinalIgnoreCase) && AutoBoot.Available("vodka", bootCfg))
+        {
+            bootCfg.BootChoice = "vodka";
+            bootCfg.Save();
+            Logger.Info(LeiMeng.Core.I18n.T("启动方式默认值改为 vodka（v1.33.8）"));
+        }
 
         _mode = new UiCombo();
         _mode.Items(AutoBoot.Choices.Select(c => c.name));
@@ -119,25 +136,7 @@ public sealed class LaunchPage : PageBase
         };
         Controls.Add(_editKeys);
 
-        // v1.14.0：这一行原来是「读取 Foxhound 键位」，现在换成「键位同步」——
-        // 一个窗口里能对 Foxhound / Darner / ReVIctory 三层分别读取与写回。
-        _importKeys = new UiButton { Text = "键位同步", Style = UiButton.Kind.Soft, IconKind = "download", Height = 30, MinWidth = 118 };
-        _importKeys.Click += (_, _) =>
-        {
-            try
-            {
-                using var dlg = new KeySyncDialog(_input, Host);
-                dlg.ShowDialog(FindForm());
-                _input = InputMap.Load();
-                Invalidate();
-            }
-            catch (Exception ex)
-            {
-                Logger.Error(LeiMeng.Core.I18n.T("[按键] 打开键位同步失败：") + ex);
-                Host.SetStatus(LeiMeng.Core.I18n.T("打开键位同步失败，详见日志窗口"));
-            }
-        };
-        Controls.Add(_importKeys);
+        // v1.33.8：按要求删掉「键位同步」按钮与功能（入口只在「编辑按键」）
 
         _log = new TextBox
         {
@@ -155,8 +154,12 @@ public sealed class LaunchPage : PageBase
         Logger.Line += OnLogLine;
         Disposed += (_, _) => Logger.Line -= OnLogLine;
 
-        _perf = PerfVerdict.Evaluate(_hw, AutoBoot.GpuPrimary);
+        _perf = PerfVerdict.Evaluate(_hw, AutoBoot.GpuPrimary, InstalledModes());
     }
+
+    /// <summary>v1.33.8：已装的层（给性能评估取最好的那一层用）。</summary>
+    private IEnumerable<string> InstalledModes() =>
+        AutoBoot.Choices.Where(c => AutoBoot.Available(c.mode, Host.Config)).Select(c => c.mode);
 
     private void OnLogLine(string line)
     {
@@ -201,6 +204,25 @@ public sealed class LaunchPage : PageBase
         RefreshToggles();
     }
 
+    /// <summary>v1.33.8：手动选游戏目录 —— 选完立刻校验是不是 GTA6 的目录，不像就提示但仍保留（有人目录结构怪）。</summary>
+    private void PickGameDir()
+    {
+        using var dlg = new FolderBrowserDialog
+        {
+            Description = "选 GTA6 游戏目录（里面有 " + AppPaths.GameExeName + " 的那个文件夹）",
+            UseDescriptionForTitle = true
+        };
+        var cur = Host.Config.GameDir;
+        if (!string.IsNullOrWhiteSpace(cur) && Directory.Exists(cur)) dlg.SelectedPath = cur;
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
+        Host.Config.GameDir = dlg.SelectedPath;
+        Host.Config.Save();
+        var looks = GameLocator.LooksLikeGame(dlg.SelectedPath);
+        Logger.Info(LeiMeng.Core.I18n.T("[目录] 手动选定游戏目录：") + dlg.SelectedPath + (looks ? " · 已识别" : " · 没看到 " + AppPaths.GameExeName));
+        Host.SetStatus(looks ? LeiMeng.Core.I18n.T("游戏目录已识别 · ") + dlg.SelectedPath : LeiMeng.Core.I18n.T("目录里没找到游戏 exe，确认一下：") + dlg.SelectedPath);
+        RefreshData();
+    }
+
     private void RefreshToggles()
     {
         _full.Style = Host.Config.Fullscreen ? UiButton.Kind.Primary : UiButton.Kind.Ghost;
@@ -213,11 +235,11 @@ public sealed class LaunchPage : PageBase
         int heroW = HeroW;
         _hero.SetBounds(Pad, ContentTop, heroW, HeroH);
 
-        _boot.MinWidth = 178;
+        _boot.MinWidth = 158;
         _boot.SyncWidth();
         _boot.SetBounds(Pad, BtnY, _boot.Width, 44);
 
-        _detect.MinWidth = 146;
+        _detect.MinWidth = 128;
         _detect.SyncWidth();
         _detect.SetBounds(Pad + _boot.Width + 10, BtnY, _detect.Width, 44);
 
@@ -229,15 +251,17 @@ public sealed class LaunchPage : PageBase
         _intro.SyncWidth();
         _intro.SetBounds(_full.Right + 10, BtnY, _intro.Width, 44);
 
+        // v1.33.8：手动选择目录
+        _manual.SyncWidth();
+        _manual.SetBounds(_intro.Right + 8, BtnY, _manual.Width, 44);
+
         _refreshHw.SyncWidth();
         _refreshHw.SetBounds(Pad + heroW - _refreshHw.Width - 16, HwY + 9, _refreshHw.Width, 28);
         RefreshToggles();
 
         int keysRight = Pad + heroW - 16;
-        _importKeys.SyncWidth();
-        _importKeys.SetBounds(keysRight - _importKeys.Width, KeysY + 8, _importKeys.Width, 30);
         _editKeys.SyncWidth();
-        _editKeys.SetBounds(keysRight - _importKeys.Width - 8 - _editKeys.Width, KeysY + 8, _editKeys.Width, 30);
+        _editKeys.SetBounds(keysRight - _editKeys.Width, KeysY + 8, _editKeys.Width, 30);
 
         int cardX = Width - Pad - RightW;
         _mode.SetBounds(cardX + 16, ContentTop + 74, RightW - 32, 30);
@@ -277,7 +301,7 @@ public sealed class LaunchPage : PageBase
                 {
                     hw.Save();
                     _hw = hw;
-                    _perf = PerfVerdict.Evaluate(_hw, AutoBoot.GpuPrimary);
+                    _perf = PerfVerdict.Evaluate(_hw, AutoBoot.GpuPrimary, InstalledModes());
                     Logger.Info(LeiMeng.Core.I18n.T("硬件信息已更新：") + _hw.CpuLine + " / " + _hw.GpuLine);
                 }
                 else
@@ -298,12 +322,13 @@ public sealed class LaunchPage : PageBase
         _pick = AutoBoot.Pick(cfg);
         try { _saves = SaveManager.Scan(cfg).Count; } catch { _saves = 0; }
         // v1.11.0：Mandy 下线，Foxhound / ReVIctory 并入「开源兼容层」一起统计（三项）
-        _compatOk = 0;
-        if (File.Exists(LauncherActions.DarnerExe(cfg))) _compatOk++;
-        if (File.Exists(Path.Combine(cfg.FoxhoundDir, "Foxhound.exe"))) _compatOk++;
-        if (File.Exists(LauncherActions.RevictoryExe(cfg))) _compatOk++;
-        if (File.Exists(LauncherActions.LarpExe(cfg))) _compatOk++;   // v1.27.0：larp 是第四层
-        _perf = PerfVerdict.Evaluate(_hw, AutoBoot.GpuPrimary);
+        // v1.33.8：按启动方式顺序统计（vodka 第一），已装的名字直接列出来，超出宽度只留前四个
+        var installed = AutoBoot.Choices.Where(c => AutoBoot.Available(c.mode, cfg)).Select(c => c.name).ToList();
+        _compatOk = installed.Count;
+        _compatLine = installed.Count == 0
+            ? LeiMeng.Core.I18n.T("还没有装兼容层 · 去「开源兼容层」页装一个")
+            : string.Join(" · ", installed.Take(4)) + (installed.Count > 4 ? LeiMeng.Core.I18n.F(" 等 {0} 层", installed.Count) : "");
+        _perf = PerfVerdict.Evaluate(_hw, AutoBoot.GpuPrimary, InstalledModes());
         _hero.GameDir = game;
         _hero.Version = _ver.Version;
         _hero.Invalidate();
@@ -383,6 +408,7 @@ public sealed class LaunchPage : PageBase
             "foxhound" => LauncherActions.StartFusion(cfg),
             "revictory" => LauncherActions.StartRevictory(cfg, cfg.RevictoryArgs),
             "larp" => LauncherActions.StartLarp(cfg),
+            "vodka" => LauncherActions.StartVodka(cfg),   // v1.33.12：第五层
             "darner" => LauncherActions.StartDarner(cfg, cfg.DarnerArgs),
             "victory" => LauncherActions.StartVictory(cfg, cfg.VictoryArgs),
             _ => LauncherActions.StartFoxhound(cfg)
@@ -473,10 +499,11 @@ public sealed class LaunchPage : PageBase
         Theme.Glyph(g, new RectangleF(perf.X + 10, perf.Y + 9, 16, 16), _perf.Ok ? "check" : "info", _perf.Color, 1.6f);
         Theme.DrawText(g, LeiMeng.Core.I18n.T("性能评估 ") + _perf.Grade, Theme.Font(8.4f, true), _perf.Color,
             new RectangleF(perf.X + 32, perf.Y, 176, perf.Height));
-        Theme.DrawText(g, HardwareInfo.Fit(_perf.Short, Theme.Font(8f), perf.Width - 206 - 148),
-            Theme.Font(8f), Theme.Dim, new RectangleF(perf.X + 200, perf.Y, perf.Width - 206 - 148, perf.Height));
+        // v1.33.8：这段现在是「达标 · 高画质 · 1440p + 质量 + DLSS」这种长句，右侧 Fps 让出 28px 给它
+        Theme.DrawText(g, HardwareInfo.Fit(_perf.Short, Theme.Font(8f), perf.Width - 206 - 120),
+            Theme.Font(8f), Theme.Dim, new RectangleF(perf.X + 200, perf.Y, perf.Width - 206 - 120, perf.Height));
         Theme.DrawText(g, _perf.Fps, Theme.Font(8.2f, true), Theme.Accent3,
-            new RectangleF(perf.Right - 128, perf.Y, 116, perf.Height), StringAlignment.Far);
+            new RectangleF(perf.Right - 120, perf.Y, 108, perf.Height), StringAlignment.Far);
 
         // ── 按键设置卡
         var keys = new RectangleF(Pad, KeysY, heroW, KeysH);
@@ -498,7 +525,7 @@ public sealed class LaunchPage : PageBase
         Theme.FillRound(g, card, 14, Theme.Panel);
         Theme.StrokeRound(g, card, 14, Theme.LineSoft);
         Theme.DrawText(g, "启动方式", Theme.Font(10.5f, true), Theme.Text, new RectangleF(card.X + 16, card.Y + 14, 200, 24));
-        Theme.DrawText(g, "默认 larp · 按显卡自动推荐", Theme.Font(8f), Theme.Mute, new RectangleF(card.X + 16, card.Y + 50, RightW - 32, 16));
+        Theme.DrawText(g, "默认 vodka · 按显卡自动推荐", Theme.Font(8f), Theme.Mute, new RectangleF(card.X + 16, card.Y + 50, RightW - 32, 16));
 
         var pick = _pick;
         var badge = new RectangleF(card.X + 16, card.Y + 112, RightW - 32, 86);
@@ -534,18 +561,30 @@ public sealed class LaunchPage : PageBase
         Theme.DrawText(g, "性能评估", Theme.Font(10.5f, true), Theme.Text, new RectangleF(card.X + 16, py, 160, 22));
         Theme.DrawText(g, _perf.Grade + " · " + _perf.Score + " 分", Theme.Font(9.6f, true), _perf.Color,
             new RectangleF(card.X + 16, py + 26, RightW - 32, 20));
-        Theme.DrawText(g, _perf.Fps + " · " + _perf.Short, Theme.Font(8f), Theme.Accent3,
-            new RectangleF(card.X + 16, py + 48, RightW - 32, 18));
+        // v1.33.8：这一行可能是「达标 · 高画质 · 1440p + 质量…」，宽度不够必需截断，否则会压到下面的三档
+        Theme.DrawText(g, HardwareInfo.Fit(_perf.Short, Theme.Font(8f), RightW - 32), Theme.Font(8f), Theme.Dim,
+            new RectangleF(card.X + 16, py + 48, RightW - 32, 16));
+        // v1.33.8：1080p / 2K / 4K 三档（最高 / 平均 / low）
+        for (int i = 0; i < _perf.Rows.Count; i++)
+        {
+            var row = _perf.Rows[i];
+            int ry2 = py + 68 + i * 15;
+            // v1.33.8：名字（1080p / 2K / 4K）要留够宽度，否则会被截成「108…」
+            Theme.DrawText(g, row.Name, Theme.Font(7.4f, true), Theme.Dim, new RectangleF(card.X + 16, ry2, 62, 14));
+            Theme.DrawText(g, row.ToString(), Theme.Font(7.4f), Theme.Accent3,
+                new RectangleF(card.X + 82, ry2, RightW - 98, 14), StringAlignment.Far);
+        }
 
         // 开源兼容层安装情况（v1.11.0：Foxhound / ReVIctory 并入这里，原来的「开源启动器」一块删掉）
-        int oy = py + 72;
+        int oy = py + 118;
         using (var pen = new Pen(Color.FromArgb(50, Theme.Line))) g.DrawLine(pen, card.X + 16, oy, card.Right - 16, oy);
         int ty = oy + 12;
         Theme.DrawText(g, "开源兼容层", Theme.Font(10.5f, true), Theme.Text, new RectangleF(card.X + 16, ty, 160, 22));
-        Theme.DrawText(g, _compatOk + "/4 已装", Theme.Font(8.8f, true),
-            _compatOk >= 4 ? Theme.Ok : Theme.Accent3,
+        Theme.DrawText(g, _compatOk + "/5 已装", Theme.Font(8.8f, true),
+            _compatOk >= 5 ? Theme.Ok : Theme.Accent3,
             new RectangleF(card.X + 16, ty + 26, RightW - 32, 18));
-        Theme.DrawText(g, "larp · Darner · Foxhound · ReVIctory", Theme.Font(7.8f), Theme.Dim,
+        // v1.33.8：按启动方式顺序列已装的层（vodka 第一），超出宽度就只留前四个 + 等 N 层
+        Theme.DrawText(g, HardwareInfo.Fit(_compatLine, Theme.Font(7.6f), RightW - 32), Theme.Font(7.6f), Theme.Dim,
             new RectangleF(card.X + 16, ty + 46, RightW - 32, 14));
     }
 }

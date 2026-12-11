@@ -304,6 +304,158 @@ public static class LauncherActions
 
     public static string LarpLogPath(AppConfig cfg) => Path.Combine(cfg.LarpHome, "logs", "play.log");
 
+    // ---------------- vodka（v1.33.12：第五层，skuza-oss/vodka —— larp 的 skuza 分支）----------------
+
+    /// <summary>vodka 的 runner：vodka.exe（命令行 run "&lt;游戏 exe&gt;" --execute [--console series-s]）。</summary>
+    public static string VodkaExe(AppConfig cfg) => Path.Combine(cfg.VodkaDir, "vodka.exe");
+
+    /// <summary>vodka 自带的 Tauri 启动器 —— 管设置与 9 项运行时校验，真正跑游戏还是 vodka.exe。</summary>
+    public static string VodkaLauncherExe(AppConfig cfg) => Path.Combine(cfg.VodkaDir, "vodka-launcher.exe");
+
+    private static string VodkaHome(AppConfig cfg) => string.IsNullOrWhiteSpace(cfg.VodkaHome) ? cfg.VodkaDir : cfg.VodkaHome;
+    public static string VodkaDataDir(AppConfig cfg) => Path.Combine(VodkaHome(cfg), "data");
+    public static string VodkaCacheDir(AppConfig cfg) => Path.Combine(VodkaHome(cfg), "cache");
+    public static string VodkaLogPath(AppConfig cfg) => Path.Combine(VodkaHome(cfg), "logs", "play.log");
+
+    public static string VodkaArgs(AppConfig cfg)
+    {
+        var title = Path.Combine(cfg.ResolvedGameDir(), AppPaths.GameExeName);
+        var parts = new List<string> { "run", "\"" + title + "\"", "--execute" };
+        if (cfg.VodkaSeriesS) { parts.Add("--console"); parts.Add("series-s"); }
+        return string.Join(" ", parts);
+    }
+
+    /// <summary>vodka 认的是 LARP_* 环境变量（同源分支）：缓存、数据、DLSS / Streamline / MFG / FSR 路径。
+    /// 继承来的旧值一律先清掉，否则外面残留的 larp 路径会顶掉本层设定。</summary>
+    private static void ApplyVodkaEnv(AppConfig cfg, ProcessStartInfo psi)
+    {
+        foreach (var key in psi.Environment.Keys.ToList())
+            if (key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)) psi.Environment.Remove(key);
+        psi.Environment["LARP_CACHE_DIR"] = VodkaCacheDir(cfg);
+        psi.Environment["LARP_DATA_DIR"] = VodkaDataDir(cfg);
+        var dlss = Path.Combine(cfg.VodkaDir, "dlss");
+        if (Directory.Exists(dlss)) psi.Environment["LARP_DLSS_PATH"] = dlss;
+        var sl = Path.Combine(cfg.VodkaDir, "streamline");
+        if (Directory.Exists(sl)) psi.Environment["LARP_STREAMLINE_DIR"] = sl;
+        var mfg = Path.Combine(cfg.VodkaDir, "mfg", "MFGUnlocker.dll");
+        if (File.Exists(mfg)) psi.Environment["LARP_MFG_UNLOCKER"] = mfg;
+        var fsr = Path.Combine(cfg.VodkaDir, "fsr");
+        if (Directory.Exists(fsr)) psi.Environment["LARP_FSR_PATH"] = fsr;
+        LarpGpuDiag.ApplyEnv(psi);
+    }
+
+    /// <summary>v1.33.12：启动 vodka。流程照 StartLarp —— 已经在跑就不起第二个、装修改器、同步存档、
+    /// 键位以 larp 为准（先刷 larp 的 controls.ini，再换算成 vodka 的 bindings.ini）、环境变量与日志全在启动器里管。</summary>
+    public static (bool ok, string message, Process? process) StartVodka(AppConfig cfg)
+    {
+        var exe = VodkaExe(cfg);
+        if (!File.Exists(exe)) return (false, LeiMeng.Core.I18n.T("没找到 vodka.exe：") + exe, null);
+
+        var already = Process.GetProcessesByName("vodka");
+        if (already.Length > 0)
+            return (false, LeiMeng.Core.I18n.T("vodka 已经在跑（PID ") + already[0].Id +
+                   LeiMeng.Core.I18n.T("）· 先关掉再启动：两个实例会把 GPU 分掉"), null);
+
+        var trainerDir = string.IsNullOrWhiteSpace(cfg.VodkaDir) ? VodkaHome(cfg) : cfg.VodkaDir;
+        if (cfg.LarpTrainer)
+        {
+            var (tok, tmsg) = ModInjector.DeployToLarp(trainerDir);
+            Logger.Write((tok ? "✓ " : "× ") + "[vodka] " + tmsg);
+        }
+        else
+        {
+            var (tok, tmsg) = ModInjector.RemoveFromLarp(trainerDir);
+            Logger.Write((tok ? "✓ " : "× ") + "[vodka] " + tmsg);
+        }
+
+        SaveManager.SyncAll(cfg);
+
+        InputMap.LarpDir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
+        InputMap.VodkaDir = string.IsNullOrWhiteSpace(cfg.VodkaDir) ? VodkaHome(cfg) : cfg.VodkaDir;
+        var (controlsOk, controlsMsg) = InputMap.EnsureLarpControls(InputMap.LarpDir);
+        if (controlsOk) Logger.Info("[vodka] " + controlsMsg); else Logger.Warn("[vodka] " + controlsMsg);
+        try
+        {
+            var (lok, lmsg) = InputMap.Load().ExportLarp();
+            if (lok) Logger.Info("[vodka] larp 键位 · " + lmsg); else Logger.Warn("[vodka] larp 键位 · " + lmsg);
+        }
+        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("[vodka] 同步 larp 键位失败：") + ex.Message); }
+        try
+        {
+            var (vok, vmsg) = VodkaKeys.SyncFromLarp(cfg);
+            if (vok) Logger.Info("[vodka] " + vmsg); else Logger.Warn("[vodka] " + vmsg);
+        }
+        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("[vodka] 换算 vodka 键位失败：") + ex.Message); }
+
+        DarnerGuard.EnsureTdr();
+
+        try
+        {
+            Directory.CreateDirectory(VodkaCacheDir(cfg));
+            Directory.CreateDirectory(VodkaDataDir(cfg));
+            var logs = Path.GetDirectoryName(VodkaLogPath(cfg));
+            if (!string.IsNullOrEmpty(logs)) Directory.CreateDirectory(logs);
+        }
+        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("建 vodka 数据目录失败：") + ex.Message); }
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = exe,
+            Arguments = VodkaArgs(cfg),
+            WorkingDirectory = VodkaHome(cfg),
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        ApplyVodkaEnv(cfg, psi);
+
+        try
+        {
+            var sw = new StreamWriter(VodkaLogPath(cfg), false, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+            var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            p.OutputDataReceived += (_, e) => { if (e.Data != null) { try { sw.WriteLine(e.Data); } catch { } } };
+            p.ErrorDataReceived += (_, e) => { if (e.Data != null) { try { sw.WriteLine(e.Data); } catch { } } };
+            p.Exited += (_, _) => { try { sw.Flush(); sw.Dispose(); } catch { } };
+            if (!p.Start()) return (false, LeiMeng.Core.I18n.T("vodka.exe 起不来（Start 返回 false）"), null);
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            ImeGuard.Start(cfg);
+            PlayTime.Begin("vodka");
+            return (true, LeiMeng.Core.I18n.T("已启动 vodka（") + (cfg.VodkaSeriesS ? "Series S" : "Series X") +
+                   LeiMeng.Core.I18n.T("）· 日志 ") + VodkaLogPath(cfg), p);
+        }
+        catch (Exception ex)
+        {
+            return (false, LeiMeng.Core.I18n.T("启动 vodka 失败：") + ex.Message, null);
+        }
+    }
+
+    /// <summary>只打开 vodka 自带的启动器（PC Setup / Runtimes / Settings 都在它里面）。</summary>
+    public static (bool ok, string message, Process? process) StartVodkaLauncher(AppConfig cfg)
+    {
+        var exe = VodkaLauncherExe(cfg);
+        if (!File.Exists(exe)) return (false, LeiMeng.Core.I18n.T("没找到 vodka-launcher.exe：") + exe, null);
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = exe,
+                UseShellExecute = false,
+                WorkingDirectory = VodkaHome(cfg)
+            };
+            // 启动器的 Play 页靠这些环境变量认出游戏目录与运行时目录（不带就是「5 runtimes missing」）
+            ApplyVodkaEnv(cfg, psi);
+            var p = Process.Start(psi);
+            return (true, LeiMeng.Core.I18n.T("已打开 vodka 启动器 · ") + exe, p);
+        }
+        catch (Exception ex)
+        {
+            return (false, LeiMeng.Core.I18n.T("打开 vodka 启动器失败：") + ex.Message, null);
+        }
+    }
+
+
     /// <summary>larp 的启动命令行。界面预览与实际启动共用这一份拼法，避免「预览和跑起来不一样」。
     /// 顺序照 bin\launch.ps1：run "&lt;游戏 exe&gt;" --execute [--console series-s] [--stream-budget N] -- [-skipToIIS]。</summary>
     public static string LarpArgs(AppConfig cfg)

@@ -33,12 +33,22 @@ public sealed class AppConfig
 
     /// <summary>v1.28.14：锁住 larp 版本、不跟上游更新（v1.1.11 起会强制把游戏 TAA 压成 0，画面出马赛克 / 环境黑闪）。</summary>
     public bool LarpLock { get; set; } = true;
+
+    // ---------------- v1.33.12：vodka（第五层，skuza-oss/vodka —— larp 的 skuza 分支）----------------
+
+    /// <summary>vodka 的程序目录：vodka.exe（runner）、vodka-launcher.exe、D3D12/dlss/fsr/xess 等运行时目录、bindings.ini 都在这一层。</summary>
+    public string VodkaDir { get; set; } = @"E:Vodka";
+    /// <summary>vodka 的数据目录：data\（存档与 settings.ini）、cache\（管线缓存）、logs\play.log。默认与程序目录同一层。</summary>
+    public string VodkaHome { get; set; } = @"E:Vodka";
+    /// <summary>true = 按 Xbox Series S 跑（--console series-s，显存预算小的那一档，8 GB 卡更稳）；false = Series X。</summary>
+    public bool VodkaSeriesS { get; set; } = true;
     /// <summary>v1.24.0：Foxhound 层的数据目录（存档、缓存都在这）。跟 FoxhoundDir 是两回事：那是程序目录。</summary>
     public string FoxhoundHome { get; set; } = @"E:\Foxhound-Data";
     /// <summary>v1.24.0：启动器「通用存档库」目录（各层共用的那一份）。空 = 用 启动器目录\saves-universal。</summary>
     public string SaveUniversalDir { get; set; } = "";
     /// <summary>启动方式：darner（默认）/ foxhound / revictory。v1.12.0 起去掉「自动（融合）」与 Mandy 层。</summary>
-    public string BootChoice { get; set; } = "larp";
+    // v1.33.8：默认启动方式改成 vodka（larp 的 skuza 分支，同机实测帧数更高）
+    public string BootChoice { get; set; } = "vodka";
     public string SaveBackupDir { get; set; } = "";
     public string Mirror { get; set; } = "https://ghfast.top/";
     /// <summary>v1.33.0：自更新的仓库地址（About 页显示用；真正的仓库常量在 SelfUpdate.Repo）。</summary>

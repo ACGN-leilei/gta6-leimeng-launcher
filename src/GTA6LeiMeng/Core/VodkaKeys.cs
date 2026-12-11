@@ -1,0 +1,205 @@
+using System.Text;
+
+namespace LeiMeng.Core;
+
+/// <summary>v1.33.12：vodka 的按键表（bindings.ini）—— 以 larp 的 controls.ini 为准生成。
+/// 两套模型不同构：larp 是「语义动作 = 键」（move_up = W、cover = G, C …），
+/// vodka 是「虚拟手柄按钮 = 键/鼠标」（RT = Mouse1、A = Shift, Enter …）。
+/// 所以这里只维护一张有明确对应关系的换算表；没对应关系的 larp 项列成清单写进注释块，不瞎猜；
+/// vodka 自己独有的项（Handbrake / VehicleAim / NativeActions / Sensitivity …）原样保留。</summary>
+public static class VodkaKeys
+{
+    /// <summary>vodka 槽 ← 一条或多条 larp 语义项（一个槽取多条时按顺序拼成「A, B」）。</summary>
+    private static readonly (string Slot, string[] Larp)[] Map =
+    {
+        ("MoveUp", new[] { "move_up" }),
+        ("MoveDown", new[] { "move_down" }),
+        ("MoveLeft", new[] { "move_left" }),
+        ("MoveRight", new[] { "move_right" }),
+        ("Sprint", new[] { "sprint" }),
+        ("RT", new[] { "shoot_key" }),
+        ("LT", new[] { "aim_key" }),
+        ("A", new[] { "jump", "confirm" }),
+        ("B", new[] { "cancel" }),
+        ("X", new[] { "reload" }),
+        ("Y", new[] { "enter_vehicle", "interact" }),
+        ("LB", new[] { "weapon_wheel" }),
+        ("RB", new[] { "cover" }),
+        ("LS", new[] { "crouch" }),
+        ("RS", new[] { "right_stick_drag" }),
+        ("Menu", new[] { "pause" }),
+        ("View", new[] { "view" }),
+        ("Headlights", new[] { "headlights" }),
+        ("Focus", new[] { "focus" }),
+    };
+
+    /// <summary>larp 有、而 vodka 这版 bindings.ini 没有对应槽的语义项 —— 只在注释里列出来，不动 vodka 的值。</summary>
+    private static readonly string[] NoSlot =
+    {
+        "look_behind", "map", "horn", "quick_throw", "lmb_melee", "left_stick_drag", "stick_drag_range",
+        "dpad_up", "dpad_down", "dpad_left", "dpad_right",
+        "flight_throttle_up", "flight_throttle_down", "flight_fire",
+        "profile", "sensitivity", "invert_y", "wheel_invert", "vehicle_auto_center", "keyboard_driving",
+    };
+
+    public static string BindingsPath(AppConfig cfg) =>
+        Path.Combine(string.IsNullOrWhiteSpace(cfg.VodkaDir) ? cfg.VodkaHome : cfg.VodkaDir, "bindings.ini");
+
+    private static string ControlsOf(AppConfig cfg) =>
+        Path.Combine(string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir, "controls.ini");
+
+    /// <summary>larp 的键名写法（W / SPACE / MOUSE4 / LMB）→ vodka 的写法（W / Space / Mouse4 / Mouse1）。</summary>
+    public static string Normalize(string token)
+    {
+        var t = token.Trim();
+        if (t.Length == 0) return "";
+        var u = t.ToUpperInvariant();
+        switch (u)
+        {
+            case "LMB": case "MOUSE1": case "MOUSELEFT": return "Mouse1";
+            case "RMB": case "MOUSE2": case "MOUSERIGHT": return "Mouse2";
+            case "MOUSE3": case "MOUSEMIDDLE": return "Mouse3";
+            case "MOUSE4": return "Mouse4";
+            case "MOUSE5": return "Mouse5";
+            case "SPACE": return "Space";
+            case "CTRL": case "CONTROL": return "Ctrl";
+            case "SHIFT": case "LSHIFT": case "RSHIFT": return "Shift";
+            case "ENTER": case "RETURN": return "Enter";
+            case "BACKSPACE": return "Backspace";
+            case "CAPSLOCK": return "CapsLock";
+            case "ESC": case "ESCAPE": return "Esc";
+            case "TAB": return "Tab";
+            case "UP": return "Up";
+            case "DOWN": return "Down";
+            case "LEFT": return "Left";
+            case "RIGHT": return "Right";
+            case "DEL": case "DELETE": return "Delete";
+            case "INS": case "INSERT": return "Insert";
+            case "PGUP": return "PageUp";
+            case "PGDN": return "PageDown";
+        }
+        return t.Length == 1 ? t.ToUpperInvariant() : t;
+    }
+
+    private static Dictionary<string, string> ReadIni(string path)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var raw in File.ReadAllLines(path))
+            {
+                var line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith(";") || line.StartsWith("#") || line.StartsWith("[")) continue;
+                var i = line.IndexOf('=');
+                if (i <= 0) continue;
+                var k = line.Substring(0, i).Trim();
+                var v = line.Substring(i + 1).Trim();
+                if (k.Length > 0) map[k] = v;
+            }
+        }
+        catch (Exception ex) { Logger.Warn("[vodka] 读键位文件失败：" + ex.Message); }
+        return map;
+    }
+
+    /// <summary>把 larp 的 controls.ini 换算进 vodka 的 bindings.ini（原地覆盖对应槽，其余行与注释不动，先备份 .bak）。</summary>
+    public static (bool ok, string message) SyncFromLarp(AppConfig cfg)
+    {
+        var controls = ControlsOf(cfg);
+        var bindings = BindingsPath(cfg);
+        if (!File.Exists(controls)) return (false, I18n.T("没找到 larp 的 controls.ini：") + controls);
+        if (!File.Exists(bindings)) return (false, I18n.T("没找到 vodka 的 bindings.ini：") + bindings);
+
+        var larp = ReadIni(controls);
+        List<string> lines;
+        try { lines = File.ReadAllLines(bindings).ToList(); }
+        catch (Exception ex) { return (false, I18n.T("读 vodka 键位失败：") + ex.Message); }
+
+        try { File.Copy(bindings, bindings + ".bak", true); }
+        catch (Exception ex) { Logger.Warn("[vodka] 备份 bindings.ini 失败：" + ex.Message); }
+
+        var mapped = new List<string>();
+        var absent = new List<string>();
+        foreach (var (slot, keys) in Map)
+        {
+            var values = new List<string>();
+            foreach (var lk in keys)
+            {
+                if (!larp.TryGetValue(lk, out var raw) || raw.Length == 0) continue;
+                foreach (var part in raw.Split(','))
+                {
+                    var v = Normalize(part);
+                    if (v.Length > 0 && !values.Contains(v)) values.Add(v);
+                }
+            }
+            if (values.Count == 0) { absent.Add(slot); continue; }
+            var text = string.Join(", ", values);
+            // v1.33.12：原来按 "Slot=" 前缀匹配，可是 vodka 自己写的是 "Slot = 值"（等号前有空格），
+            // 于是每次都认成「没有这一行」→ 追加一条重复定义（vodka 到底读哪条不确定）。
+            // 现在按「键名 trim 后等于 slot」匹配，并保留原行的分隔写法。
+            var idx = -1;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var t = lines[i].Trim();
+                if (t.Length == 0 || t[0] == '#' || t[0] == ';') continue;
+                var eq0 = t.IndexOf('=');
+                if (eq0 <= 0) continue;
+                if (!t.Substring(0, eq0).Trim().Equals(slot, StringComparison.OrdinalIgnoreCase)) continue;
+                idx = i;
+                break;
+            }
+            if (idx >= 0)
+            {
+                var t = lines[idx].Trim();
+                lines[idx] = t.Substring(0, t.IndexOf('=') + 1) + " " + text;
+            }
+            else lines.Add(slot + " = " + text);
+            mapped.Add(slot + " = " + text);
+        }
+
+        // 顺手清掉同一个槽的重复定义（老版本追加出来的那些），保留第一条
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        lines.RemoveAll(l =>
+        {
+            var t = l.Trim();
+            if (t.Length == 0 || t[0] == '#' || t[0] == ';') return false;
+            var eq = t.IndexOf('=');
+            if (eq <= 0) return false;
+            var key = t.Substring(0, eq).Trim();
+            if (!Map.Any(m => m.Slot.Equals(key, StringComparison.OrdinalIgnoreCase))) return false;
+            return !seen.Add(key);
+        });
+
+        // 上一次生成的注释块先去掉，再写新的（重复点「写入」不会越堆越多）
+        lines.RemoveAll(l => l.StartsWith("; [蕾萌]", StringComparison.Ordinal));
+        while (lines.Count > 0 && lines[lines.Count - 1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
+        lines.Add("; [蕾萌] ---- 以下由 蕾萌启动器 从 larp 生成（以 larp 为准）· " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " ----");
+        lines.Add("; [蕾萌] 来源：" + controls);
+        lines.Add("; [蕾萌] 已映射 " + mapped.Count + " 槽：" + string.Join("、", mapped));
+        if (absent.Count > 0) lines.Add("; [蕾萌] larp 里没找到、保持 vodka 原值：" + string.Join("、", absent));
+        lines.Add("; [蕾萌] vodka 这版没有对应槽，跳过的 larp 项：" + string.Join(", ", NoSlot));
+        lines.Add("; [蕾萌] 游戏内 F10 → Controls 改完会覆盖本段，下次从启动器启动时会按 larp 重新生成。");
+
+        try
+        {
+            File.WriteAllLines(bindings, lines, new UTF8Encoding(false));
+        }
+        catch (Exception ex) { return (false, I18n.T("写 vodka 键位失败：") + ex.Message); }
+
+        var msg = I18n.F("已按 larp 更新 vodka 键位：{0} 项（bindings.ini 备份为 .bak）", mapped.Count.ToString());
+        if (absent.Count > 0) msg += I18n.T(" · larp 里没这几项，保持原值：") + string.Join("、", absent);
+        return (true, msg);
+    }
+
+    /// <summary>读回 vodka 当前按键（键位同步对话框里点「读取 vodka」用 —— 只是看现状，写入永远以 larp 为准）。</summary>
+    public static (bool ok, string message) ReadBack(AppConfig cfg)
+    {
+        var bindings = BindingsPath(cfg);
+        if (!File.Exists(bindings)) return (false, I18n.T("没找到 vodka 的 bindings.ini：") + bindings);
+        var ini = ReadIni(bindings);
+        var parts = new List<string>();
+        foreach (var (slot, _) in Map)
+            if (ini.TryGetValue(slot, out var v) && v.Length > 0) parts.Add(slot + " = " + v);
+        if (parts.Count == 0) return (false, I18n.T("vodka 的 bindings.ini 里没有可识别的槽：") + bindings);
+        return (true, I18n.T("vodka 当前按键：") + string.Join(" · ", parts) + I18n.T("（写入方向永远以 larp 为准）"));
+    }
+}

@@ -20,6 +20,7 @@ public static class OfflinePack
         ("offline/kerosene-larp.zip", "kerosene-larp.zip"),
         ("offline/kerosene-victory-darner.zip", "kerosene-victory-darner.zip"),
         ("offline/menyoo-core.zip", "menyoo-core.zip"),
+        ("offline/vodka-win64.zip", "vodka-win64.zip"),   // v1.33.8：vodka 层（skuza-oss/vodka）的官方包
     };
 
     private static int _done;
@@ -107,6 +108,15 @@ public static class OfflinePack
         var zip = Path.Combine(Dir, "menyoo-core.zip");
         var outDir = Path.Combine(Dir, "menyoo");
         return Unzip(zip, outDir, Path.Combine(outDir, "dxgi.dll"));
+    }
+
+    /// <summary>v1.33.8：vodka 层的官方包目录（vodka.exe / vodka-launcher.exe / D3D12 / dlss …），没有就返回空。</summary>
+    public static string VodkaDir()
+    {
+        Ensure();
+        var zip = Path.Combine(Dir, "vodka-win64.zip");
+        var outDir = Path.Combine(Dir, "vodka");
+        return Unzip(zip, outDir, Path.Combine(outDir, "vodka.exe"));
     }
 
     private static string Unzip(string zip, string outDir, string marker)

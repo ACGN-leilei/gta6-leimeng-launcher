@@ -361,11 +361,16 @@ public sealed class KeroseneTool : ToolBase
     public override string Repo => "ACDevkit/Kerosene";
     public override string Home => @"E:\Kerosene";
     public override string[] Variants => new[] { "victory-darner", "larp" };
-    public override string VariantOf(ToolTarget t) => t.Layer == "larp" ? "larp" : "victory-darner";
+    // v1.33.12：vodka 是 larp 的同源分支，同样用 larp 那份包（带 xinput 转发的那套）
+    public override string VariantOf(ToolTarget t) =>
+        t.Layer is "larp" or "vodka" ? "larp" : "victory-darner";
 
     public override List<ToolTarget> Targets(AppConfig cfg) => new()
     {
-        new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F5",
+new ToolTarget { Layer = "vodka", Icon = "spark", Hotkey = "F5",
+            Dir = Path.Combine(cfg.VodkaDir, "mods"),
+            Note = LeiMeng.Core.I18n.T("vodka 自己在启动时加载 vodka.exe 旁的 mods\\（不需要 xinput 转发）") },
+new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F5",
             Dir = Path.Combine(cfg.LarpDir, "mods"),
             Extra = Path.Combine(cfg.LarpDir, "bin", "xinput1_4.dll"),
             Note = LeiMeng.Core.I18n.T("larp 走 bin\\xinput1_4.dll 转发手柄再加载 mods") },
@@ -376,6 +381,7 @@ public sealed class KeroseneTool : ToolBase
             Note = LeiMeng.Core.I18n.T("foxhound 读 VIctory 家目录，与 VIctory 共用这一份") },
         new ToolTarget { Layer = "ReVIctory", Icon = "spark", Hotkey = "F7",
             Dir = Path.Combine(cfg.RevictoryHome, "mods") },
+
     };
 
     /// <summary>v1.33.5：两个变体都随 exe 分发，装的时候不用联网。</summary>
@@ -446,7 +452,9 @@ public sealed class MenyooTool : ToolBase
 
     public override List<ToolTarget> Targets(AppConfig cfg) => new()
     {
-        new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F8",
+new ToolTarget { Layer = "vodka", Icon = "spark", Hotkey = "F8",
+            Dir = cfg.VodkaDir },
+new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F8",
             Dir = Path.Combine(cfg.LarpDir, "bin") },
         new ToolTarget { Layer = "Darner", Icon = "spark", Hotkey = "F8",
             Dir = cfg.DarnerDir },
@@ -454,6 +462,7 @@ public sealed class MenyooTool : ToolBase
             Dir = cfg.FoxhoundDir },
         new ToolTarget { Layer = "ReVIctory", Icon = "spark", Hotkey = "F8",
             Dir = Path.Combine(cfg.RevictoryDir, "target", "release") },
+
     };
 
     /// <summary>v1.33.5：dxgi.dll + menyooStuff 随 exe 分发，装的时候不用联网。</summary>

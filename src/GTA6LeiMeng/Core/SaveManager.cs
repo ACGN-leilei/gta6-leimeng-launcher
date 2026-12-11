@@ -57,10 +57,12 @@ public static class SaveManager
 
     public static (string name, string home)[] HomesOf(AppConfig cfg) => new[]
     {
+        // v1.33.8：顺序与启动方式下拉一致（vodka → larp → Darner → Foxhound → ReVIctory）
+        ("vodka", cfg.VodkaHome),
+        ("larp", cfg.LarpHome),
         ("Darner", cfg.DarnerHome),
         ("Foxhound", cfg.FoxhoundHome),
-        ("ReVIctory", cfg.RevictoryHome),
-        ("larp", cfg.LarpHome)
+        ("ReVIctory", cfg.RevictoryHome)
     };
 
     /// <summary>v1.24.0：启动器自己的「通用存档库」—— 所有层共用同一份存档。
@@ -74,10 +76,11 @@ public static class SaveManager
     /// <summary>扫描根：三层各自的 data 目录 + 启动器通用存档库。</summary>
     public static (string name, string home, string data)[] RootsOf(AppConfig cfg) => new[]
     {
+        ("vodka", cfg.VodkaHome, Path.Combine(cfg.VodkaHome, "data")),
+        ("larp", cfg.LarpHome, Path.Combine(cfg.LarpHome, "data")),
         ("Darner", cfg.DarnerHome, Path.Combine(cfg.DarnerHome, "data")),
         ("Foxhound", cfg.FoxhoundHome, Path.Combine(cfg.FoxhoundHome, "data")),
         ("ReVIctory", cfg.RevictoryHome, Path.Combine(cfg.RevictoryHome, "data")),
-        ("larp", cfg.LarpHome, Path.Combine(cfg.LarpHome, "data")),
         (LeiMeng.Core.I18n.T("通用库"), UniversalRoot(cfg), UniversalRoot(cfg))
     };
 

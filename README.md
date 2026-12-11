@@ -1,7 +1,7 @@
 # GTA6 蕾萌启动器 · LeiMeng Launcher
 
 > 给 GTA6 Xbox Series 版在 PC 上跑的开源兼容层做一个统一启动器：**一层一套参数、一条更新源、一个存档入口**。
-> 纯 WinForms 自绘暗色界面，单文件发布，全功能离线可用。当前版本 **v1.33.7**。
+> 纯 WinForms 自绘暗色界面，单文件发布，全功能离线可用。当前版本 **v1.33.8**。
 
 ![主界面](docs/layers-zh.png)
 
@@ -17,7 +17,7 @@ larp / Darner / Foxhound / ReVIctory 这几个开源兼容层各有各的启动�
 - **开源兼容层** —— 每层独立配置页、检查更新只比对版本（不自动下载）、还原上个版本、历史版本回滚、更新前自动备份、装完给优化与已知问题报告
 - **内置修改器** —— 功能开关写入 `trainer.json`、作弊码批量解锁、注入到当前运行层（游戏内 F5 呼出）；宿主与雷萌桥两支 DLL 已嵌进 exe，启动时自动释放到 `plugins\mod-sdk`，不用另外下载
 - **存档管理器** —— 扫描各层 Xbox 存档容器、按层筛选、一键备份 / 导出 / 导入 / 复制到别的层、一键还原与删除
-- **模组管理器** —— 文件级覆盖 + 自动备份，男主角 / 女主角 / 双主角 / 车辆载具一键替换与还原，修改器（Kerosene）与联机工具（Menyoo）按兼容层开关 + 一键更新，内置 RPF 打包工具与贴图替换；forge9 引擎、Kerosene 与 Menyoo 的安装包、Foxhound / ReVIctory 的 runner（`victory.exe`）也都嵌进了 exe，首次用到自动释放到 `plugins\offline`，断网也能装齐
+- **模组管理器** —— 文件级覆盖 + 自动备份，男主角 / 女主角 / 双主角 / 车辆载具一键替换与还原，修改器（Kerosene）与联机工具（Menyoo）按兼容层开关 + 一键更新，内置 RPF 打包工具与贴图替换；forge9 引擎、Kerosene 与 Menyoo 的安装包、vodka 的官方包、Foxhound / ReVIctory 的 runner（`victory.exe`）也都嵌进了 exe，首次用到自动释放到 `plugins\offline`，断网也能装齐
 - **关于启动器** —— 游戏本体 / 各层版本一览、界面语言切换、启动器自更新（版本还原 / 历史版本 / 检查更新 / 立即更新）
 
 ## 支持的兼容层
@@ -32,7 +32,7 @@ larp / Darner / Foxhound / ReVIctory 这几个开源兼容层各有各的启动�
 
 ## 界面语言
 
-启动时自动识别本机语言：系统是中文就显示中文，其它语言显示英文。词典内置 **2323 条**，除写进文件的 README 模板与本机 PowerShell 脚本外，界面、日志、弹窗、右键菜单全部覆盖。
+启动时自动识别本机语言：系统是中文就显示中文，其它语言显示英文。词典内置 **2351 条**，除写进文件的 README 模板与本机 PowerShell 脚本外，界面、日志、弹窗、右键菜单全部覆盖。
 
 也可以在「关于启动器 → 界面语言」里手动锁定，或用环境变量强制指定（方便测试）：
 
@@ -61,8 +61,8 @@ GTA6蕾萌启动器.exe
 
 到 [Releases](../../releases) 下最新版，二选一：
 
-- `GTA6LeiMengLauncher-v1.33.7-win-x64-standalone.zip` —— **推荐**，自带 .NET 运行时，解压双击即用（82.8 MB）
-- `GTA6LeiMengLauncher-v1.33.7-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（21.9 MB）
+- `GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip` —— **推荐**，自带 .NET 运行时，解压双击即用（99.1 MB）
+- `GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（21.9 MB）
 
 > 自更新会跟你**本机的装法**选包：整目录（目录里有 `GTA6蕾萌启动器.dll`）继续拿 standalone，单文件拿 fx。所以用 standalone 的玩家升级不会被换成「要装 .NET」的那份；反过来，如果已经卡在提示要 .NET，下 standalone 包整目录覆盖即可。
 
@@ -81,6 +81,7 @@ GTA6蕾萌启动器.exe
 | `kerosene-larp.zip` | 2.6 MB | Kerosene 修改器的 larp 包 |
 | `kerosene-victory-darner.zip` | 2.5 MB | Kerosene 修改器的 victory / Darner 包 |
 | `menyoo-core.zip` | 4.5 MB | Menyoo 联机修改器（`dxgi.dll` + `menyooStuff`） |
+| `vodka-win64.zip` | 16.4 MB | vodka 层（skuza-oss/vodka）的官方包，停网也能把「本地构建」换成正式版 |
 
 所以程序本体是 36 MB 而不是 5 MB —— 换来的是断网环境下「更新引擎」「立即更新」照样能装齐，不用再翻 GitHub。
 

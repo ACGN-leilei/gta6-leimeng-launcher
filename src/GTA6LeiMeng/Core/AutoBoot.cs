@@ -26,6 +26,8 @@ public static class AutoBoot
         {
             var list = new List<(string mode, string name)>
             {
+                // v1.33.8：vodka 排第一（同机实测帧数比 larp 高，且已内置离线包）
+                ("vodka", "vodka"),
                 ("larp", "larp"),
                 ("darner", "Darner"),
                 ("foxhound", "Foxhound"),
@@ -87,6 +89,7 @@ public static class AutoBoot
         "victory" => false,   // 界面已移除 VIctory-NVIDIA，保留模式名只为兼容旧配置
         "darner" => File.Exists(LauncherActions.DarnerExe(cfg)),
         "larp" => File.Exists(LauncherActions.LarpExe(cfg)),
+        "vodka" => File.Exists(LauncherActions.VodkaExe(cfg)),
         _ => LayerStore.Available(mode)
     };
 
@@ -114,12 +117,23 @@ public static class AutoBoot
         var gpu = GpuSummary;
         bool rtx = HasRtx;
 
+        // v1.33.8：默认层改成 vodka（larp 的 skuza 分支，同机实测 21.7 ms vs 28–29 ms）
+        if (Available("vodka", cfg))
+            return new BootPick
+            {
+                Mode = "vodka",
+                Title = "vodka",
+                Reason = LeiMeng.Core.I18n.T("默认层 · larp 的 skuza 分支 · 同机实测帧数更高 · 自带运行时校验"),
+                Gpu = gpu,
+                Score = 112
+            };
+
         if (Available("larp", cfg))
             return new BootPick
             {
                 Mode = "larp",
                 Title = "larp",
-                Reason = LeiMeng.Core.I18n.T("默认层 · 社区增强 fork · DLSS / FSR / 内置修改器"),
+                Reason = LeiMeng.Core.I18n.T("vodka 未装 · 社区增强 fork · DLSS / FSR / 内置修改器"),
                 Gpu = gpu,
                 Score = 110
             };
@@ -169,7 +183,7 @@ public static class AutoBoot
     /// <summary>下拉里手选了就用手选的（v1.28.0：larp / Darner / Foxhound / ReVIctory 四项）；不可用才回落自动排序。</summary>
     public static BootPick Pick(AppConfig cfg)
     {
-        var choice = string.IsNullOrWhiteSpace(cfg.BootChoice) ? "larp" : cfg.BootChoice;
+        var choice = string.IsNullOrWhiteSpace(cfg.BootChoice) ? "vodka" : cfg.BootChoice;
         if (Choices.Any(c => c.mode == choice) && Available(choice, cfg))
             return new BootPick
             {

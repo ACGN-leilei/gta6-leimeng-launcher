@@ -188,6 +188,7 @@ public static class TrainerService
         var n = p.ProcessName.ToLowerInvariant();
         if (n == "darner") return "Darner";
         if (n == "larp") return "larp";   // v1.27.0：larp 层（bin\larp.exe）
+        if (n == "vodka") return "vodka"; // v1.33.12：第五层（vodka.exe 同时是 runner 与游戏宿主）
         if (n == "leonida") return "Leonida";
         if (n == "game_scarlett_master") return LeiMeng.Core.I18n.T("原生");
         string path = "";
@@ -262,6 +263,7 @@ public static class TrainerService
             "fusion" => LauncherActions.StartFusion(cfg),
             "revictory" => LauncherActions.StartRevictory(cfg, cfg.RevictoryArgs),
             "darner" => LauncherActions.StartDarner(cfg, cfg.DarnerArgs),
+            "vodka" => LauncherActions.StartVodka(cfg),
             "victory" => LauncherActions.StartVictory(cfg, cfg.VictoryArgs),
 
             _ => LauncherActions.StartFoxhound(cfg)

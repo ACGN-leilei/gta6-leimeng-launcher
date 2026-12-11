@@ -14,6 +14,8 @@ public sealed class TabDef
     public Func<string>? LocalVersion = null;
     /// <summary>更新包覆盖安装的目标目录；null = 只下载不覆盖。</summary>
     public Func<string>? InstallDir = null;
+    /// <summary>v1.33.8：改这一层的安装目录（自定义层为 null，它在添加时确定）。</summary>
+    public Action<string>? SetDir = null;
     /// <summary>发布包里挑得出 Windows 包才算有可用更新（larp 的 tag 有时只发 linux-proton）。</summary>
     public Func<string, bool>? AssetFilter = null;
     /// <summary>true = 跳过「完整源码包」，优先用 Release 附件（larp 的源码包里没有 bin\larp.exe）。</summary>
@@ -40,7 +42,7 @@ public sealed class ContainerPage : PageBase
     private readonly UiButton _check, _download, _history, _restore;
     // v1.31.0：添加层 / 删除层 + 层表的工厂（加删层后按工厂重建页签）
     private readonly Func<TabDef[]> _factory;
-    private readonly UiButton _addLayer, _delLayer, _restoreLayer;
+    private readonly UiButton _addLayer, _delLayer, _restoreLayer, _pickDir;
     private string _lastBackup = "";   // v1.30.0：本次更新前的备份目录（更新报告里告诉用户）
     private readonly Dictionary<int, PageBase> _pages = new();
     private int _active = -1;
@@ -96,6 +98,11 @@ public sealed class ContainerPage : PageBase
         Controls.Add(_addLayer);
         Controls.Add(_delLayer);
         Controls.Add(_restoreLayer);
+
+        // v1.33.8：玩家反馈「兼容层安装无法选择安装位置」—— 给当前选中的层一个改目录的入口
+        _pickDir = new UiButton { Text = "安装位置", Style = UiButton.Kind.Ghost, IconKind = "folder", Height = 34, MinWidth = 96 };
+        _pickDir.Click += (_, _) => PickInstallDir();
+        Controls.Add(_pickDir);
     }
 
     public static ContainerPage CompatLayers(MainForm host) => new(host, "开源兼容层",
@@ -103,6 +110,50 @@ public sealed class ContainerPage : PageBase
         () => TabDefs(host));
 
     /// <summary>v1.31.0：内置四层 + 用户自己加的层（layers.json）。加层/删层后按这张表重建页签。</summary>
+    /// <summary>
+    /// v1.33.9：larp 从 v1.3.0 起同一个 tag 里同时发 amd-windows-amd / linux / windows 三套包，
+    /// 而旧的过滤条件只判断名字里有没有 "windows" —— amd-windows-amd-FULL.zip 也含 "windows"，
+    /// 且它的资产顺序排在第一位，点「立即更新」就会把 AMD 版覆盖到 NVIDIA 安装目录上。
+    /// 这里把 amd / linux / arc 明确排除，只留 NVIDIA 的 Windows 包。
+    /// v1.33.11：v1.3.1 起又多了 arc-windows-arc（Intel Arc B 系列），同样含 "windows" 且排在
+    /// windows-FULL/UPDATE 之前；「已装过优先 UPDATE」一命中就取到 arc-UPDATE，等于把 Arc 版
+    /// 覆盖到 NVIDIA 目录上。三种非 NVIDIA 平台都必须排除。
+    /// </summary>
+    internal static bool LarpWindowsAsset(string name)
+    {
+        if (!name.Contains("windows", StringComparison.OrdinalIgnoreCase)) return false;
+        if (name.Contains("amd", StringComparison.OrdinalIgnoreCase)) return false;
+        if (name.Contains("linux", StringComparison.OrdinalIgnoreCase)) return false;
+        if (name.Contains("arc", StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    /// <summary>v1.33.10：「同一个 tag 里挑哪个包」抽成纯函数 —— 界面按钮与 --pick-asset 命令行跑的是同一段逻辑，
+    /// 这样不点那个自绘的对比对话框也能验证过滤规则。</summary>
+    internal static ReleaseAsset? PickAsset(TabDef tab, ReleaseInfo release, out int hits, out string why)
+    {
+        why = "";
+        var picks = tab.AssetFilter == null
+            ? new List<ReleaseAsset>()
+            : release.Assets.Where(a => tab.AssetFilter(a.Name) &&
+                (a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+                 a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase))).ToList();
+        hits = picks.Count;
+        if (picks.Count > 1)
+        {
+            var installed = tab.LocalExe != null && File.Exists(tab.LocalExe());
+            var want = installed ? "update" : "full";
+            why = installed ? "本机已装过 → 优先 UPDATE 包" : "本机没装过 → 优先 FULL 包";
+            var ordered = picks.Where(a => a.Name.Contains(want, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (ordered.Count > 0) picks = ordered;
+        }
+        if (picks.Count > 0)
+            why = (why.Length > 0 ? why + "；" : "") + "过 Windows 过滤的包共 " + hits + " 个";
+        else if (tab.AssetFilter != null)
+            why = "没有任何包过 Windows 过滤（这个 tag 只有 AMD / Linux 包）";
+        return picks.FirstOrDefault();
+    }
+
     private static TabDef[] TabDefs(MainForm host)
     {
         var list = new List<TabDef>
@@ -110,8 +161,22 @@ public sealed class ContainerPage : PageBase
             // v1.28.3：页签顺序与「启动游戏吧」的启动方式下拉一致（larp → Darner → Foxhound → ReVIctory）
             new TabDef
             {
+                Name = "vodka", Icon = "spark", Repo = "skuza-oss/vodka",
+                SetDir = v => { var c = host.Config; host.Config.VodkaDir = v; c.Save(); },
+                AssetFilter = VodkaWindowsAsset,
+                PreferReleaseAsset = true,
+                InstallDir = () => host.Config.VodkaDir,
+                LocalExe = () => LauncherActions.VodkaExe(host.Config),
+                SettingsFiles = () => VodkaSettings(host),
+                // v1.33.8：vodka.exe 没有版本资源，读 vodka-launcher.exe 的（0.5.5）—— 之前一直显示「本地构建」
+                LocalVersion = () => ComponentVersions.LocalTag("vodka", LauncherActions.VodkaLauncherExe(host.Config), true),
+                Create = () => new VodkaPage(host)
+            },
+            new TabDef
+            {
                 Name = "larp", Icon = "spark", Repo = "gamingwithhomie/larp",
-                AssetFilter = n => n.Contains("windows", StringComparison.OrdinalIgnoreCase),
+                SetDir = v => { var c = host.Config; host.Config.LarpDir = v; c.Save(); },
+                AssetFilter = LarpWindowsAsset,
                 PreferReleaseAsset = true,
                 InstallDir = () => host.Config.LarpDir,
                 LocalExe = () => LauncherActions.LarpExe(host.Config),
@@ -119,9 +184,11 @@ public sealed class ContainerPage : PageBase
                 LocalVersion = () => ComponentVersions.LocalTag("larp", LauncherActions.LarpExe(host.Config), true),
                 Create = () => new LarpPage(host)
             },
+            // v1.33.12：vodka（larp 的 skuza 分支）—— Release 只有一个 vodka-win64.zip，整包解压到程序目录
             new TabDef
             {
                 Name = "Darner", Icon = "spark", Repo = "tyr0nsur/Darner",
+                SetDir = v => { var c = host.Config; host.Config.DarnerDir = v; c.Save(); },
                 InstallDir = () => host.Config.DarnerDir,
                 AssetDest = n => "darner.exe",
                 LocalExe = () => LauncherActions.DarnerExe(host.Config),
@@ -132,6 +199,7 @@ public sealed class ContainerPage : PageBase
             new TabDef
             {
                 Name = "Foxhound", Icon = "chip", Repo = "readmet3xt-lab/foxhound",
+                SetDir = v => { var c = host.Config; host.Config.FoxhoundDir = v; c.Save(); },
                 InstallDir = () => host.Config.FoxhoundDir,
                 AssetDest = n => "Foxhound.exe",
                 LocalExe = () => Path.Combine(host.Config.FoxhoundDir, "Foxhound.exe"),
@@ -142,6 +210,7 @@ public sealed class ContainerPage : PageBase
             new TabDef
             {
                 Name = "ReVIctory", Icon = "spark", Repo = "ReTerryDavis/ReVIctory",
+                SetDir = v => { var c = host.Config; host.Config.RevictoryDir = v; c.Save(); },
                 InstallDir = () => host.Config.RevictoryDir,
                 AssetDest = n => Path.Combine("target", "release", "victory.exe"),
                 LocalExe = () => LauncherActions.RevictoryExe(host.Config),
@@ -278,6 +347,31 @@ public sealed class ContainerPage : PageBase
             }
         }
         return LeiMeng.Core.I18n.F("已清程序目录 {0} 项", (items)) + (keeps > 0 ? LeiMeng.Core.I18n.F(" · 保留 data\\ {0} 项", (keeps)) : "") + (failed > 0 ? LeiMeng.Core.I18n.F(" · {0} 项删不掉", (failed)) : "");
+    }
+
+    /// <summary>v1.33.8：改当前这一层的安装目录（更新包会覆盖到这里，data\ 存档不动）。</summary>
+    private void PickInstallDir()
+    {
+        var tab = Current;
+        if (tab == null) return;
+        if (tab.SetDir == null)
+        {
+            Host.SetStatus(LeiMeng.Core.I18n.T("自定义层的安装目录在「添加层」时确定，改不了"));
+            return;
+        }
+        var cur = tab.InstallDir?.Invoke() ?? "";
+        using var dlg = new FolderBrowserDialog
+        {
+            Description = "选「" + tab.Name + "」的安装目录（更新包解压到这里，data\\ 存档目录会被保留）",
+            UseDescriptionForTitle = true
+        };
+        if (cur.Length > 0 && Directory.Exists(cur)) dlg.SelectedPath = cur;
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
+        var idx = _tabs.IndexOf(tab);
+        tab.SetDir(dlg.SelectedPath);
+        Logger.Info("[" + tab.Name + LeiMeng.Core.I18n.T("] 安装目录改成 ") + dlg.SelectedPath);
+        Host.SetStatus(LeiMeng.Core.I18n.T("已改安装目录：") + dlg.SelectedPath);
+        RebuildTabs(idx < 0 ? 0 : idx);
     }
 
     /// <summary>v1.31.2：把隐藏过的内置层放回界面。</summary>
@@ -628,7 +722,7 @@ public sealed class ContainerPage : PageBase
                 {
                 newer = false;
                 _state = Upd.Latest;
-                _updateText = LeiMeng.Core.I18n.F("上游 {0} 只有非 Windows 包 · Windows 版停在 {1}", (info.Tag), (VerText(tab)));
+                _updateText = LeiMeng.Core.I18n.F("上游 {0} 只有 AMD / Linux 包 · Windows NVIDIA 版停在 {1}", (info.Tag), (VerText(tab)));
             }
             else
             {
@@ -791,6 +885,35 @@ public sealed class ContainerPage : PageBase
         return list.ToArray();
     }
 
+    /// <summary>v1.33.12：vodka 的设置文件 —— bindings.ini / RTX40MFG-UI.ini / data\&lt;title&gt;\settings.ini。</summary>
+    private static string[] VodkaSettings(MainForm host)
+    {
+        var list = DirSettings(host.Config.VodkaDir).ToList();
+        try
+        {
+            var data = Path.Combine(host.Config.VodkaDir, "data");
+            if (Directory.Exists(data))
+                foreach (var d in Directory.GetDirectories(data))
+                {
+                    var f = Path.Combine(d, "settings.ini");
+                    if (File.Exists(f) && !list.Contains(f)) list.Add(f);
+                }
+        }
+        catch { }
+        return list.ToArray();
+    }
+
+    /// <summary>v1.33.12：vodka 的 Release 附件叫 vodka-win64.zip —— 名字里带 win 的 zip，排除 AMD / Linux / Arc 包。</summary>
+    internal static bool VodkaWindowsAsset(string name)
+    {
+        if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!name.Contains("win", StringComparison.OrdinalIgnoreCase)) return false;
+        if (name.Contains("amd", StringComparison.OrdinalIgnoreCase)) return false;
+        if (name.Contains("linux", StringComparison.OrdinalIgnoreCase)) return false;
+        if (name.Contains("arc", StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
     /// <summary>
     /// v1.30.0：装一个指定版本。顺序是用户要的那一套 ——
     /// ① 先把当前版本文件与设置备份到 layer-backup\&lt;层&gt;\&lt;tag&gt;-&lt;时间&gt;（备份失败会问要不要继续）
@@ -849,12 +972,25 @@ public sealed class ContainerPage : PageBase
             Logger.Warn($"{tab.Name} 源码包没下成，回退 Release 附件");
         }
 
-        var asset = (tab.AssetFilter != null
-                ? release.Assets.FirstOrDefault(a => tab.AssetFilter(a.Name) &&
-                    (a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
-                     a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)))
-                : null)
-            ?? release.Assets.FirstOrDefault(a =>
+        // v1.33.9：先在过滤命中的包里挑，并且明确拒绝「只有 AMD / Linux 包」的版本 ——
+        // 老代码在这个分支上会 ?? 回退到任意 zip，等于把 linux / amd 包覆盖进 Windows 安装目录。
+        // 同一个 tag 里 FULL 与 UPDATE 并存时：已装过就取 UPDATE（17 MB，只覆盖改动文件，
+        // 不碰 bin\dlss / fsr / D3D12），没装过才取 FULL。
+        var asset = PickAsset(tab, release, out int pickHits, out string pickWhy);
+        if (asset != null) Logger.Info(tab.Name + " 取包：" + asset.Name + "（" + pickWhy + "）");
+        else Logger.Info(tab.Name + " 取包：" + pickWhy);
+        if (asset == null && tab.AssetFilter != null)
+        {
+            _updateText = LeiMeng.Core.I18n.F("{0} 只有 AMD / Linux 包 · 不覆盖当前 Windows 安装", (release.Tag));
+            _download.Text = "重试下载";
+            _progress = -1;
+            _download.SyncWidth();
+            LayoutContent();
+            Invalidate();
+            Logger.Warn(tab.Name + "：" + release.Tag + " 没有 Windows 包，已拒绝自动覆盖");
+            return false;
+        }
+        asset ??= release.Assets.FirstOrDefault(a =>
             a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
             a.Name.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)) ?? release.Assets.FirstOrDefault(a =>
             a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
@@ -1102,6 +1238,26 @@ public sealed class ContainerPage : PageBase
     }
 
     /// <summary>下载一个包（带百分比），下完解压覆盖到安装目录（带 N/M 进度）。成功返回 true。</summary>
+    /// <summary>v1.33.8：把内嵌的 vodka 官方包装进这一层的安装目录（data\\ / cache\\ / bindings.ini 不动）。</summary>
+    private bool TryInstallOffline(TabDef tab)
+    {
+        var src = OfflinePack.VodkaDir();
+        if (src.Length == 0) return false;
+        var dst = tab.InstallDir?.Invoke() ?? "";
+        if (dst.Length == 0) return false;
+        try
+        {
+            ToolBase.CopyDir(src, dst);
+            Logger.Ok("[vodka] " + LeiMeng.Core.I18n.T("用内置离线包安装到 ") + dst);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn("[vodka] " + LeiMeng.Core.I18n.T("内置离线包安装失败：") + ex.Message);
+            return false;
+        }
+    }
+
     private async Task<bool> FetchAndInstall(TabDef tab, string url, string dest, string kind)
     {
         var name = Path.GetFileName(dest);
@@ -1124,6 +1280,17 @@ public sealed class ContainerPage : PageBase
         if (!ok)
         {
             Logger.Error($"{tab.Name} {kind}下载失败：{error}");
+            // v1.33.8：vodka 的官方包已经随 exe 内嵌 —— 停网时直接用内置包，别让玩家卡在「本地构建」
+            if (tab.Name.Equals("vodka", StringComparison.OrdinalIgnoreCase) && TryInstallOffline(tab))
+            {
+                _progress = 1;
+                _updateText = LeiMeng.Core.I18n.T("网络不通 · 已用启动器内置的 vodka 包装好");
+                _download.Text = "已装好";
+                _download.SyncWidth();
+                LayoutContent();
+                Invalidate();
+                return true;
+            }
             _progress = -1;
             Invalidate();
             return false;

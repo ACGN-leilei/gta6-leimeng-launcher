@@ -407,10 +407,12 @@ internal sealed class Sidebar : Control
 
         Theme.DrawText(g, "导航", Theme.Font(8f, true), Theme.Mute, new RectangleF(26, 128, 120, 18));
 
-        // 底部状态
-        int by = Height - 140;
-        Theme.FillRound(g, new RectangleF(16, by, Width - 32, 112), 12, Color.FromArgb(120, 26, 18, 38));
-        Theme.StrokeRound(g, new RectangleF(16.5f, by + 0.5f, Width - 33, 111), 12, Color.FromArgb(80, Theme.Line));
+        // v1.33.8：块高按层数算，块底固定留出 30 给版本号（原来写死 112 高、行距 15，5 层时最后一行压住版本号）
+        int layerRows = AutoBoot.Choices.Length;
+        int blockH = 50 + layerRows * 14 + 8;
+        int by = Height - 30 - blockH;
+        Theme.FillRound(g, new RectangleF(16, by, Width - 32, blockH), 12, Color.FromArgb(120, 26, 18, 38));
+        Theme.StrokeRound(g, new RectangleF(16.5f, by + 0.5f, Width - 33, blockH - 1), 12, Color.FromArgb(80, Theme.Line));
 
         var game = _form.Config.ResolvedGameDir();
         bool ok = GameLocator.LooksLikeGame(game);
@@ -428,7 +430,7 @@ internal sealed class Sidebar : Control
             .Select(c => c.name.PadRight(10) + (AutoBoot.Available(c.mode, cfg) ? I18n.T("已连接") : I18n.T("缺失")))
             .ToArray();
         for (int i = 0; i < lines.Length; i++)
-            Theme.DrawText(g, lines[i], Theme.Font(7.8f), Theme.Mute, new RectangleF(28, by + 50 + i * 15, Width - 50, 15));
+            Theme.DrawText(g, lines[i], Theme.Font(7.8f), Theme.Mute, new RectangleF(28, by + 46 + i * 14, Width - 50, 14));
 
         Theme.DrawText(g, $"v{AppPaths.LauncherVersion} · " + I18n.T("本机版"), Theme.Font(7.5f), Color.FromArgb(120, Theme.Mute),
             new RectangleF(0, Height - 24, Width - 20, 16), StringAlignment.Far);

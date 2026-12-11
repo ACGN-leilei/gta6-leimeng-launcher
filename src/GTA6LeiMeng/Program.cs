@@ -62,6 +62,33 @@ internal static class Program
             GitHubService.DownloadMirror = bootCfg.GitHubMirror;   // v1.33.5：直连太慢时自动换镜像下载
             ModPack.Ensure();
             _ = Task.Run(OfflinePack.Ensure);   // v1.33.5：forge9 / victory.exe / Kerosene / Menyoo 的离线包，后台释放   // v1.33.4：内置修改器的两支 DLL 嵌在 exe 里，开机补到 plugins\mod-sdk   // v1.33.2：填了 Token 就不会被 GitHub 每小时 60 次的匿名额度卡住
+            if (args.Length >= 3 && args[0].Equals("--pick-asset", StringComparison.OrdinalIgnoreCase))
+            {
+                // v1.33.10：打印「同一个 tag 里会取哪个包」，与界面按钮共用 ContainerPage.PickAsset。
+                var repo = args[1];
+                var tag = args[2];
+                var (relList, relErr) = GitHubService.GetReleasesAsync(repo, 40).GetAwaiter().GetResult();
+                var rel = relList?.FirstOrDefault(r => string.Equals(r.Tag, tag, StringComparison.OrdinalIgnoreCase));
+                if (rel == null)
+                {
+                    Console.WriteLine("没找到 tag " + tag + " · " + relErr);
+                    Environment.ExitCode = 1;
+                    return;
+                }
+                var cliTab = new Pages.TabDef
+                {
+                    Name = "larp(cli)", Repo = repo,
+                    AssetFilter = Pages.ContainerPage.LarpWindowsAsset,
+                    LocalExe = () => LauncherActions.LarpExe(bootCfg)
+                };
+                var pick = Pages.ContainerPage.PickAsset(cliTab, rel, out int pickHits, out string pickWhy);
+                Console.WriteLine("tag=" + tag + " · 过过滤=" + pickHits + " · " + pickWhy);
+                Console.WriteLine("选中=" + (pick?.Name ?? "(无)"));
+                // WinExe 没有控制台，Console.Out 是 Null：也写一份到 logs\launcher.log，命令行验证才看得到。
+                Logger.Info("--pick-asset " + tag + " · 过过滤=" + pickHits + " · " + pickWhy + " · 选中=" + (pick?.Name ?? "(无)"));
+                Environment.ExitCode = pick == null ? 1 : 0;
+                return;
+            }
             if (args.Length > 0 && args[0].Equals("--ttpfswap", StringComparison.OrdinalIgnoreCase) && args.Length >= 5)
             {
                 var rr = Core.TtpFSwap.Replace(args[1], int.Parse(args[2]), args[3], args[4]);

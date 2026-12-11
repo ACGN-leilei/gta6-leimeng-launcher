@@ -13,14 +13,15 @@ public sealed class KeySyncDialog : Form
     private readonly List<UiButton> _writes = new();
     private readonly UiButton _close;
 
-    private static readonly string[] LayerNames = { "Foxhound", "Darner", "ReVIctory", "larp" };
+    private static readonly string[] LayerNames = { "Foxhound", "Darner", "ReVIctory", "larp", "vodka" };
 
     private static readonly string[] LayerHints =
     {
         "写回 %LOCALAPPDATA%\\foxhound\\controls.txt —— Foxhound 层启动时读它",
         "写回 Darner 数据目录的 bindings.ini（Darner 用 Mouse1 / Mouse2 这套叫法）",
         "写回 %LOCALAPPDATA%\\revictory\\controls.txt —— ReVIctory 层启动时读它",
-        "写回 larp 自己的 controls.ini（名字 = 键，例如 jump = SPACE）—— larp 层启动时读它"
+        "写回 larp 自己的 controls.ini（名字 = 键，例如 jump = SPACE）—— larp 层启动时读它",
+        "vodka 读写 E:\\Vodka\\bindings.ini（虚拟手柄按钮 → 键）—— 永远从 larp 的 controls.ini 换算，以 larp 为准"
     };
 
     public KeySyncDialog(InputMap map, MainForm host)
@@ -66,6 +67,7 @@ public sealed class KeySyncDialog : Form
             0 => reading ? _map.ImportFoxhound() : _map.ExportFoxhound(),
             1 => reading ? _map.ImportDarner() : _map.ExportDarner(),
             2 => reading ? _map.ImportRevictory() : _map.ExportRevictory(),
+            4 => reading ? VodkaKeys.ReadBack(_host.Config) : VodkaKeys.SyncFromLarp(_host.Config),
             _ => reading ? _map.ImportLarp() : _map.ExportLarp()
         };
         if (ok) Logger.Ok(msg); else Logger.Error(msg);

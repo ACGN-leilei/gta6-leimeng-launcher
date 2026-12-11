@@ -388,6 +388,11 @@ public sealed class InputMap
 
     public static string LarpControlsPath => Path.Combine(LarpDir, "controls.ini");
 
+    // v1.33.12：vodka 的按键文件 —— 与 larp 不同构（PascalCase 虚拟手柄按钮 → 键/鼠标），
+    // 由 Core/VodkaKeys.cs 从 larp 的 controls.ini 生成，以 larp 为准。
+    public static string VodkaDir { get; set; } = @"E:\Vodka";
+    public static string VodkaBindingsPath => Path.Combine(VodkaDir, "bindings.ini");
+
     /// <summary>v1.28.4：larp 的语义项 → 本表键名。只保留语义真的对得上的几项 ——
     /// 以前 jump→x（近战）、crouch→ls、sprint→rs、reload→rb 都是硬凑，写进去会把 larp 自带的
     /// jump=SPACE / crouch=CTRL / sprint=SHIFT / reload=R 顶成怪键，用户按空格就不跳了。
@@ -776,6 +781,7 @@ public sealed class InputMap
         "foxhound" => "foxhound",
         "revictory" => "revictory",
         "larp" => "larp",
+        "vodka" => "vodka",
         _ => "darner",
     };
 
@@ -784,6 +790,7 @@ public sealed class InputMap
         "foxhound" => "Foxhound",
         "revictory" => "ReVIctory",
         "larp" => "larp",
+        "vodka" => "vodka",
         _ => "Darner",
     };
 
@@ -793,6 +800,7 @@ public sealed class InputMap
         "foxhound" => FoxhoundControlsPath,
         "revictory" => RevictoryControlsPath,
         "larp" => LarpControlsPath,
+        "vodka" => VodkaBindingsPath,
         _ => DarnerBindingsPath,
     };
 
@@ -844,6 +852,20 @@ public sealed class InputMap
         catch (Exception ex) { return (false, "读取失败：" + ex.Message); }
     }
 
+    /// <summary>v1.33.12：larp 是键位主档 —— 写完 controls.ini 顺手换算进 vodka 的 bindings.ini，
+    /// 这样点一次「写回游戏」两个层都对齐（vodka 页与启动流程里也会各自再同步一次，重复执行等价）。</summary>
+    private (bool ok, string message) ExportLarpAndVodka(AppConfig cfg)
+    {
+        var main = ExportLarp();
+        if (!main.ok) return main;
+        try
+        {
+            var (vok, vmsg) = VodkaKeys.SyncFromLarp(cfg);
+            return (true, vok ? main.message + " · vodka 键位已同步" : main.message + " · vodka 键位未同步：" + vmsg);
+        }
+        catch (Exception ex) { return (true, main.message + " · vodka 键位未同步：" + ex.Message); }
+    }
+
     /// <summary>v1.19.0：把手柄映射写回「当前生效的层」，并顺手镜像到另外两层
     /// （切启动方式之后键位不会丢）。</summary>
     public (bool ok, string message) ExportXboxToLayer(AppConfig cfg)
@@ -853,7 +875,7 @@ public sealed class InputMap
         {
             // v1.33.2-hotfix：larp 层原来落到 default 去写 Darner 的 bindings.ini —— 启动方式选 larp 时
             // 点「写回游戏」改的是别的层的文件，游戏里自然一点变化都没有。
-            "larp" => ExportLarp(),
+            "larp" => ExportLarpAndVodka(cfg),
             "foxhound" => ExportXboxToVictoryControls(FoxhoundControlsPath, "Foxhound"),
             "revictory" => ExportXboxToVictoryControls(RevictoryControlsPath, "ReVIctory"),
             _ => ExportXboxToDarner(),

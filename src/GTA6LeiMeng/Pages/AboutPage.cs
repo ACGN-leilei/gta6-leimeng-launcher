@@ -371,6 +371,7 @@ public sealed class AboutPage : PageBase
             string exe = mode switch
             {
                 "larp" => LauncherActions.LarpExe(cfg),
+                "vodka" => LauncherActions.VodkaExe(cfg),
                 "darner" => LauncherActions.DarnerExe(cfg),
                 "foxhound" => Path.Combine(cfg.FoxhoundDir, "Foxhound.exe"),
                 "revictory" => LauncherActions.RevictoryExe(cfg),
@@ -379,12 +380,13 @@ public sealed class AboutPage : PageBase
             string repo = mode switch
             {
                 "larp" => "gamingwithhomie/larp",
+                "vodka" => "skuza-oss/vodka",
                 "darner" => "tyr0nsur/Darner",
                 "foxhound" => "readmet3xt-lab/foxhound",
                 "revictory" => "ReTerryDavis/ReVIctory",
                 _ => LayerStore.Find(mode)?.Repo ?? ""
             };
-            bool probe = mode is "larp" or "darner" or "revictory";
+            bool probe = mode is "larp" or "vodka" or "darner" or "revictory";
             var layerVer = string.IsNullOrWhiteSpace(exe) ? "未标注" : ComponentVersions.LocalTag(name, exe, probe);
             layers.Add((name, repo, layerVer, exe));
         }

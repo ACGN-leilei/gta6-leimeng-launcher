@@ -19,7 +19,7 @@ public sealed class TrainerPage : PageBase
     public TrainerPage(MainForm host) : base(host)
     {
         Title = "内置修改器";
-        Subtitle = "功能开关 · 写入 trainer.json 由插件执行 · 内置菜单（larp / Darner 层生效，F5 呼出）";
+        Subtitle = "功能开关 · 写入 trainer.json 由插件执行 · 内置菜单（larp / vodka / Darner 层生效，F5 呼出）";
 
         _inject = new UiButton { Text = "注入兼容层", Style = UiButton.Kind.Soft, IconKind = "download", Height = 40 };
         _inject.Click += (_, _) => InjectNow();
@@ -194,6 +194,7 @@ public sealed class TrainerPage : PageBase
             menu.Items.Add(it);
         }
         Add("larp", LeiMeng.Core.I18n.T("larp · 装进 mods\\ 目录（原生启动后按 F5）"));
+        Add("vodka", LeiMeng.Core.I18n.T("vodka · 装进 mods\\ 目录（原生启动后按 F5）"));
         Add("Darner", LeiMeng.Core.I18n.T("Darner · 注入正在运行的 darner.exe"));
         // v1.31.0：用户自己加的层 —— 有 mods\ 加载器的按 larp 的方式装进去
         foreach (var l in LayerStore.All()) Add(l.Name, LeiMeng.Core.I18n.F("{0} · 装进 mods\\ 目录（原生启动后按 F5）", (l.Name)));
@@ -223,6 +224,18 @@ public sealed class TrainerPage : PageBase
                 lok ? "已把蕾萌修改器装进 " + Path.Combine(cfg.LarpDir, "mods") : "装进 larp 失败",
                 lok ? "larp 在启动时加载 mods 里的 DLL —— 这一局已经在跑的话，要先退出 larp 再点「原生启动 larp」，之后进世界按 F5 呼出菜单。" + "\n" +
                       "「开源兼容层 → larp」页的「装蕾萌修改器（游戏内 F5）」开关已同步为开。" : lmsg);
+            return;
+        }
+
+        // v1.33.12：vodka 和 larp 一个路子 —— vodka.exe 启动时自己加载它旁边的 mods\，
+        // 不用注入进程，也不像 larp 那样需要 xinput 转发。
+        if (string.Equals(layer, "vodka", StringComparison.OrdinalIgnoreCase))
+        {
+            var (vok, vmsg) = ModInjector.DeployToLarp(cfg.VodkaDir);
+            Reload();
+            ReportInject(vok,
+                vok ? "已把蕾萌修改器装进 " + Path.Combine(cfg.VodkaDir, "mods") : "装进 vodka 失败",
+                vok ? "vodka 在启动时加载 mods 里的 DLL —— 这一局已经在跑的话，要先退出 vodka 再点「启动 vodka」，之后进世界按 F5 呼出菜单。" : vmsg);
             return;
         }
 
@@ -372,7 +385,7 @@ public sealed class TrainerPage : PageBase
 
         // 底部提示
         Theme.DrawText(g,
-            LeiMeng.Core.I18n.T("「注入兼容层」下拉可选：larp（把宿主装进 mods，下一局原生启动后按 F5）/ Darner（注入正在运行的 darner.exe）· Foxhound 与 ReVIctory 注入会让 D3D12 设备移除、游戏闪退，这两层直接拒绝"),
+            LeiMeng.Core.I18n.T("「注入兼容层」下拉可选：larp / vodka（把宿主装进各自 mods 目录，下一局原生启动后按 F5）/ Darner（注入正在运行的 darner.exe）· Foxhound 与 ReVIctory 注入会让 D3D12 设备移除、游戏闪退，这两层直接拒绝"),
             Theme.Font(8.5f), Theme.Mute, new RectangleF(Pad, Height - 26, w, 20));
     }
 }

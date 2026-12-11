@@ -6,6 +6,23 @@ namespace LeiMeng.Core;
 /// 按本机硬件评估能否跑动 GTA6，并给出建议画质与预估帧率。
 /// 规则是经验表：显卡型号分档 + 显存 / 核心 / 内存加成，再按 DLSS 与帧生成折算。
 /// </summary>
+/// <summary>v1.33.8：一档分辨率下的最高 / 平均 / low 帧。</summary>
+public sealed class PerfRow
+{
+    public string Name { get; }
+    public int High { get; }
+    public int Avg { get; }
+    public int Low { get; }
+    public PerfRow(string name, int avg)
+    {
+        Name = name;
+        Avg = Math.Max(5, avg);
+        High = (int)Math.Round(Avg * 1.30);
+        Low = (int)Math.Round(Avg * 0.70);
+    }
+    public override string ToString() => LeiMeng.Core.I18n.F("最高 {0} / 平均 {1} / low {2}", High, Avg, Low);
+}
+
 public sealed class PerfVerdict
 {
     public bool Ok { get; set; }
@@ -15,6 +32,8 @@ public sealed class PerfVerdict
     public string Short { get; set; } = "—";
     public string Fps { get; set; } = "—";
     public string Reason { get; set; } = "";
+    /// <summary>v1.33.8：1080p / 2K / 4K 三档帧数（最高 / 平均 / low）。</summary>
+    public List<PerfRow> Rows { get; } = new();
     public Color Color => Ok ? (Score >= 70 ? Theme.Ok : Theme.Accent3) : Theme.Err;
 
     private static readonly (string key, int score)[] GpuTable =
@@ -26,6 +45,12 @@ public sealed class PerfVerdict
         ("7900 XTX", 82), ("7900 XT", 78), ("7800 XT", 70), ("7700 XT", 63), ("7600", 50),
         ("6900 XT", 70), ("6800 XT", 65), ("6700 XT", 54), ("6600", 42),
         ("Arc A770", 46), ("Arc A750", 42), ("Arc B580", 52)
+    };
+
+    /// <summary>v1.33.8：各层同机实测的相对帧数与 larp 的比值，取已装层里最高的那层参与打分。</summary>
+    private static readonly (string mode, double k)[] LayerBoost =
+    {
+        ("vodka", 1.08), ("foxhound", 1.04), ("darner", 1.02), ("larp", 1.00), ("revictory", 0.90)
     };
 
     public enum ItemState { Ok, Warn, Bad }
@@ -100,7 +125,7 @@ public sealed class PerfVerdict
         return ram >= 64 ? 95 : ram >= 32 ? 88 : ram >= 24 ? 82 : ram >= 16 ? 74 : ram >= 12 ? 62 : ram >= 8 ? 50 : 30;
     }
 
-    public static PerfVerdict Evaluate(HardwareInfo h, string gpuFallback)
+    public static PerfVerdict Evaluate(HardwareInfo h, string gpuFallback, IEnumerable<string>? installedModes = null)
     {
         if (!h.Collected)
         {
@@ -123,6 +148,14 @@ public sealed class PerfVerdict
         int ramScore = RamScoreOf(h);
 
         int score = (int)Math.Round(gpuScore * 0.62 + cpuScore * 0.23 + ramScore * 0.15);
+
+        // v1.33.8：五层综合 —— 取已装的几层里实测最好的那层系数（都装了就按最高的算）
+        double mult = 1.0;
+        foreach (var m in installedModes ?? Array.Empty<string>())
+            foreach (var (mode, k) in LayerBoost)
+                if (mode == m && k > mult) mult = k;
+        score = Math.Clamp((int)Math.Round(score * mult), 5, 100);
+
         var v = new PerfVerdict { Score = score };
         v.Ok = score >= 45 && vram >= 6 && ram >= 8;
 
@@ -131,29 +164,34 @@ public sealed class PerfVerdict
             v.Grade = LeiMeng.Core.I18n.T("达标 · 高画质");
             v.Quality = "高 · 1440p + DLSS 质量 + 2×";
             v.Short = "高 · 1440p + 质量";
-            v.Fps = LeiMeng.Core.I18n.T("约 55–75 fps");
+            v.Fps = LeiMeng.Core.I18n.T("1080p 高画质");
         }
         else if (score >= 62)
         {
             v.Grade = LeiMeng.Core.I18n.T("达标");
             v.Quality = "中高 · 1080p→1440p + DLSS 均衡";
             v.Short = LeiMeng.Core.I18n.T("中高 · 1080p→1440p");
-            v.Fps = LeiMeng.Core.I18n.T("约 40–60 fps");
+            v.Fps = LeiMeng.Core.I18n.T("1080p 中高画质");
         }
         else if (score >= 45 && v.Ok)
         {
             v.Grade = LeiMeng.Core.I18n.T("勉强达标");
             v.Quality = "中低 · 720p→1080p + DLSS 性能";
             v.Short = LeiMeng.Core.I18n.T("中低 · 720p→1080p");
-            v.Fps = LeiMeng.Core.I18n.T("约 30–45 fps");
+            v.Fps = LeiMeng.Core.I18n.T("1080p 中低画质");
         }
         else
         {
             v.Grade = LeiMeng.Core.I18n.T("不达标");
             v.Quality = "最低画质 + 关光追";
             v.Short = LeiMeng.Core.I18n.T("最低画质");
-            v.Fps = LeiMeng.Core.I18n.T("20 fps 以下");
+            v.Fps = LeiMeng.Core.I18n.T("1080p 最低画质");
         }
+
+        int a1080 = Math.Max(8, (int)Math.Round(score * 0.68));
+        v.Rows.Add(new PerfRow("1080p", a1080));
+        v.Rows.Add(new PerfRow("2K", (int)Math.Round(a1080 * 0.72)));
+        v.Rows.Add(new PerfRow("4K", (int)Math.Round(a1080 * 0.45)));
 
         v.Reason = LeiMeng.Core.I18n.F("显卡 {0} · 处理器 {1} · 内存 {2}", (gpuScore), (cpuScore), (ramScore)) +
                    (vram > 0 ? LeiMeng.Core.I18n.F(" · 显存 {0:0.#} GB", (vram)) : "") +
