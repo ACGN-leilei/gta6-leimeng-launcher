@@ -399,6 +399,8 @@ public static class LauncherActions
         psi.Environment["LARP_DS_TRIGGERS"] = "1";
         psi.Environment["LARP_PROMPTS"] = "auto";
         psi.Environment["LARP_TRAINER"] = "1";
+        // v1.33.7 补丁8：设备被移除时让驱动留下 DRED 面包屑（哪条命令、哪个地址），闪退才能定性
+        LarpGpuDiag.ApplyEnv(psi);
 
         var logPath = LarpLogPath(cfg);
         try

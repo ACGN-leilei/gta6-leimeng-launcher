@@ -229,6 +229,9 @@ public sealed class LarpPage : PageBase
         var (mok, mmsg) = _trainer.Checked ? ModInjector.DeployToLarp(dir) : ModInjector.RemoveFromLarp(dir);
         Logger.Write((mok ? "✓ " : "× ") + "[larp] " + mmsg);
         var script = System.IO.Path.Combine(dir, cfg.LarpSeriesS ? "series-s.cmd" : "series-x.cmd");
+        // v1.33.7 补丁8：launch.ps1 会先删掉继承来的 LARP_*，DRED 只有写进脚本才留得住
+        var (dok, dmsg) = LarpGpuDiag.PatchLaunchScript(dir);
+        Logger.Write((dok ? "✓ " : "× ") + "[larp] " + dmsg);
         var (nok, nmsg) = NativeLaunch.RunScript(script);
         if (nok) { Logger.Ok(nmsg); Host.SetStatus(LeiMeng.Core.I18n.T("larp 原生启动已开始（") + System.IO.Path.GetFileName(script) + "）"); }
         else { Logger.Error(nmsg); Host.SetStatus(nmsg); Host.Alert(LeiMeng.Core.I18n.T("larp 没能启动：\n") + nmsg); }

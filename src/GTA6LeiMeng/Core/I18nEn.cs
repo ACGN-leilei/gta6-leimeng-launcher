@@ -2336,6 +2336,12 @@ namespace LeiMeng.Core
     ["\u81ea\u5b9a\u4e49\u5c42\u6ca1\u80fd\u542f\u52a8\uff1a\n"] = "The custom layer did not start:\n",
     ["\u8fd9\u4e00\u6b65\u51fa\u9519\u4e86\uff0c\u5df2\u7ecf\u5199\u8fdb\u65e5\u5fd7\uff1a"] = "This step failed. Details are in the log: ",
     ["GTA6 \u857e\u840c\u542f\u52a8\u5668 \u00b7 \u51fa\u9519"] = "GTA6 LeiMeng Launcher \u00b7 Error",
+        ["没有 larp 目录"] = "no larp folder",
+        ["没有 bin\\launch.ps1"] = "no bin\\launch.ps1",
+        ["launch.ps1 已带 DRED"] = "launch.ps1 already carries DRED",
+        ["launch.ps1 里没找到 LARP_TRAINER 行，没动它"] = "no LARP_TRAINER line in launch.ps1, left it untouched",
+        ["launch.ps1 已补上 DRED 取证"] = "launch.ps1 patched for DRED evidence",
+        ["改 launch.ps1 失败："] = "could not patch launch.ps1: ",
 };
     }
 }
