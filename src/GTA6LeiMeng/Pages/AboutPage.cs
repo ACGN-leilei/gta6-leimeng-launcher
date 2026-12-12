@@ -428,7 +428,7 @@ public sealed class AboutPage : PageBase
                 // Darner 修改器 = 随启动器分发的雷萌桥 + 作弊菜单，由 ModInjector 部署到 Darner 的 mods
                 // v1.33.8（用户 m33677 第 2 条）：状态一律写「已安装」—— 玩家看的是「有没有」，
                 // 部署细节留在「内置修改器」页里说，这一格不做进度展示
-                ("Darner 修改器", "内置 · 雷萌桥 + 作弊菜单", "v" + AppPaths.LauncherVersion, ModInjector.ModsRoot,
+                (I18n.T("Darner 修改器"), I18n.T("内置 · 雷萌桥 + 作弊菜单"), "v" + AppPaths.LauncherVersion, ModInjector.ModsRoot,
                     I18n.T("已安装"), true),
             };
             foreach (var tool in ToolCatalog.Tools)

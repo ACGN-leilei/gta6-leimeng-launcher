@@ -564,13 +564,13 @@ public sealed class LaunchPage : PageBase
         // 存档数量（v1.33.8：按用户 m33056 第 5 条删掉「模组数量」，这一行只剩存档）
         int my = ry + 66;
         Theme.DrawText(g, "存档数量", Theme.Font(10.5f, true), Theme.Text, new RectangleF(card.X + 16, my, RightW - 32, 22));
-        Theme.DrawText(g, _saves + " 个", Theme.Font(10f, true), Theme.Text, new RectangleF(card.X + 16, my + 26, RightW - 32, 22));
+        Theme.DrawText(g, LeiMeng.Core.I18n.F("{0} 个", _saves), Theme.Font(10f, true), Theme.Text, new RectangleF(card.X + 16, my + 26, RightW - 32, 22));
         using (var pen = new Pen(Color.FromArgb(50, Theme.Line))) g.DrawLine(pen, card.X + 16, my + 58, card.Right - 16, my + 58);
 
         // 性能结论
         int py = my + 70;
         Theme.DrawText(g, "性能评估", Theme.Font(10.5f, true), Theme.Text, new RectangleF(card.X + 16, py, 160, 22));
-        Theme.DrawText(g, _perf.Grade + " · " + _perf.Score + " 分", Theme.Font(9.6f, true), _perf.Color,
+        Theme.DrawText(g, _perf.Grade + " · " + LeiMeng.Core.I18n.F("{0} 分", _perf.Score), Theme.Font(9.6f, true), _perf.Color,
             new RectangleF(card.X + 16, py + 26, RightW - 32, 20));
         // v1.33.8：这一行可能是「达标 · 高画质 · 1440p + 质量…」，宽度不够必需截断，否则会压到下面的三档
         Theme.DrawText(g, HardwareInfo.Fit(_perf.Short, Theme.Font(8f), RightW - 32), Theme.Font(8f), Theme.Dim,
@@ -591,7 +591,7 @@ public sealed class LaunchPage : PageBase
         using (var pen = new Pen(Color.FromArgb(50, Theme.Line))) g.DrawLine(pen, card.X + 16, oy, card.Right - 16, oy);
         int ty = oy + 12;
         Theme.DrawText(g, "开源兼容层", Theme.Font(10.5f, true), Theme.Text, new RectangleF(card.X + 16, ty, 160, 22));
-        Theme.DrawText(g, _compatOk + "/5 已装", Theme.Font(8.8f, true),
+        Theme.DrawText(g, LeiMeng.Core.I18n.F("{0}/5 已装", _compatOk), Theme.Font(8.8f, true),
             _compatOk >= 5 ? Theme.Ok : Theme.Accent3,
             new RectangleF(card.X + 16, ty + 26, RightW - 32, 18));
         // v1.33.8：按启动方式顺序列已装的层（Vodka 第一），名字要显示全 —— 一行放不下就折到下一行

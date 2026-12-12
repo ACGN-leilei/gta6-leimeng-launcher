@@ -2367,6 +2367,16 @@ namespace LeiMeng.Core
         ["自定义层的安装目录在「添加层」时确定，改不了"] = "A custom layer's install folder is fixed when you add the layer",
         ["安装位置"] = "Install folder",
         ["选「X」的安装目录（更新包解压到这里，data\\ 存档目录会被保留）"] = "Pick the install folder (the update unpacks here; data\\ is kept)",
+        ["Darner 修改器"] = "Darner trainer",
+        ["内置 · 雷萌桥 + 作弊菜单"] = "Built-in - LeiMeng bridge + cheat menu",
+        ["随启动器分发或装进各层 mods · 与兼容层同源"] = "Ships with the launcher or installs into each layer's mods - same source as the layers",
+        ["{0} 个"] = "{0}",
+        ["{0} 分"] = "{0} pts",
+        ["{0}/5 已装"] = "{0}/5 installed",
+        ["过 Windows 过滤的包共 {0} 个"] = "{0} packages passed the Windows filter",
+        [" · 附件 {0} 个"] = " - {0} assets",
+        ["功能开关 · 写入 trainer.json 由插件执行 · 内置菜单按层热键（雷萌桥 LarpCity / Vodka F3 · Darner F5 · Kerosene LarpCity F5 / Vodka F4）"] = "Feature toggles - written into trainer.json and applied by the plugin - menu hotkey per layer (LeiMeng bridge LarpCity / Vodka F3 - Darner F5 - Kerosene LarpCity F5 / Vodka F4)",
+        ["「注入兼容层」下拉可选：LarpCity / Vodka（把宿主装进各自 mods 目录，下一局原生启动后按 F3）/ Darner（注入正在运行的 darner.exe）· Foxhound 与 ReVIctory 注入会让 D3D12 设备移除、游戏闪退，这两层直接拒绝"] = "Inject targets: LarpCity / Vodka (installs the host into each layer mods folder, press F3 after the next native launch) / Darner (injects into the running darner.exe) - Foxhound and ReVIctory injection removes the D3D12 device and crashes the game, so those two are refused",
 };
     }
 }

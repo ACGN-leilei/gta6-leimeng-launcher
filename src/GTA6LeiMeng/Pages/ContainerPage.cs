@@ -159,7 +159,7 @@ public sealed class ContainerPage : PageBase
             if (ordered.Count > 0) picks = ordered;
         }
         if (picks.Count > 0)
-            why = (why.Length > 0 ? why + "；" : "") + "过 Windows 过滤的包共 " + hits + " 个";
+            why = (why.Length > 0 ? why + "；" : "") + LeiMeng.Core.I18n.F("过 Windows 过滤的包共 {0} 个", hits);
         else if (tab.AssetFilter != null)
             why = "没有任何包过 Windows 过滤（这个 tag 只有 AMD / Linux 包）";
         return picks.FirstOrDefault();
@@ -1158,7 +1158,7 @@ public sealed class ContainerPage : PageBase
             head: r.Tag + (string.Equals(r.Tag, cur, StringComparison.OrdinalIgnoreCase) ? "   （当前装的）" : "")
                   + (string.IsNullOrWhiteSpace(r.Title) ? "" : "   " + r.Title),
             sub: (r.PublishedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "未标注时间")
-                 + " · 附件 " + r.Assets.Count + " 个" + (r.Body.Length > 0 ? " · " + FirstLine(r.Body) : ""),
+                 + LeiMeng.Core.I18n.F(" · 附件 {0} 个", r.Assets.Count) + (r.Body.Length > 0 ? " · " + FirstLine(r.Body) : ""),
             key: r.Tag)).ToList();
 
         using var dlg = new PickDialog(tab.Name + " · 历史版本",

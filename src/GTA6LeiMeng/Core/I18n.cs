@@ -57,7 +57,9 @@ public static class I18n
         var key = text.Trim();
         if (key.Length > 0 && key.Length < text.Length && map.TryGetValue(key, out var hit2))
             return text.Replace(key, hit2);
-        if (HasChinese(text))
+        // v1.34.0：日志行（[层名] …）不参与补词表 —— 它们几乎都是运行时拼出来的，
+        // 原样显示更清楚，也不该把 lang-missing.txt 灌成噪音。
+        if (HasChinese(text) && !text.StartsWith("[", StringComparison.Ordinal))
         {
             lock (_missing) _missing.Add(text);
         }

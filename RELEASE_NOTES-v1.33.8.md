@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.33.8
+# GTA6 蕾萌启动器 v1.34.0（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -285,12 +285,26 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 
 两侧说明都变成中文（「变身成任何人并保留剧情，1:1 还原服装…」），副标题标注「已按本机语言（zh-CN）自动翻译 · 在线翻译」。译文按内容哈希缓存在 cache/translate/<lang>，同一份说明第二次打开是瞬间的。
 
+## 第十六批：英文界面补译（版本 1.34.0 · 用户 m35840）
+
+| 用户的话 | 这一版怎么改的 |
+|---|---|
+| 版本 1.34.0 界面英文补充翻译 | 界面语言切 English 后把六个页面（Play / Layers / Trainer / Saves / Mods / About）连同每页的 tab 全点一遍，退出时启动器把没翻到的中文写进 lang-missing.txt；这次抓到 6 条新文案，逐条补进词典，另外修掉 5 处「数字 + 中文量词」的拼接 |
+
+改法三处：
+
+1. 词典补 10 条 —— Darner 修改器 → Darner trainer、内置 · 雷萌桥 + 作弊菜单 → Built-in - LeiMeng bridge + cheat menu、随启动器分发或装进各层 mods · 与兼容层同源、内置修改器页与内置修改器开关页的两条长副标题。
+2. 拼接串改成带占位符的模板 —— 存档数量「{0} 个」（英文只留 6）、性能评估「{0} 分」（英文 87 pts）、兼容层「{0}/5 已装」（英文 5/5 installed）、下载包过滤提示「过 Windows 过滤的包共 {0} 个」、版本历史「· 附件 {0} 个」。
+3. I18n 的记录条件 —— 以 [ 开头的运行日志不再进补词表（日志本来就该原样显示，之前会把 lang-missing.txt 灌成噪音）。
+
+复查方式（可以自己复现）：界面语言切 English，六个页面和所有 tab 各点一次，关掉启动器，然后看程序目录里的 lang-missing.txt。这次的结果是这个文件根本没生成，也就是一处中文都没漏。
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | 99.2 MB | 103982519 | 4ae731f2fc429d41d6991b8e10cbb32f59639e8c0f092d8c31795a5ee379e6c4 |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | 38.2 MB | 40103099 | 2fcfcd23730207b2c0db8b05a0a22631f7b8217c7e6527a3966231d4a04dcf9e |
+| GTA6LeiMengLauncher-v1.34.0-win-x64-standalone.zip | 99.2 MB | 103982870 | 5e4dc23fdcadcfdf65a0701df0cda3e7b24f9b34f03fa13e5331b1a09ba70048 |
+| GTA6LeiMengLauncher-v1.34.0-win-x64-fx.zip | 38.2 MB | 40103547 | 4773f4e1c99cd330dc9a40489d88bdcaab00550d85c763ee2758707cc3b6c11d |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 
