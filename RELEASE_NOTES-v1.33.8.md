@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.1（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.2（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -374,14 +374,32 @@ larp.exe 的官方帮助写着：Inspect or set NVIDIA's shader heap (driver set
 
 截图：`shots/v1397_1.png`（修复前，按 Esc 前后一致）与 `shots/v1398_2.png`（修复后，暂停菜单）/`shots/v1398_3.png`（再按一次已关闭）。
 
+## 第二十批：存档管理器按游戏内的存档槽显示（版本 1.34.2 · 用户 m36794）
+
+用户反馈：存档管理器里「当前显示层」下拉和「复制到目标层」多余，内置/添加层不该各存一份 —— 所有层进的是同一个游戏本体、共用一份存档；存档信息要跟游戏内加载界面一致。
+
+**改法**
+
+- 删掉「当前显示层」下拉与「复制到目标层」按钮，存档页只剩一排：刷新 / 打开目录 / 一键备份 / 导出存档 / 导入存档 / 一键删除。
+- 列表改成按游戏内加载界面的存档槽列出：一行 = 一条存档（`(自动保存)` 或 `存档槽 N` · 时间 · 大小 · 版本）；larp / vodka / Darner / Foxhound / ReVIctory 各层目录里的同一份存档自动归并成一条，底部标「所有层共用 · N 份副本」。
+- 时间取存档槽文件本身（版本号最大的 `vN` 目录里 `0` 号文件的写入时间），与游戏内加载界面 4/4 完全吻合：`26/12/12 20:16` 自动保存、`26/12/11 03:14`、`26/12/10 23:28`、`26/12/06 09:16`。
+- 缩略图：游戏把缩略图存进自己加密的 ASAV 归档（zlib 各偏移解压、UTF-16 文本扫描、JPEG/PNG 签名都试过，读不出），所以改成游戏运行期间每 40 秒抓一张游戏画面，退出时贴给最新那条存档 —— 列表里有图可看，详情卡把「名字与进度百分比读不出」写明。
+
+| | 之前 | 现在 |
+|---|---|---|
+| 列表 | 按层分开、可切换、可复制到别的层 | 一份游戏内视角的存档槽清单，所有层共用 |
+| 时间 | 备份时间 | 存档槽本身的写入时间，与游戏内加载界面一致 |
+
+截图：`shots/v1421_saves.png`（1320x900 与 2560x1600 两种窗口下都验过）。
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.1-win-x64-standalone-single.exe | 100.9 MB | 105819375 | 300bbc99c711a1c6543376eaa75e1e00c73c79aab0dbe65a86fcffea5761a2f1 |
-| GTA6LeiMengLauncher-v1.34.1-win-x64-standalone.zip | 99.2 MB | 103984905 | bb23de41c6e05c58b04ec8ffa3d51ae708aef3cfb372e25f862fea0545b18178 |
-| GTA6LeiMengLauncher-v1.34.1-win-x64-fx.zip | 38.2 MB | 40105265 | 841382b5ad02fa3db6243430bc83e1c9dbcb61ade40dd8697624f0213b6d9366 |
-| GTA6LeiMengLauncher-v1.34.1-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.2-win-x64-standalone-single.exe | 100.9 MB | 105820206 | 5f79ee40fce8b6fb6db63d3688a3f964259a709d8400bf3e8a90beccc8edcc35 |
+| GTA6LeiMengLauncher-v1.34.2-win-x64-standalone.zip | 99.2 MB | 103985826 | f3b778d36718ea8409f50971cc085b9590cf6b7190371bf28f7c6acccb416489 |
+| GTA6LeiMengLauncher-v1.34.2-win-x64-fx.zip | 38.2 MB | 40107566 | 5d0fa37e9c4debf525e968864925ee0c454f689cf202d5a5b1eef5b3fdd19762 |
+| GTA6LeiMengLauncher-v1.34.2-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

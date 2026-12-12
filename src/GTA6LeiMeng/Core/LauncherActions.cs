@@ -489,12 +489,13 @@ public static class LauncherActions
             var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
             p.OutputDataReceived += (_, e) => { if (e.Data != null) { try { sw.WriteLine(e.Data); } catch { } } };
             p.ErrorDataReceived += (_, e) => { if (e.Data != null) { try { sw.WriteLine(e.Data); } catch { } } };
-            p.Exited += (_, _) => { try { sw.Flush(); sw.Dispose(); } catch { } };
+            p.Exited += (_, _) => { try { sw.Flush(); sw.Dispose(); } catch { } try { SaveShot.Commit(cfg); } catch { } };
             if (!p.Start()) return (false, LeiMeng.Core.I18n.T("vodka.exe 起不来（Start 返回 false）"), null);
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             ImeGuard.Start(cfg);
             PlayTime.Begin("vodka");
+            SaveShot.Watch(p);
             return (true, LeiMeng.Core.I18n.T("已启动 vodka（") + (cfg.VodkaSeriesS ? "Series S" : "Series X") +
                    LeiMeng.Core.I18n.T("）· 日志 ") + VodkaLogPath(cfg), p);
         }
@@ -645,12 +646,13 @@ public static class LauncherActions
             var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
             p.OutputDataReceived += (_, e) => { if (e.Data != null) { try { sw.WriteLine(e.Data); } catch { } } };
             p.ErrorDataReceived += (_, e) => { if (e.Data != null) { try { sw.WriteLine(e.Data); } catch { } } };
-            p.Exited += (_, _) => { try { sw.Flush(); sw.Dispose(); } catch { } };
+            p.Exited += (_, _) => { try { sw.Flush(); sw.Dispose(); } catch { } try { SaveShot.Commit(cfg); } catch { } };
             if (!p.Start()) return (false, LeiMeng.Core.I18n.T("larp.exe 起不来（Start 返回 false）"), null);
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
             ImeGuard.Start(cfg);
             PlayTime.Begin("larp");
+            SaveShot.Watch(p);
             return (true, LeiMeng.Core.I18n.T("已启动 larp（") + (cfg.LarpSeriesS ? "Series S 8G" : "Series X 16G") + LeiMeng.Core.I18n.T("）· 日志 ") + logPath, p);
         }
         catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("启动 larp 失败：") + ex.Message, null); }

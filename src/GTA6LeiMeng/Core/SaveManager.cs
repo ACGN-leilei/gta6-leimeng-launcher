@@ -47,6 +47,34 @@ public sealed class SaveBackup
     public string TimeText => Time == DateTime.MinValue ? "—" : Time.ToString("yyyy-MM-dd HH:mm");
 }
 
+
+/// <summary>v1.34.2：按「存档槽」看存档 —— 游戏内加载界面里一条存档就是一个 SARC000x 槽。
+/// 各兼容层跑的是同一个游戏本体、同一份存档，所以这里按槽归并去重，只留最新的那份。</summary>
+public sealed class SaveSlot
+{
+    public string Layer = "";          // 内部键：larp / vodka / Darner ...
+    public string Home = "";
+    public string DataRoot = "";
+    public string ProfileId = "";
+    public string TitleId = "";
+    public string Container = "";      // ...\\saves\\<title>\\<guid>
+    public string SlotDir = "";        // ...\\<guid>\\SARC0015~xxxx
+    public string SlotKey = "";        // SARC0015
+    public int Index;                  // 15
+    public string Version = "";        // v540
+    public DateTime Time = DateTime.MinValue;
+    public long Bytes;
+    public int Files;
+    public List<string> Layers = new();   // 哪些层里有同一份槽（去重后多于 1 个说明都存过）
+
+    public string Platform => "Xbox Series X|S";
+    public bool Auto => Index >= 10;
+    public string SlotLabel => Auto ? I18n.T("自动保存") : I18n.F("存档槽 {0}", Index + 1);
+    // 游戏内加载界面的时间写法就是 26/12/12 20:16，这里对齐同一格式
+    public string TimeText => Time == DateTime.MinValue ? "—" : Time.ToString("yy/MM/dd HH:mm");
+    public string SizeText => GitHubService.HumanSize(Bytes);
+    public string LayerText => Layers.Count == 0 ? AutoBoot.Label(Layer) : I18n.F("所有层共用 · {0} 份副本", Layers.Count);
+}
 /// <summary>
 /// 存档管理器：扫描各兼容层 data 目录下的 Xbox GDK 容器存档，
 /// 支持查看目录 / 一键删除 / 一键备份 / 一键替换 / 跨兼容层互转。
@@ -478,6 +506,104 @@ public static class SaveManager
         }
         catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("导入失败：") + ex.Message); }
     }
+
+
+    private static int VersionNum(string dir)
+    {
+        var n = Path.GetFileName(dir);
+        return n.Length > 1 && (n[0] == 'v' || n[0] == 'V') && int.TryParse(n.Substring(1), out var v) ? v : -1;
+    }
+
+    /// <summary>v1.34.2：扫描所有层里的存档槽（游戏内加载界面的一行 = 这里的一条）。
+    /// 同一个容器槽在多层都有时只留时间最新的那份，层名记进 Layers 供显示。</summary>
+    public static List<SaveSlot> ScanSlots(AppConfig cfg)
+    {
+        var best = new Dictionary<string, SaveSlot>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, home, data) in RootsOf(cfg))
+        {
+            try
+            {
+                if (!Directory.Exists(data)) continue;
+                foreach (var profileDir in Directory.GetDirectories(data))
+                {
+                    var savesDir = Path.Combine(profileDir, "saves");
+                    if (!Directory.Exists(savesDir)) continue;
+                    foreach (var titleDir in Directory.GetDirectories(savesDir))
+                    foreach (var container in Directory.GetDirectories(titleDir))
+                    {
+                        foreach (var slotDir in Directory.GetDirectories(container))
+                        {
+                            var slotKey = Path.GetFileName(slotDir).Split('~')[0];
+                            if (!slotKey.StartsWith("SARC", StringComparison.OrdinalIgnoreCase)) continue;
+                            if (!int.TryParse(slotKey.Substring(4), out var idx)) continue;
+
+                            var verDir = Directory.GetDirectories(slotDir).OrderBy(VersionNum).LastOrDefault() ?? slotDir;
+                            var zero = Path.Combine(verDir, "0");
+                            var time = System.IO.File.Exists(zero) ? System.IO.File.GetLastWriteTime(zero) : Directory.GetLastWriteTime(slotDir);
+                            var (bytes, files, _) = Measure(slotDir);
+
+                            var key = Path.GetFileName(profileDir) + "/" + Path.GetFileName(titleDir) + "/" +
+                                      Path.GetFileName(container) + "/" + slotKey;
+                            best.TryGetValue(key, out var old);
+                            if (old != null && time <= old.Time)
+                            {
+                                if (!old.Layers.Contains(name)) old.Layers.Add(name);
+                                continue;
+                            }
+                            var slot = new SaveSlot
+                            {
+                                Layer = name, Home = home, DataRoot = data,
+                                ProfileId = Path.GetFileName(profileDir), TitleId = Path.GetFileName(titleDir),
+                                Container = container, SlotDir = slotDir, SlotKey = slotKey, Index = idx,
+                                Version = Path.GetFileName(verDir), Time = time, Bytes = bytes, Files = files
+                            };
+                            if (old != null) slot.Layers.AddRange(old.Layers);
+                            if (!slot.Layers.Contains(name)) slot.Layers.Add(name);
+                            best[key] = slot;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) { Logger.Warn("扫描 " + name + " 存档槽失败：" + ex.Message); }
+        }
+        return best.Values.OrderByDescending(s => s.Time).ToList();
+    }
+
+    /// <summary>v1.34.2：槽所属整个容器（备份 / 导出 / 导入都按容器做）。</summary>
+    public static SaveEntry EntryOf(AppConfig cfg, SaveSlot s)
+    {
+        var (bytes, files, time) = Measure(s.Container);
+        if (!Directory.Exists(s.Container)) { bytes = s.Bytes; files = s.Files; time = s.Time; }
+        return new SaveEntry
+        {
+            Source = s.Layer, Home = s.Home, DataRoot = s.DataRoot,
+            ProfileId = s.ProfileId, TitleId = s.TitleId, Container = s.Container,
+            Bytes = bytes, Files = files, Time = time,
+            GameVersion = GameVersion.Detect(cfg.ResolvedGameDir()).Version,
+            PlayedSeconds = PlayTime.Before(s.Time),
+            TotalSeconds = PlayTime.Total(),
+            HasProgress = true
+        };
+    }
+
+    /// <summary>v1.34.2：删掉游戏内的一个存档槽（删除前先把整个容器备份一份）。</summary>
+    public static (bool ok, string message) DeleteSlot(AppConfig cfg, SaveSlot s)
+    {
+        try
+        {
+            if (!Directory.Exists(s.SlotDir)) return (false, LeiMeng.Core.I18n.T("这个存档槽已经不存在"));
+            var (bok, bmsg) = Backup(cfg, EntryOf(cfg, s));
+            if (!bok) return (false, LeiMeng.Core.I18n.T("删除前备份失败：") + bmsg);
+            Directory.Delete(s.SlotDir, true);
+            return (true, LeiMeng.Core.I18n.F("已删除 {0}（{1}）· 删除前自动备份：{2}", (s.SlotLabel), (s.TimeText), (bmsg)));
+        }
+        catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("删除失败：") + ex.Message); }
+    }
+
+    /// <summary>v1.34.2：缩略图路径 —— 游戏把存档截图放在 ASAV 加密负载里，外部读不出，
+    /// 这里用启动器自己抓的那张（<BaseDir>\\saves-thumbs\\&lt;容器 guid&gt;_&lt;槽&gt;.png）。</summary>
+    public static string ThumbOf(SaveSlot s) =>
+        Path.Combine(AppPaths.BaseDir, "saves-thumbs", Path.GetFileName(s.Container) + "_" + s.SlotKey + ".png");
 
     private static void CopyDir(string from, string to)
     {
