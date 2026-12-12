@@ -2397,6 +2397,15 @@ namespace LeiMeng.Core
         [" · 附件 {0} 个"] = " - {0} assets",
         ["功能开关 · 写入 trainer.json 由插件执行 · 内置菜单按层热键（雷萌桥 LarpCity / Vodka F3 · Darner F5 · Kerosene LarpCity F5 / Vodka F4）"] = "Feature toggles - written into trainer.json and applied by the plugin - menu hotkey per layer (LeiMeng bridge LarpCity / Vodka F3 - Darner F5 - Kerosene LarpCity F5 / Vodka F4)",
         ["「注入兼容层」下拉可选：LarpCity / Vodka（把宿主装进各自 mods 目录，下一局原生启动后按 F3）/ Darner（注入正在运行的 darner.exe）· Foxhound 与 ReVIctory 注入会让 D3D12 设备移除、游戏闪退，这两层直接拒绝"] = "Inject targets: LarpCity / Vodka (installs the host into each layer mods folder, press F3 after the next native launch) / Darner (injects into the running darner.exe) - Foxhound and ReVIctory injection removes the D3D12 device and crashes the game, so those two are refused",
+        ["备份 · {0}"] = "Backup - {0}",
+        ["{0} 个存档槽"] = "{0} save slots",
+        ["容器副本"] = "container copy",
+        ["来源层"] = "Source layer",
+        ["用这份备份还原存档？\n\n备份时间 {0} · {1} · {2}\n{3}\n\n→ 覆盖 {4}\n\n所有层共用同一份存档，这里会一起覆盖；覆盖前会自动把当前存档再备份一份。"] = "Restore the save from this backup?\n\nBackup time {0} - {1} - {2}\n{3}\n\n-> overwrite {4}\n\nAll layers share one save, so they are overwritten together; the current save is backed up again first.",
+        ["找不到可还原的容器 —— 先启动一次游戏让它生成存档容器，再回来还原"] = "No save container to restore into - launch the game once so it creates one, then come back",
+        ["已用 {0} 的备份还原到 {1} 处：{2}"] = "Restored the backup from {0} into {1} places: {2}",
+        ["（还没有存档容器，先启动一次游戏）"] = "(no save container yet - launch the game once)",
+        ["备份是一整份存档容器的副本（含里面的全部存档槽）。所有层跑的是同一个游戏本体、共用同一份存档，所以「一键还原」会一起覆盖每一层里的那份（含通用库），覆盖前自动再把当前存档备份一次"] = "A backup is a full copy of the save container, every save slot inside included. All layers run the same game build and share one save, so Restore overwrites the copy in every layer (and the shared library); the current save is backed up again first.",
 };
     }
 }

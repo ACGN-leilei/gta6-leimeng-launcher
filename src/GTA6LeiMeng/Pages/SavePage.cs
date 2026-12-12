@@ -203,19 +203,14 @@ public sealed class SavePage : PageBase
     {
         var b = bSelected;
         if (b == null) { Host.SetStatus(LeiMeng.Core.I18n.T("先在列表里选中一份备份")); return; }
-        var layer = LayerOf(b);
-        var target = SaveManager.Scan(Host.Config).FirstOrDefault(x =>
-            string.Equals(x.Source, layer, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(x.ProfileId, b.ProfileId, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(x.TitleId, b.TitleId, StringComparison.OrdinalIgnoreCase));
-        if (target == null)
-        {
-            Host.SetStatus(LeiMeng.Core.I18n.F("{0} 下找不到对应存档容器 —— 先在 {0} 进一次游戏让它生成容器，再回来还原", (layer)));
-            return;
-        }
-        if (MessageBox.Show(LeiMeng.Core.I18n.F("用这份备份还原 {0} 的存档？\n\n备份时间 {1} · {2} / {3} 个文件\n{4}\n\n→ 覆盖 {5}\n覆盖前会自动把当前存档再备份一份。", (layer), (b.TimeText), (b.SizeText), (b.Files), (b.Dir), (target.Container)),
+        // v1.34.3：不再问「还原到哪一层」—— 所有层共用同一份存档，覆盖就一起覆盖
+        var targets = SaveManager.TargetsOf(Host.Config, b);
+        var where = targets.Count == 0
+            ? LeiMeng.Core.I18n.T("（还没有存档容器，先启动一次游戏）")
+            : string.Join(" / ", targets.Select(t => AutoBoot.Label(t.Source)));
+        if (MessageBox.Show(LeiMeng.Core.I18n.F("用这份备份还原存档？\n\n备份时间 {0} · {1} · {2}\n{3}\n\n→ 覆盖 {4}\n\n所有层共用同一份存档，这里会一起覆盖；覆盖前会自动把当前存档再备份一份。", (b.TimeText), (b.SizeText), (b.SlotText), (b.Dir), (where)),
                 "一键还原", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
-        var (ok, msg) = SaveManager.Restore(Host.Config, b, target);
+        var (ok, msg) = SaveManager.RestoreAll(Host.Config, b);
         if (ok) Logger.Ok(msg); else Logger.Error(msg);
         Host.SetStatus(msg);
         Reload();
@@ -225,7 +220,7 @@ public sealed class SavePage : PageBase
     {
         var b = bSelected;
         if (b == null) { Host.SetStatus(LeiMeng.Core.I18n.T("先在列表里选中一份备份")); return; }
-        if (MessageBox.Show(LeiMeng.Core.I18n.F("删除这份备份？\n\n{0} · {1} · {2}\n{3}\n\n只删备份副本，存档本体不受影响。", (AutoBoot.Label(LayerOf(b))), (b.TimeText), (b.SizeText), (b.Dir)),
+        if (MessageBox.Show(LeiMeng.Core.I18n.F("删除这份备份？\n\n{0} · {1} · {2}\n{3}\n\n只删备份副本，存档本体不受影响。", (b.TitleText), (b.SizeText), (b.SlotText), (b.Dir)),
                 "删除备份", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
         var (ok, msg) = SaveManager.DeleteBackup(Host.Config, b);
         if (ok) Logger.Ok(msg); else Logger.Error(msg);
@@ -262,7 +257,7 @@ public sealed class SavePage : PageBase
             new RectangleF(side.X + 18, side.Y + 14, 240, 24));
 
         var head = _showBackups
-            ? (b == null ? "未选择备份" : (string.IsNullOrWhiteSpace(b.Source) ? System.IO.Path.GetFileName(b.Dir) : AutoBoot.Label(b.Source) + " · " + b.ProfileId))
+            ? (b == null ? "未选择备份" : b.TitleText)
             : (s == null ? "未选择存档" : s.SlotLabel + " · " + s.TimeText);
         Theme.DrawText(g, head, Theme.Font(9f, true), Theme.Accent2, new RectangleF(side.X + 18, side.Y + 38, 300, 20));
 
@@ -272,7 +267,8 @@ public sealed class SavePage : PageBase
                 b == null ? "—" : L("平台") + "    Xbox Series X|S",
                 b == null ? "—" : L("时间") + "    " + b.TimeText,
                 b == null ? "—" : L("大小") + "    " + b.SizeText + " / " + b.Files + L(" 个文件"),
-                b == null ? "—" : L("版本") + "    " + (string.IsNullOrEmpty(b.GameVersion) ? "—" : b.GameVersion),
+                b == null ? "—" : L("槽") + "    " + (string.IsNullOrEmpty(b.SlotKeys) ? b.SlotText : b.SlotKeys),
+                b == null ? "—" : L("来源层") + "    " + AutoBoot.Label(LayerOf(b)),
                 b == null ? "—" : L("目录") + "    " + b.Dir,
             }
             : new[]
@@ -293,8 +289,9 @@ public sealed class SavePage : PageBase
 
         if (_showBackups)
         {
-            Theme.DrawText(g, "备份是完整容器副本（含 backup.json）。要还原就「一键还原」，覆盖前会自动把当前存档再备份一份",
-                Theme.Font(8f), Theme.Mute, new RectangleF(side.X + 18, side.Y + 176, side.Width - 36, 96), StringAlignment.Near, StringAlignment.Near, true);
+            // 备份列表比存档多一行（来源层），说明段要再下移一行，否则压住目录行
+            Theme.DrawText(g, "备份是一整份存档容器的副本（含里面的全部存档槽）。所有层跑的是同一个游戏本体、共用同一份存档，所以「一键还原」会一起覆盖每一层里的那份（含通用库），覆盖前自动再把当前存档备份一次",
+                Theme.Font(8f), Theme.Mute, new RectangleF(side.X + 18, side.Y + 196, side.Width - 36, 120), StringAlignment.Near, StringAlignment.Near, true);
         }
         else
         {
@@ -458,10 +455,10 @@ internal sealed class BackupList : Control
             bool on = i == _sel;
             Theme.FillRound(g, r, 12, on ? Color.FromArgb(60, Theme.Accent2) : Color.FromArgb(30, 255, 255, 255));
             if (on) Theme.StrokeRound(g, r, 12, Color.FromArgb(150, Theme.Accent2));
-            var title = string.IsNullOrWhiteSpace(it.Source) ? System.IO.Path.GetFileName(it.Dir) : AutoBoot.Label(it.Source) + " · " + it.ProfileId;
-            Theme.DrawText(g, title, Theme.Font(9.5f, true), Theme.Text, new RectangleF(r.X + 16, r.Y + 8, 300, 22));
-            Theme.DrawText(g, it.TimeText + " · " + it.SizeText + " · " + it.Files + SavePage.L(" 个文件"), Theme.Font(8.5f), Theme.Dim, new RectangleF(r.X + 16, r.Y + 30, Width - 40, 20));
-            Theme.DrawText(g, it.Dir, Theme.Font(7.5f), Theme.Mute, new RectangleF(r.X + 16, r.Y + 48, Width - 40, 18));
+            // v1.34.3：一条备份 = 游戏里那一整份存档（含全部槽），不再按层分条
+            Theme.DrawText(g, it.TitleText, Theme.Font(9.5f, true), Theme.Text, new RectangleF(r.X + 16, r.Y + 6, 300, 22));
+            Theme.DrawText(g, it.SizeText + " · " + it.SlotText + " · " + it.Files + SavePage.L(" 个文件"), Theme.Font(8.5f), Theme.Dim, new RectangleF(r.X + 16, r.Y + 28, Width - 40, 20));
+            Theme.DrawText(g, AutoBoot.Label(it.Source) + " · " + it.Dir, Theme.Font(7.5f), Theme.Mute, new RectangleF(r.X + 16, r.Y + 46, Width - 40, 22));
             y += RowH;
         }
     }

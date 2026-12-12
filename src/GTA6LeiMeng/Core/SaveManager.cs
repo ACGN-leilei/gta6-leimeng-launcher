@@ -42,9 +42,15 @@ public sealed class SaveBackup
     public long Bytes;
     public int Files;
     public string GameVersion = "";
+    // v1.34.3：这份备份里含几个存档槽（游戏内加载界面的一行 = 一个 SARC 槽）；旧备份没有这两个字段，运行时补算
+    public int Slots;
+    public string SlotKeys = "";
 
     public string SizeText => GitHubService.HumanSize(Bytes);
-    public string TimeText => Time == DateTime.MinValue ? "—" : Time.ToString("yyyy-MM-dd HH:mm");
+    // 与存档页统一成游戏内那种时间写法
+    public string TimeText => Time == DateTime.MinValue ? "—" : Time.ToString("yy/MM/dd HH:mm");
+    public string TitleText => I18n.F("备份 · {0}", TimeText);
+    public string SlotText => Slots <= 0 ? I18n.T("容器副本") : I18n.F("{0} 个存档槽", Slots);
 }
 
 
@@ -235,6 +241,8 @@ public static class SaveManager
                 meta.Dir = dir;
                 var (bytes, files, time) = Measure(dir);
                 meta.Bytes = bytes; meta.Files = files;
+                var (slots, keys) = SlotsIn(dir);
+                meta.Slots = slots; meta.SlotKeys = keys;
                 if (meta.Time == DateTime.MinValue) meta.Time = time;
                 list.Add(meta);
             }
@@ -262,6 +270,59 @@ public static class SaveManager
             return (true, LeiMeng.Core.I18n.F("已用 {0} 的备份替换 {1} 存档", (backup.TimeText), (target.Source)));
         }
         catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("替换失败：") + ex.Message); }
+    }
+
+    /// <summary>v1.34.3：一份备份里含几个存档槽 —— 备份是整份容器的副本，槽就是目录里的 SARC* 子目录。</summary>
+    public static (int slots, string keys) SlotsIn(string dir)
+    {
+        var keys = new List<string>();
+        try
+        {
+            if (!Directory.Exists(dir)) return (0, "");
+            foreach (var slot in Directory.GetDirectories(dir))
+            {
+                var key = Path.GetFileName(slot).Split('~')[0];
+                if (key.StartsWith("SARC", StringComparison.OrdinalIgnoreCase)) keys.Add(key);
+            }
+        }
+        catch { }
+        keys.Sort(StringComparer.OrdinalIgnoreCase);
+        return (keys.Count, string.Join(" · ", keys));
+    }
+
+    /// <summary>v1.34.3：一份备份能还原到哪些容器 —— 各层跑同一个游戏本体、共用同一份存档，
+    /// 所以每层 data 里那个同名容器都要覆盖，否则进另一层看到的还是旧进度。</summary>
+    public static List<SaveEntry> TargetsOf(AppConfig cfg, SaveBackup b) =>
+        Scan(cfg).Where(e => string.Equals(e.ProfileId, b.ProfileId, StringComparison.OrdinalIgnoreCase)
+                          && string.Equals(e.TitleId, b.TitleId, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    /// <summary>v1.34.3：一键还原 —— 把备份覆盖回每一层里的同一个容器（每覆盖一份前都自动再备份当前存档）。</summary>
+    public static (bool ok, string message) RestoreAll(AppConfig cfg, SaveBackup backup)
+    {
+        try
+        {
+            if (!Directory.Exists(backup.Dir)) return (false, LeiMeng.Core.I18n.T("备份目录不存在"));
+            var targets = TargetsOf(cfg, backup);
+            if (targets.Count == 0)
+                return (false, LeiMeng.Core.I18n.T("找不到可还原的容器 —— 先启动一次游戏让它生成存档容器，再回来还原"));
+            var names = new List<string>();
+            foreach (var t in targets)
+            {
+                if (Directory.Exists(t.Container))
+                {
+                    var (bok, bmsg) = Backup(cfg, t);
+                    if (!bok) return (false, LeiMeng.Core.I18n.T("还原前备份失败：") + bmsg);
+                    Directory.Delete(t.Container, true);
+                }
+                Directory.CreateDirectory(t.Container);
+                CopyDir(backup.Dir, t.Container);
+                var skip = Path.Combine(t.Container, "backup.json");
+                if (System.IO.File.Exists(skip)) System.IO.File.Delete(skip);
+                names.Add(AutoBoot.Label(t.Source));
+            }
+            return (true, LeiMeng.Core.I18n.F("已用 {0} 的备份还原到 {1} 处：{2}", (backup.TimeText), (names.Count), (string.Join(" / ", names))));
+        }
+        catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("还原失败：") + ex.Message); }
     }
 
     /// <summary>v1.29.4：删掉一份备份目录 —— 只动 saves-backup 里的副本，存档本体不受影响。

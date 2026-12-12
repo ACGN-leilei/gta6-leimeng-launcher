@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.2（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.3（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -392,14 +392,34 @@ larp.exe 的官方帮助写着：Inspect or set NVIDIA's shader heap (driver set
 
 截图：`shots/v1421_saves.png`（1320x900 与 2560x1600 两种窗口下都验过）。
 
+## 第二十一批：备份列表也按「存档槽」看（版本 1.34.3 · 用户 m37078）
+
+用户反馈：存档页已经按游戏内加载界面的存档槽列了，备份列表还是旧的分层视图（一行一个层、看不出备份里到底有什么）。
+
+现在是同一套读法：
+
+| | 改前 | 改后 |
+|---|---|---|
+| 卡片标题 | 层名 + 备份时间 | `备份 · 26/12/06 20:48` |
+| 第二行 | 大小 · 文件数 | 大小 · `2 个存档槽` · 文件数 |
+| 第三行 | 层名 | 备份的完整目录（能直接看出是哪一层、哪份容器）|
+| 详情卡 | 层 / 时间 / 大小 / 目录 | 平台 / 时间 / 大小 / `槽（SARC0000 · SARC0015）` / 来源层 / 目录 |
+| 一键还原 | 弹窗问「还原到哪一层」 | 自动覆盖每一层里的同一份容器（含通用库），覆盖前先把当前存档再备份一次 |
+
+槽号与槽数都是直接数备份里的 `SARC*` 子目录得来的，和存档页同一份数据源；旧的 `backup.json` 里没有这两个字段，读的时候现算，所以以前做的备份也能正常显示。
+
+顺手修了一个显示问题：备份详情卡比存档详情卡多一行（来源层），说明文字原来按存档的行数定位，会压住目录那一行；现在备份页的说明段整体下移一行。
+
+实测：`shots/v1434_backups.png`（5 份备份按时间倒序、每份都标出 N 个存档槽与来源层，选中项详情完整）。
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.2-win-x64-standalone-single.exe | 100.9 MB | 105820206 | 5f79ee40fce8b6fb6db63d3688a3f964259a709d8400bf3e8a90beccc8edcc35 |
-| GTA6LeiMengLauncher-v1.34.2-win-x64-standalone.zip | 99.2 MB | 103985826 | f3b778d36718ea8409f50971cc085b9590cf6b7190371bf28f7c6acccb416489 |
-| GTA6LeiMengLauncher-v1.34.2-win-x64-fx.zip | 38.2 MB | 40107566 | 5d0fa37e9c4debf525e968864925ee0c454f689cf202d5a5b1eef5b3fdd19762 |
-| GTA6LeiMengLauncher-v1.34.2-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.3-win-x64-standalone-single.exe | 100.9 MB | 105820302 | f08a9e4e657b6fbf823dcb10ef8f614e1586356b862c0680eb039dfd0e47a6b0 |
+| GTA6LeiMengLauncher-v1.34.3-win-x64-standalone.zip | 99.2 MB | 103986211 | b3e79941cb7e59513fbb54ddc36a22ca8cce768efe3c0a1b56c5f2677f683a28 |
+| GTA6LeiMengLauncher-v1.34.3-win-x64-fx.zip | 38.2 MB | 40107742 | cb8dfd95df25a9fe069b0895a30b3550472fdcbf1c5d3e1ab9fb968a72d2cbbe |
+| GTA6LeiMengLauncher-v1.34.3-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
 三种装法怎么选：
 
