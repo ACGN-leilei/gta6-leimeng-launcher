@@ -45,6 +45,17 @@ public static class VodkaKeys
         ("DpadRight", new[] { "dpad_right" }),
     };
 
+    /// <summary>v1.34.5（用户 m37555）：固定补在最前的键 —— vodka 只把手柄按键交给游戏。
+    /// 地面武器开镜是虚拟 LT，而 larp 的 controls.ini 里 aim_key 只是「虚拟 LT」的 fallback
+    /// （larp 层游戏自己认鼠标右键，见 ControlScheme「LT 瞄准/互动 = 鼠标右键」），
+    /// 所以 LT 必须硬绑 Mouse2，否则拿手枪按鼠标右键不开镜、按 Q 反而开镜。
+    /// Fixed 的键排最前，larp 里的键跟在后面保留；载具里 LT 是刹车/倒车，绑上右键也会带一下刹车
+    /// （与 vodka 自己的 VehicleAim = Mouse2 一致，不额外占键）。</summary>
+    private static readonly (string Slot, string[] Keys)[] Fixed =
+    {
+        ("LT", new[] { "Mouse2" }),
+    };
+
     /// <summary>larp 有、而 vodka 这版 bindings.ini 没有对应槽的语义项 —— 只在注释里列出来，不动 vodka 的值。</summary>
     private static readonly string[] NoSlot =
     {
@@ -141,6 +152,13 @@ public static class VodkaKeys
                     var v = Normalize(part);
                     if (v.Length > 0 && !values.Contains(v)) values.Add(v);
                 }
+            }
+            // v1.34.5：Fixed 的键插到最前 —— 即使 larp 里没有对应项也要写进去
+            foreach (var (fslot, fkeys) in Fixed)
+            {
+                if (!fslot.Equals(slot, StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var fk in fkeys)
+                    if (!values.Contains(fk)) values.Insert(0, fk);
             }
             if (values.Count == 0) { absent.Add(slot); continue; }
             var text = string.Join(", ", values);

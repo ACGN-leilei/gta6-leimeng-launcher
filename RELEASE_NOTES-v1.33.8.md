@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.4（含 v1.33.8 起的全部批次）
+﻿# GTA6 蕾萌启动器 v1.34.5（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -428,14 +428,37 @@ larp.exe 的官方帮助写着：Inspect or set NVIDIA's shader heap (driver set
 - vodka.exe 本身一个字都没改（未打补丁，文件仍是原始 27,332,096 B，sha256 de963401c671b865…），换目录或重装都不影响。
 - 英文界面下同一按钮给出英文原文对照。
 
+## 第二十三批：Vodka 层鼠标右键开不了镜（版本 1.34.5 · 用户 m37555）
+
+用 Vodka 玩，拿着手枪按鼠标右键不开镜。查下来是键位换算漏了一环。
+
+| 项 | 值 | 说明 |
+|---|---|---|
+| vodka 的瞄准槽 | LT（左扳机） | vodka 只把手柄按键交给游戏，鼠标按钮必须写进 bindings.ini 才会被发出去 |
+| 改之前的生成结果 | LT = Q | 取自 larp 的 aim_key = Q —— 那是 larp 层「虚拟 LT」的 fallback，主输入走游戏自己的鼠标右键 |
+| 后果 | 鼠标右键不在任何槽里 | 按右键没有任何按键发给游戏；反而按 Q 会开镜 |
+
+修法：LT 固定绑 Mouse2（右键），larp 的 aim_key 值跟在后面保留 → LT = Mouse2, Q。
+
+- 代码在 Core/VodkaKeys.cs：新增强制补充表 Fixed = { LT → Mouse2 }，生成 bindings.ini 时插到最前，即使 larp 侧没有 aim_key 也会写进去。
+- 载具里 LT 是刹车/倒车，绑上右键后按右键也会带一下刹车 —— 与 vodka 自己的 VehicleAim = Mouse2 一致，不额外占键。
+- 保留 Q：习惯 Q 开镜的玩家照样能用。
+
+实测记录：
+
+- 输入链健康：进世界后按 W 角色会走、按 Esc 弹出暂停菜单（VI 界面，地图/游戏/商店/帮助/摄影工坊/设置）。
+- 启动器日志：已按 larp 更新 vodka 键位：25 项；文件里 LT = Mouse2, Q（改之前是 LT = Q）。
+- vodka 自己的日志：mouse and keyboard: on, as bindings.ini binds them, buttons=18 —— 鼠标按钮全部经 bindings.ini 映射，这一条正是「右键必须先有槽」的证据。
+- 当场没能目视开镜：本机当前存档是任务开场（角色空手、Kerosene 菜单在该场景唤不出），没有武器可举。拿枪后按右键即可确认。
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.4-win-x64-standalone-single.exe | 100.9 MB | 105,827,338 | 4696a1a3eb7f48a3733874981f7d8b5ec7554ebcb61d31e5e4f4bdc98a9620d0 |
-| GTA6LeiMengLauncher-v1.34.4-win-x64-standalone.zip | 99.2 MB | 103,993,412 | 51345f14f2a4d1305755b0dff5c269d5b99e99cf4485c114b6c08a20065066c0 |
-| GTA6LeiMengLauncher-v1.34.4-win-x64-fx.zip | 38.3 MB | 40,113,633 | de32e80f11617dc12c6c032229a01f871d3753dd6b2f096f9fe9e48ce5f19f1f |
-| GTA6LeiMengLauncher-v1.34.4-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.5-win-x64-standalone-single.exe | 100.9 MB | 105,827,621 | c0649b1cc054ec1d53e87121c07e8f01bb196a6cdb5a1e1d2b966fe651de9b3e |
+| GTA6LeiMengLauncher-v1.34.5-win-x64-standalone.zip | 99.2 MB | 103,993,911 | 4e417aaac17184e044fcbee44168a4d67ce02a9230f9c1a433930a710ee3cc23 |
+| GTA6LeiMengLauncher-v1.34.5-win-x64-fx.zip | 38.3 MB | 40,113,905 | 8cbf2110076cca8d2d01d819641b1806b4f619046ebf3f5a3a6add468288632d |
+| GTA6LeiMengLauncher-v1.34.5-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
 三种装法怎么选：
 
