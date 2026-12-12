@@ -318,7 +318,7 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 实测（同一台机器拷三份各跑一次，日志原文）：
 
 - 整目录：[22:59:28] 本机装法：整目录（自带运行时） · 取更新包：GTA6LeiMengLauncher-v1.34.0-win-x64-standalone.zip
-- 框架依赖单文件：[22:54:57] 本机装法：单文件 · 取更新包：GTA6LeiMengLauncher-v1.34.0-win-x64-fx.zip
+- 框架依赖单文件：[23:16:41] Local install: single file - update package: GTA6LeiMengLauncher-v1.34.0-win-x64-fx.zip（这台机器界面语言是 English，所以这行日志是英文；三条都是最终代码跑出来的）
 - 自包含单文件：[22:52:15] 本机装法：自包含单文件（免 .NET） · 取更新包：GTA6LeiMengLauncher-v1.34.0-win-x64-standalone-single.exe
 
 ## 下载
