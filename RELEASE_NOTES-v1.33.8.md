@@ -131,12 +131,46 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 
 游戏正常进到「选择账户」界面，play.log 继续写帧记录 —— 参数被接受、启动没被破坏。Vodka 页截图里预览串与「开场：跳过」按钮与之一致。
 
+## 第九批：Vodka 层内置修改器（Kerosene）的菜单键是 F4（同一版本 1.33.8 · 用户 m34400）
+
+你说的：从 Vodka 进游戏，内置修改器按 F5 怎么按都不出来。
+
+插件本身是好的，问题在键号：
+
+- mods\ViceHook.log 记着 plugin Kerosene.asi loaded、overlay: ready —— 加载成功；
+- Kerosene 的 menu_key 如果是 auto，它会**避开模拟器自己占用的键**。Vodka 占着 F5-F10（F5 徒步模式、F6 光标锁、F8 自动回正），所以自动落点是 **F4**；
+- 界面上却一直写着 F5（从 larp 沿用的文案），于是按 F5 永远没反应。
+
+这次做了三处：
+
+1. **启动前自愈**：每次从启动器启动 Vodka，先看 mods\Kerosene\settings.ini 的 menu_key，是 auto 或空就落成 F4 并写一行日志（重装或更新 Kerosene 会把 ini 覆盖回 auto，所以每次启动都校一遍）。
+2. **文案按层写清楚**：内置修改器页副标题改成「内置菜单按层热键（larp F5 · vodka F4 · Darner F6）」，Vodka 那行直接写「原生启动后按 F4」。
+3. **实测**（Vodka 层真机进世界，2026-12-12 13:15）：
+
+   | 操作 | 结果 |
+   | --- | --- |
+   | 按 F4 | Kerosene 主菜单出来（菜单底部也印着「F4: 关闭」）· shots/v1349_f4.png |
+   | 再按 F4 | 菜单关闭（无残留暂停） |
+   | 按 F5 | 没有任何菜单（F5 是 Vodka 自己的徒步模式键）· shots/v1349_f5.png |
+
+各层 Kerosene 菜单键：
+
+| 层 | 菜单键 | 说明 |
+| --- | --- | --- |
+| Vodka | **F4** | F5-F10 被模拟器占用，auto 会落到 F4 |
+| Larp | F5 | larp 占 F6/F7/F9/F10，auto 落到 F5 |
+| Darner | F6 | 注入式 |
+| Foxhound | F7 | 注入式 |
+| ReVIctory | F7 | 注入式 |
+
+想把 Vodka 的菜单键换回 F5 也可以：手改 mods\Kerosene\settings.ini 的 menu_key=F5，但那会顶掉 Vodka 的徒步模式切换键，不推荐。
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,960,448 B） | 8336ff7e302761fa8f55711d88d10dd64cf951e2e4941391ce167bb52136738f |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,080,925 B） | 97f4994d8f3c39f97009b31645e56f4adb8ce2c9242a4c89851fae3a98d25803 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,960,879 B） | 261485e4f5f46aa3b4d4992581fc66c1b9c8b1385a9cb6452e0cee8fe0c5e55b |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,081,795 B） | 257769c9453ef6d30b53a238ccd8aa03b2ff2e1f7c122b87b53348ec46adda9a |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 

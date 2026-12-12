@@ -411,6 +411,28 @@ new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F5",
         return VkName(v);
     }
 
+    /// <summary>v1.33.8（用户 m34400）：确保 Vodka 层的 Kerosene 有一个具体的菜单键。
+    /// Kerosene 的 auto 在 Vodka 上会避开 F5-F10（那是模拟器自己的键），菜单实际落在 F4；
+    /// 界面上却写着 F5，玩家按 F5 永远没反应。启动前把 ini 里的 auto 落成 F4，装/更新 Kerosene 后也能自己纠回来。</summary>
+    public static string EnsureVodkaMenuKey(AppConfig cfg)
+    {
+        var dir = string.IsNullOrWhiteSpace(cfg.VodkaDir) ? cfg.VodkaHome : cfg.VodkaDir;
+        if (string.IsNullOrWhiteSpace(dir)) return "";
+        var ini = Path.Combine(dir, "mods", "Kerosene", "settings.ini");
+        if (!File.Exists(ini)) return "";
+        string text;
+        try { text = File.ReadAllText(ini); } catch { return ""; }
+        var nl = text.Contains("\r\n") ? "\r\n" : "\n";
+        var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
+        var i = lines.FindIndex(l => l.TrimStart().StartsWith("menu_key=", StringComparison.OrdinalIgnoreCase));
+        if (i < 0) return "";
+        var val = lines[i].Substring(lines[i].IndexOf('=') + 1).Trim();
+        if (val.Length > 0 && !val.Equals("auto", StringComparison.OrdinalIgnoreCase)) return "";
+        lines[i] = "menu_key=F4";
+        try { File.WriteAllText(ini, string.Join(nl, lines)); } catch { return ""; }
+        return "Kerosene 的菜单键原来是 auto，已落成 F4（Vodka 上 auto 会避开 F5-F10）";
+    }
+
     public override bool IsOn(ToolTarget t) =>
         File.Exists(Path.Combine(t.Dir, "Kerosene.asi")) && File.Exists(Path.Combine(t.Dir, "ViceHook.dll"));
 

@@ -427,6 +427,15 @@ public static class LauncherActions
         }
         catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("[vodka] 换算 vodka 键位失败：") + ex.Message); }
 
+        // v1.33.8（用户 m34400）：玩家按界面写的 F5 没反应 —— Vodka 上 Kerosene 的 auto 会避开 F5-F10，
+        // 菜单键实际是 F4。每次启动前把 ini 的 menu_key 从 auto 落成 F4（重装 Kerosene 会被覆盖回 auto）。
+        try
+        {
+            var km = KeroseneTool.EnsureVodkaMenuKey(cfg);
+            if (km.Length > 0) Logger.Info("[vodka] " + km);
+        }
+        catch (Exception ex) { Logger.Warn("[vodka] 检查 Kerosene 菜单键失败：" + ex.Message); }
+
         DarnerGuard.EnsureTdr();
 
         try
