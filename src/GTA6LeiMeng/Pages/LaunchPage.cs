@@ -28,7 +28,9 @@ public sealed class LaunchPage : PageBase
 
     private const int HeroH = 130;   // v1.33.8：窗口按屏幕算高（用户 m33056 第 1 条），几块固定高度一起压，给日志腾地方
     private const int RightW = 320;
-    private const int HwH = 190;
+    // v1.33.8（用户 m33409 第 1 条）：硬件 5 行画到 y+181，190 的卡高会把性能条压在「硬盘」上，
+    // 卡加高到 228、性能条贴卡底（HwH-42 = 186），看起来就落回下方了。
+    private const int HwH = 228;
     private const int KeysH = 50;
 
     public LaunchPage(MainForm host) : base(host)

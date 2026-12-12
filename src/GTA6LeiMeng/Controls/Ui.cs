@@ -98,15 +98,18 @@ public class UiButton : Control
                 break;
         }
 
-        float iconW = IconKind == null ? 0 : 16;
+        // v1.33.8：IconKind 传空字符串等于「不要图标」（SyncWidth 早就按 IsNullOrEmpty 算宽度，
+        // 这里以前只判 null，空串会画出一个占位小方框）
+        bool hasIcon = !string.IsNullOrEmpty(IconKind);
+        float iconW = hasIcon ? 16 : 0;
         var sz = TextRenderer.MeasureText(Text, Font);
-        float contentW = iconW + (iconW > 0 && Text.Length > 0 ? 8 : 0) + sz.Width;
+        float contentW = iconW + (hasIcon && Text.Length > 0 ? 8 : 0) + sz.Width;
         float startX = (Width - contentW) / 2f;
 
-        if (IconKind != null)
-            Theme.Glyph(g, new RectangleF(startX, (Height - 16) / 2f, 16, 16), IconKind, textColor);
+        if (hasIcon)
+            Theme.Glyph(g, new RectangleF(startX, (Height - 16) / 2f, 16, 16), IconKind!, textColor);
 
-        var tr = new RectangleF(startX + iconW + (IconKind != null && Text.Length > 0 ? 8 : 0), 0, sz.Width + 2, Height);
+        var tr = new RectangleF(startX + iconW + (hasIcon && Text.Length > 0 ? 8 : 0), 0, sz.Width + 2, Height);
         Theme.DrawText(g, Text, Font, textColor, tr);
     }
 }

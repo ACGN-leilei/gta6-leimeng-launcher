@@ -45,6 +45,9 @@ public sealed class AppConfig
     /// <summary>v1.24.0：Foxhound 层的数据目录（存档、缓存都在这）。跟 FoxhoundDir 是两回事：那是程序目录。</summary>
     public string FoxhoundHome { get; set; } = @"E:\Foxhound-Data";
     /// <summary>v1.24.0：启动器「通用存档库」目录（各层共用的那一份）。空 = 用 启动器目录\saves-universal。</summary>
+    /// <summary>v1.33.8：修改器 / 联机工具的包目录覆盖（键 = 工具 Id，如 kerosene / menyoo），用户在「安装位置」里改。</summary>
+    public Dictionary<string, string> ToolHomes { get; set; } = new();
+
     public string SaveUniversalDir { get; set; } = "";
     /// <summary>启动方式：darner（默认）/ foxhound / revictory。v1.12.0 起去掉「自动（融合）」与 Mandy 层。</summary>
     // v1.33.8：默认启动方式改成 vodka（larp 的 skuza 分支，同机实测帧数更高）

@@ -53,7 +53,7 @@ public sealed class ContainerPage : PageBase
     private double _progress = -1;   // 0..1：当前下载/安装进度；<0 表示没有进行中的任务
     private int _installed;          // 上一次覆盖安装的文件数
     private readonly HashSet<int> _autoChecked = new();   // 已经自动查过更新的 tab（每个会话一次）
-    private const int BarH = 156;   // v1.33.8：更新条多一行「安装位置」（用户 m33056 第 6 条）
+    private const int BarH = 110;   // v1.33.8：安装位置并回第一行（用户 m33409 第 2 条）
 
     private ContainerPage(MainForm host, string title, string subtitle, Func<TabDef[]> factory) : base(host)
     {
@@ -85,6 +85,7 @@ public sealed class ContainerPage : PageBase
         _restore = new UiButton { Text = "还原上个版本", Style = UiButton.Kind.Ghost, IconKind = "undo", Height = 34, MinWidth = 104 };
         _restore.Click += (_, _) => RestorePrev();
         _restore.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) ShowRestore(); };
+        // v1.33.8：一行放五个按钮，内边距收窄，别把左边的层名/版本号挤掉（_pickDir 在下面才建，这里只放四个）
         foreach (var b in new[] { _check, _download, _history, _restore }) Controls.Add(b);
 
         // v1.31.0：添加层 / 删除层（靠右，跟页签同一行）
@@ -103,6 +104,13 @@ public sealed class ContainerPage : PageBase
         _pickDir = new UiButton { Text = "安装位置", Style = UiButton.Kind.Ghost, IconKind = "folder", Height = 34, MinWidth = 96 };
         _pickDir.Click += (_, _) => PickInstallDir();
         Controls.Add(_pickDir);
+        // v1.33.8（用户 m33409 第 2 条）：这五个按钮要挤在一行、还不能压住左边的层信息，
+        // 默认 PadH=44 太肥（合计 800+），压到 16 后合计约 540，1320 窗口下正好排在「当前 v…」右侧。
+        foreach (var b in new[] { _check, _download, _history, _restore, _pickDir })
+        {
+            b.PadH = 16;
+            b.MinWidth = 92;
+        }
     }
 
     public static ContainerPage CompatLayers(MainForm host) => new(host, "开源兼容层",
@@ -598,21 +606,15 @@ public sealed class ContainerPage : PageBase
         }
         _barTop = y + 46;
 
+        // v1.33.8（用户 m33409 第 2 条）：安装位置并进这一行，紧挨在「还原上个版本」左边
         int bx = Width - Pad - 16;
-        int restoreX = bx;
-        foreach (var b in new[] { _download, _check, _history, _restore })
+        foreach (var b in new[] { _download, _check, _history, _restore, _pickDir })
         {
             b.SyncWidth();
             bx -= b.Width;
             b.SetBounds(bx, _barTop + 24, b.Width, 34);
-            if (b == _restore) restoreX = bx;
             bx -= 8;
         }
-
-        // v1.33.8：安装位置从页面左上角挪到「还原上个版本」正下面（用户 m33056 第 6 条）——
-        // 原来只在构造函数里建了控件、从没 SetBounds，一直浮在 (0,0) 压着页标题。
-        _pickDir.SyncWidth();
-        _pickDir.SetBounds(restoreX, _barTop + 24 + 34 + 8, _pickDir.Width, 34);
 
         int bodyTop = _barTop + BarH + 8;
         _body.SetBounds(Pad, bodyTop, Width - Pad * 2, Math.Max(120, Height - bodyTop - 8));

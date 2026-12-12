@@ -36,10 +36,11 @@ public sealed class MainForm : Form
         // 左边内容区至少留 620，1240x800 时按钮行（4 个按钮约 540px）、日志卡和右卡都不会挤在一起。
         var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1320, 880);
         // v1.33.8：贴左上摆（居中在带缩放的屏上会把右卡顶出屏幕，用户 m33056 第 1 条反馈的就是这个）
-        int winW = Math.Min(1240, wa.Width - 80);
-        int winH = Math.Min(800, wa.Height - 60);
+        // v1.33.8（用户 m33409 第 1 条）：再放大一档 —— 1320x900，右侧卡、日志卡、按钮行都宽松
+        int winW = Math.Min(1320, wa.Width - 80);
+        int winH = Math.Min(900, wa.Height - 60);
         ClientSize = new Size(winW, winH);
-        MinimumSize = new Size(Math.Min(1100, wa.Width - 80), Math.Min(720, wa.Height - 60));
+        MinimumSize = new Size(Math.Min(1160, wa.Width - 80), Math.Min(780, wa.Height - 60));
         Location = new Point(wa.X + 20, wa.Y + 10);
         DoubleBuffered = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);

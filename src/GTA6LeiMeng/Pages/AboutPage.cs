@@ -415,6 +415,52 @@ public sealed class AboutPage : PageBase
             y += ((layers.Count + 1) / 2) * cellGap + 2;
         }
 
+        // v1.33.8（用户 m33409 第 4 条）：兼容层下面接「内置修改器」—— 版本 / 目录 / 状态，版式同兼容层。
+        {
+            y += 16;
+            Theme.DrawText(g, "内置修改器", Theme.Font(11f, true), Theme.Text, new RectangleF(Pad, y, 300, 24));
+            Theme.DrawText(g, "随启动器分发或装进各层 mods · 与兼容层同源", Theme.Font(7.8f), Theme.Mute,
+                new RectangleF(Pad + 190, y + 4, 420, 20));
+            y += 32;
+
+            var mods = new System.Collections.Generic.List<(string name, string repo, string ver, string dir, string state, bool ok)>
+            {
+                // Darner 修改器 = 随启动器分发的雷萌桥 + 作弊菜单，由 ModInjector 部署到 Darner 的 mods
+                ("Darner 修改器", "内置 · 雷萌桥 + 作弊菜单", "v" + AppPaths.LauncherVersion, ModInjector.ModsRoot,
+                    File.Exists(ModInjector.HostInMods) ? I18n.T("已注入 Darner") : I18n.T("待启用"),
+                    File.Exists(ModInjector.HostInMods)),
+            };
+            foreach (var tool in ToolCatalog.Tools)
+            {
+                string home = tool.ResolveHome(cfg);
+                string mver = string.IsNullOrWhiteSpace(tool.InstalledVersion) ? tool.LatestLocalTag() : tool.InstalledVersion;
+                int onCount = tool.OnLayers(cfg).Count;
+                int targetCount = tool.Targets(cfg).Count;
+                string state = onCount > 0
+                    ? I18n.F("已装 {0}/{1} 层", (onCount), (targetCount))
+                    : mver.Length > 0 ? I18n.T("本地有包") : I18n.T("未安装");
+                mods.Add((tool.Title, tool.Repo, mver, home, state, onCount > 0));
+            }
+
+            float mw = (Width - Pad * 2 - 12) / 2f;
+            const int mH = 66, mGap = 68;
+            for (int mi = 0; mi < mods.Count; mi++)
+            {
+                var m = mods[mi];
+                var r2 = new RectangleF(Pad + (mi % 2) * (mw + 12), y + (mi / 2) * mGap, mw, mH);
+                Theme.FillRound(g, r2, 12, Color.FromArgb(120, Theme.Panel));
+                Theme.DrawText(g, m.name, Theme.Font(9.5f, true), Theme.Text, new RectangleF(r2.X + 14, r2.Y + 8, r2.Width - 118, 20));
+                Theme.DrawText(g, m.state, Theme.Font(8.6f, true), m.ok ? Theme.Ok : Theme.Warn,
+                    new RectangleF(r2.Right - 116, r2.Y + 8, 102, 18), StringAlignment.Far);
+                Theme.DrawText(g, m.ver.Length > 0 ? m.ver : "未标注", Theme.Font(8.2f), Theme.Dim,
+                    new RectangleF(r2.X + 14, r2.Y + 28, 150, 16));
+                Theme.DrawText(g, m.repo, Theme.Font(7.8f), Theme.Mute, new RectangleF(r2.X + 166, r2.Y + 28, r2.Width - 180, 16));
+                Theme.DrawText(g, HardwareInfo.Fit(m.dir, Theme.Font(7.4f), r2.Width - 28), Theme.Font(7.4f), Theme.Mute,
+                    new RectangleF(r2.X + 14, r2.Y + 46, r2.Width - 28, 16));
+            }
+            y += ((mods.Count + 1) / 2) * mGap;
+        }
+
         // v1.32.0：界面语言标签（下拉本身是原生控件，挂在上面）
         Theme.DrawText(g, "界面语言", Theme.Font(8.5f), Theme.Dim,
             new RectangleF(Width - Pad - 344, ContentTop - 82, 138, 32));

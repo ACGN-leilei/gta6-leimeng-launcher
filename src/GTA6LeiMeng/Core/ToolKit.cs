@@ -89,6 +89,20 @@ public abstract class ToolBase
     public abstract string Repo { get; }
     /// <summary>本机留存目录（放各版本解压包与备份）。</summary>
     public abstract string Home { get; }
+
+    // v1.33.8：用户在「安装位置」里改过的包目录（用户 m33409 第 3 条）；空 = 用默认 Home。
+    private string _homeOverride = "";
+
+    /// <summary>实际生效的包目录：改过安装位置就用新的。</summary>
+    public string HomePath => _homeOverride.Length > 0 ? _homeOverride : Home;
+
+    /// <summary>用之前先调一次，把配置里保存的安装位置装进来。</summary>
+    public string ResolveHome(AppConfig cfg)
+    {
+        var v = cfg.ToolHomes != null && cfg.ToolHomes.TryGetValue(Id, out var d) ? d : "";
+        _homeOverride = string.IsNullOrWhiteSpace(v) ? "" : v;
+        return HomePath;
+    }
     /// <summary>包内变体目录名；单包工具返回一个空串。</summary>
     public abstract string[] Variants { get; }
     public abstract string VariantOf(ToolTarget t);
@@ -163,7 +177,7 @@ public abstract class ToolBase
         else names.Add(tag.Substring(1));
         foreach (var n in names)
         {
-            var p = Path.Combine(Home, n);
+            var p = Path.Combine(HomePath, n);
             if (variant.Length > 0) p = Path.Combine(p, variant);
             if (HasFiles(p)) return p;
         }
@@ -186,8 +200,8 @@ public abstract class ToolBase
     {
         try
         {
-            if (!Directory.Exists(Home)) return "";
-            return Directory.GetDirectories(Home)
+            if (!Directory.Exists(HomePath)) return "";
+            return Directory.GetDirectories(HomePath)
                 .Select(Path.GetFileName)
                 .Where(n => !string.IsNullOrEmpty(n) && n!.StartsWith("v", StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(n => n, StringComparer.OrdinalIgnoreCase)
@@ -203,7 +217,7 @@ public abstract class ToolBase
         if (need.Count == 0) return (true, "");
 
         // v1.33.5：先凭随 exe 分发的离线包补齐，补不上的才联网
-        var home = Path.Combine(Home, tag);
+        var home = Path.Combine(HomePath, tag);
         foreach (var v in need.ToList())
         {
             var off = OfflineVariant(v);
@@ -230,7 +244,7 @@ public abstract class ToolBase
 
         // v1.33.6：以前这里先建目录，下载一失败就留下空壳，下次被当成「已下载」——
         // Menyoo 的 v3.5.0 空目录就是这么来的，点更新一路「成功」但包里什么都没有。
-        var dest = Path.Combine(Home, rel.Tag);
+        var dest = Path.Combine(HomePath, rel.Tag);
         int got = 0;
         foreach (var a in rel.Assets.Where(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)))
         {
@@ -273,7 +287,7 @@ public abstract class ToolBase
     {
         var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
         var ver = string.IsNullOrWhiteSpace(InstalledVersion) ? "unknown" : InstalledVersion;
-        var dir = Path.Combine(Home, "_backup", ver + "-" + stamp);
+        var dir = Path.Combine(HomePath, "_backup", ver + "-" + stamp);
         var layers = new List<string>();
         try
         {

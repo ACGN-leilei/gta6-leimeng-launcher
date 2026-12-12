@@ -21,7 +21,8 @@ internal sealed class ToolCard : Control
     private readonly MainForm _host;
     private readonly ToolBase _tool;
     private readonly List<Row> _rows = new();
-    private readonly UiButton _check, _download, _history, _restore;
+    private readonly UiButton _pickDir, _check, _download, _history, _restore;
+    private float _btnLeft;   // v1.33.8：按钮组左边界，OnPaint 用它算标题可用宽度
     private Upd _state = Upd.Unknown;
     private string _latest = "";
     private string _status = "";
@@ -45,6 +46,9 @@ internal sealed class ToolCard : Control
             Controls.Add(b);
         }
 
+        // v1.33.8（用户 m33409 第 3 条）：检查更新左边加「安装位置」，改这个工具的包目录
+        _pickDir = new UiButton { Text = "安装位置", Style = UiButton.Kind.Ghost, IconKind = "folder", Height = 34, MinWidth = 96 };
+        _pickDir.Click += (_, _) => PickDir();
         _check = new UiButton { Text = "检查更新", Style = UiButton.Kind.Soft, IconKind = "refresh", Height = 34, MinWidth = 104 };
         _check.Click += (_, _) => CheckUpdate();
         _download = new UiButton { Text = "立即更新", Style = UiButton.Kind.Ghost, IconKind = "download", Height = 34, MinWidth = 104 };
@@ -53,7 +57,15 @@ internal sealed class ToolCard : Control
         _history.Click += (_, _) => ShowHistory();
         _restore = new UiButton { Text = "还原上个版本", Style = UiButton.Kind.Ghost, IconKind = "undo", Height = 34, MinWidth = 104 };
         _restore.Click += (_, _) => RestorePrev();
-        foreach (var b in new[] { _check, _download, _history, _restore }) Controls.Add(b);
+        // v1.33.8：5 个按钮要挤在一行且不盖住标题，默认 PadH=44 太肥，压到 16
+        foreach (var b in new[] { _pickDir, _check, _download, _history, _restore })
+        {
+            b.PadH = 16;
+            b.MinWidth = 88;
+            // 去图标：卡片里一行放五个按钮，图标每个占 28 px，去掉后标题才有位置（用户 m33409 第 3 条）
+            b.IconKind = "";
+            Controls.Add(b);
+        }
 
         SyncButtons();
         RefreshRows();
@@ -104,7 +116,7 @@ internal sealed class ToolCard : Control
             Upd.Newer => UiButton.Kind.Primary,
             _ => UiButton.Kind.Soft
         };
-        foreach (var b in new[] { _check, _download, _history, _restore })
+        foreach (var b in new[] { _pickDir, _check, _download, _history, _restore })
         {
             b.Enabled = !_busy;
             b.SyncWidth();
@@ -117,13 +129,14 @@ internal sealed class ToolCard : Control
     {
         base.OnResize(e);
         int right = Width - 20;
-        for (int i = 3; i >= 0; i--)
+        for (int i = 4; i >= 0; i--)
         {
-            var b = new[] { _check, _download, _history, _restore }[i];
+            var b = new[] { _pickDir, _check, _download, _history, _restore }[i];
             b.SyncWidth();
             b.SetBounds(right - b.Width, 22, b.Width, 34);
             right -= b.Width + 8;
         }
+        _btnLeft = right + 8;
         for (int i = 0; i < _rows.Count; i++)
             _rows[i].Btn.SetBounds(Width - 20 - 96, 112 + i * 54 + 11, 96, 32);
     }
@@ -144,7 +157,10 @@ internal sealed class ToolCard : Control
         Theme.FillRound(g, icon, 14, anyOn ? Color.FromArgb(56, Theme.Accent) : Theme.PanelHover);
         Theme.Glyph(g, RectangleF.Inflate(icon, -13, -13), _tool.Id == "menyoo" ? "cloud" : "sliders", anyOn ? Theme.Accent : Theme.Dim);
 
-        float tx = 84, tw = Math.Max(160, Width - 84 - 470);
+        // v1.33.8（用户 m33409 第 3 条）：标题宽度按按钮组实测总宽算，别再写死 590 —— 5 个按钮时会把标题盖住
+        float btnW = 0;
+        foreach (var bb in new[] { _pickDir, _check, _download, _history, _restore }) btnW += bb.Width + 8;
+        float tx = 84, tw = Math.Max(120, Width - 20 - btnW - 84 - 12);
         Theme.DrawText(g, _tool.Title, Theme.Font(13f, true), Theme.Text, new RectangleF(tx, 18, tw, 26));
         var sub = I18n.F("{0} · {1} · 已装 {2}/{3} 层", (_tool.Repo), (VerText()), (onCount), (_rows.Count));
         Theme.DrawText(g, sub, Theme.Font(8.5f), Theme.Mute, new RectangleF(tx, 44, tw, 20));
@@ -183,7 +199,7 @@ internal sealed class ToolCard : Control
         var f2 = FootText2();
         if (f2.Length > 0)
             Theme.DrawText(g, f2, Theme.Font(8.4f), Theme.Mute, new RectangleF(24, fy + 18, Width - 48, 20));
-        Theme.DrawText(g, I18n.F("包目录 {0}", (_tool.Home)), Theme.Font(8f), Color.FromArgb(150, Theme.Mute), new RectangleF(24, fy + (f2.Length > 0 ? 38 : 22), Width - 48, 20));
+        Theme.DrawText(g, I18n.F("包目录 {0}", (_tool.ResolveHome(_host.Config))), Theme.Font(8f), Color.FromArgb(150, Theme.Mute), new RectangleF(24, fy + (f2.Length > 0 ? 38 : 22), Width - 48, 20));
     }
 
     /// <summary>v1.33.3-hotfix：热键以各层 ini 里的实际值为准，不写死。</summary>
@@ -204,8 +220,31 @@ internal sealed class ToolCard : Control
         return "";
     }
 
+    /// <summary>v1.33.8（用户 m33409 第 3 条）：安装位置 —— 改这个修改器的包目录（各版本解压包与备份放这里）。</summary>
+    private void PickDir()
+    {
+        string cur = _tool.ResolveHome(_host.Config);
+        using var dlg = new FolderBrowserDialog
+        {
+            Description = I18n.F("选择 {0} 的安装位置（解压包与备份都放这里）", (TitleText())),
+            SelectedPath = Directory.Exists(cur) ? cur : "",
+            ShowNewFolderButton = true,
+        };
+        var owner = FindForm();
+        if ((owner != null ? dlg.ShowDialog(owner) : dlg.ShowDialog()) != DialogResult.OK) return;
+        if (dlg.SelectedPath.Length == 0) return;
+        _host.Config.ToolHomes[_tool.Id] = dlg.SelectedPath;
+        _host.Config.Save();
+        _tool.ResolveHome(_host.Config);
+        _status = I18n.F("安装位置已改到 {0}", (dlg.SelectedPath));
+        Logger.Info(I18n.F("{0}：安装位置改为 {1}", (TitleText()), (dlg.SelectedPath)));
+        Invalidate();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     private string VerText()
     {
+        _tool.ResolveHome(_host.Config);
         var v = string.IsNullOrWhiteSpace(_tool.InstalledVersion) ? _tool.LatestLocalTag() : _tool.InstalledVersion;
         if (string.IsNullOrWhiteSpace(v)) return I18n.T("未装");
         return v + (_tool.OnLayers(_host.Config).Count == 0 ? I18n.T(" · 本地有包") : "");
@@ -217,6 +256,7 @@ internal sealed class ToolCard : Control
     {
         if (_busy) return;
         var cfg = _host.Config;
+        _tool.ResolveHome(cfg);
         if (_tool.IsOn(t))
         {
             if (MessageBox.Show(this, I18n.F("关闭 {0} 上的 {1}？\n\n只删这个工具自己的文件（{2}），层本体和存档不动。", (t.Layer), (TitleText()), (t.Dir)),
@@ -347,7 +387,7 @@ internal sealed class ToolCard : Control
             return;
         }
         if (MessageBox.Show(this, I18n.F("把 {0} 更新到 {1}？\n\n会先把现在这份备份到 {2}\\_backup，再覆盖 {3} 个兼容层。",
-                (TitleText()), (_latest), (_tool.Home), (targets.Count)),
+                (TitleText()), (_latest), (_tool.ResolveHome(_host.Config)), (targets.Count)),
                 TitleText() + I18n.T(" · 立即更新"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
         _busy = true;
@@ -381,7 +421,7 @@ internal sealed class ToolCard : Control
                 _status = I18n.T("下载失败：") + fmsg;
                 Logger.Warn(I18n.F("{0}：下载 {1} 失败（{2}）", (TitleText()), (_latest), (fmsg)));
                 MessageBox.Show(this, _status + I18n.F("\n\n网络到 GitHub 太慢或不通时，可以自己下载：\n{0}\n解压后放进 {1}，再点「开启」。",
-                        ("https://github.com/" + _tool.Repo + "/releases"), (_tool.Home)),
+                        ("https://github.com/" + _tool.Repo + "/releases"), (_tool.ResolveHome(_host.Config))),
                     TitleText(), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
