@@ -301,12 +301,21 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 
 ## 下载
 
-| 包 | 大小 | SHA-256 |
-| --- | --- | --- |
+| 文件 | 大小 | 字节 | SHA-256 |
+| --- | --- | --- | --- |
+| GTA6LeiMengLauncher-v1.34.0-win-x64-standalone-single.exe | 100.9 MB | 105818162 | 41503cbc052842b01094c5b939da75476e45f9bffe18c3777ad632684f7fbc24 |
 | GTA6LeiMengLauncher-v1.34.0-win-x64-standalone.zip | 99.2 MB | 103982870 | 5e4dc23fdcadcfdf65a0701df0cda3e7b24f9b34f03fa13e5331b1a09ba70048 |
 | GTA6LeiMengLauncher-v1.34.0-win-x64-fx.zip | 38.2 MB | 40103547 | 4773f4e1c99cd330dc9a40489d88bdcaab00550d85c763ee2758707cc3b6c11d |
+| GTA6LeiMengLauncher-v1.34.0-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
-standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
+三种装法怎么选：
+
+- **最省事**：`...-standalone-single.exe` —— 自包含单文件，双击直接跑，不用装 .NET、不用解压（100.9 MB）。首次启动会把它自己解到 %TEMP%\.net 下，冷启动比目录形态慢 2-4 秒。
+- **目录形态**：`...-standalone.zip` —— 自带 .NET，解压双击即用；自更新检测到整目录时会继续走这份（99.2 MB）。
+- **最小体积**：`...-fx.zip` —— 单文件但依赖 .NET 8 Desktop Runtime，装过 .NET 的机器上只有 38.2 MB。
+- **校验**：`...-SHA256SUMS.txt` —— 三个包的 sha256 清单，下完可以 `certutil -hashfile 文件名 SHA256`（Windows）或 `sha256sum -c` 比对。
+
+> 自更新的限制：单文件形态（`-fx.zip` 与 `-standalone-single.exe`）在自更新里都会被当成「单文件」，拿的是 fx 包 —— 也就是说用 single.exe 的玩家升级后会变成需要 .NET 的版本。想一直免 .NET，请用 `-standalone.zip` 整目录形态；或者升级提示出现时手动下新的 single.exe 覆盖。
 
 ## 升级注意
 

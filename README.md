@@ -59,10 +59,12 @@ GTA6蕾萌启动器.exe
 
 ## 下载与运行
 
-到 [Releases](../../releases) 下最新版，二选一：
+到 [Releases](../../releases) 下最新版，按需挑一个：
 
-- `GTA6LeiMengLauncher-v1.34.0-win-x64-standalone.zip` —— **推荐**，自带 .NET 运行时，解压双击即用（99.1 MB）
+- `GTA6LeiMengLauncher-v1.34.0-win-x64-standalone-single.exe` —— **最省事**，自包含单文件，双击直接跑（不用装 .NET、不用解压，100.9 MB）
+- `GTA6LeiMengLauncher-v1.34.0-win-x64-standalone.zip` —— 目录形态，自带 .NET 运行时，解压双击即用（99.2 MB）；**想长期免 .NET 就用这份**，自更新会跟着这个形态走
 - `GTA6LeiMengLauncher-v1.34.0-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（38.2 MB）
+- `GTA6LeiMengLauncher-v1.34.0-SHA256SUMS.txt` —— 三个包的 SHA-256 清单，下完可校验
 
 > 自更新会跟你**本机的装法**选包：整目录（目录里有 `GTA6蕾萌启动器.dll`）继续拿 standalone，单文件拿 fx。所以用 standalone 的玩家升级不会被换成「要装 .NET」的那份；反过来，如果已经卡在提示要 .NET，下 standalone 包整目录覆盖即可。
 
