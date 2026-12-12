@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.3（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.4（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -307,7 +307,7 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 |---|---|---|---|
 | 整目录（自带运行时） | 旁边有 启动器.dll / coreclr.dll / deps.json | -standalone.zip | 整包铺开 |
 | 框架依赖单文件（约 50 MB） | 单文件、体积 < 70 MB | -fx.zip | 只换 exe |
-| 自包含单文件（约 100 MB） | 单文件、体积 ≥ 70 MB | -standalone-single.exe | 只换 exe |
+| 自包含单文件（免 .NET） | 单文件、体积 ≥ 70 MB | -standalone-single.exe | 只换 exe |
 
 三点说明：
 
@@ -412,14 +412,30 @@ larp.exe 的官方帮助写着：Inspect or set NVIDIA's shader heap (driver set
 
 实测：`shots/v1434_backups.png`（5 份备份按时间倒序、每份都标出 N 个存档槽与来源层，选中项详情完整）。
 
+## 第二十二批：Vodka 的 F10 设置面板中文对照（版本 1.34.4 · 用户 m37232）
+
+用 Vodka 进游戏按 F10 弹出的是模拟器自带的设置面板，全英文。查下来改不了字：面板用内嵌位图字体，只有英文字形。
+
+| 实验 | 改法 | 结果 |
+|---|---|---|
+| 1 | 把 Frame-rate cap 换成「帧率上限」（同字节长度） | 面板该行画成 4 个方框 |
+| 2 | 换成全角「ＡＢＣ日」（12 字节） | 还是 4 个方框 |
+| 3 | 把字体候选表首项指到 MS Gothic 再写中文 | 面板外观与文字都没变 |
+
+结论：这条 overlay 的字形是编译进 exe 的，非 ASCII 字符没有字形可画。所以改成给中文对照 —— Vodka 页新增按钮：
+
+- 「F10 设置中文对照」按钮（Vodka 页按钮行最后一个）→ 弹出对照窗，列出面板 71 项的中文名 + 中文说明，外加面板操作键位（上下移动 / 左右翻页 / A 或回车改值 / B 或 Esc 关闭 / F10 收起）、顶部页签含义、右侧两列（当前值 / 生效方式 now · next start · now, resets）的含义。
+- vodka.exe 本身一个字都没改（未打补丁，文件仍是原始 27,332,096 B，sha256 de963401c671b865…），换目录或重装都不影响。
+- 英文界面下同一按钮给出英文原文对照。
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.3-win-x64-standalone-single.exe | 100.9 MB | 105820302 | f08a9e4e657b6fbf823dcb10ef8f614e1586356b862c0680eb039dfd0e47a6b0 |
-| GTA6LeiMengLauncher-v1.34.3-win-x64-standalone.zip | 99.2 MB | 103986211 | b3e79941cb7e59513fbb54ddc36a22ca8cce768efe3c0a1b56c5f2677f683a28 |
-| GTA6LeiMengLauncher-v1.34.3-win-x64-fx.zip | 38.2 MB | 40107742 | cb8dfd95df25a9fe069b0895a30b3550472fdcbf1c5d3e1ab9fb968a72d2cbbe |
-| GTA6LeiMengLauncher-v1.34.3-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.4-win-x64-standalone-single.exe | 100.9 MB | 105,827,338 | 4696a1a3eb7f48a3733874981f7d8b5ec7554ebcb61d31e5e4f4bdc98a9620d0 |
+| GTA6LeiMengLauncher-v1.34.4-win-x64-standalone.zip | 99.2 MB | 103,993,412 | 51345f14f2a4d1305755b0dff5c269d5b99e99cf4485c114b6c08a20065066c0 |
+| GTA6LeiMengLauncher-v1.34.4-win-x64-fx.zip | 38.3 MB | 40,113,633 | de32e80f11617dc12c6c032229a01f871d3753dd6b2f096f9fe9e48ce5f19f1f |
+| GTA6LeiMengLauncher-v1.34.4-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

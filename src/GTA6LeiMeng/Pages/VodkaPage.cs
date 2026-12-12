@@ -1,4 +1,4 @@
-using LeiMeng.Controls;
+﻿using LeiMeng.Controls;
 using LeiMeng.Core;
 
 namespace LeiMeng.Pages;
@@ -10,7 +10,7 @@ namespace LeiMeng.Pages;
 public sealed class VodkaPage : PageBase
 {
     private readonly UiTextBox _preview, _status;
-    private readonly UiButton _launch, _launcher, _save, _openDir, _openHome, _intro;
+    private readonly UiButton _launch, _launcher, _save, _openDir, _openHome, _intro, _f10;
 
     public VodkaPage(MainForm host) : base(host)
     {
@@ -43,7 +43,11 @@ public sealed class VodkaPage : PageBase
         _openDir.Click += (_, _) => LauncherActions.OpenFolder(Host.Config.VodkaDir);
         _openHome = new UiButton { Text = "数据目录", Style = UiButton.Kind.Ghost, IconKind = "folder", Height = 44 };
         _openHome.Click += (_, _) => LauncherActions.OpenFolder(Host.Config.VodkaHome);
-        foreach (var b in new[] { _launch, _launcher, _save, _intro, _openDir, _openHome }) Controls.Add(b);
+        // v1.34.4（用户 m37232）：F10 面板是模拟器自带的英文界面，overlay 字体只带英文字形（改成中文会画成方框），
+        // 改字这条路走不通，就把面板里每一项的中文名与说明列出来对照。
+        _f10 = new UiButton { Text = "F10 设置中文对照", Style = UiButton.Kind.Ghost, IconKind = "spark", Height = 44 };
+        _f10.Click += (_, _) => ShowSettingsDoc();
+        foreach (var b in new[] { _launch, _launcher, _save, _intro, _openDir, _openHome, _f10 }) Controls.Add(b);
     }
 
     protected override void OnResize(EventArgs e)
@@ -61,7 +65,7 @@ public sealed class VodkaPage : PageBase
         y += 44 + 12;
 
         int bx = Pad;
-        foreach (var btn in new[] { _launch, _launcher, _save, _intro, _openDir, _openHome })
+        foreach (var btn in new[] { _launch, _launcher, _save, _intro, _openDir, _openHome, _f10 })
         {
             btn.MinWidth = 110;
             btn.SyncWidth();
@@ -169,6 +173,16 @@ public sealed class VodkaPage : PageBase
         var (ok, msg, _) = LauncherActions.StartVodka(cfg);
         if (ok) { Logger.Ok(msg); Host.SetStatus(msg); }
         else { Logger.Error(msg); Host.SetStatus(msg); Host.Alert(LeiMeng.Core.I18n.T("Vodka 没能启动：\n") + msg); }
+    }
+
+    /// <summary>v1.34.4（用户 m37232）：把 F10 面板的每一项翻成中文列出来 —— 面板字体没有中文字形，改字不行。</summary>
+    private void ShowSettingsDoc()
+    {
+        using var dlg = new TextDialog(
+            I18n.T("Vodka 的 F10 设置面板 · 中文对照"),
+            I18n.T("面板是英文界面，字体没有中文字形 · 下面逐项给中文名和说明"),
+            VodkaSettingsDoc.Render());
+        dlg.ShowDialog(FindForm());
     }
 
     private void OpenLauncher()
