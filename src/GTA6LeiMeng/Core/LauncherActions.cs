@@ -322,6 +322,14 @@ public static class LauncherActions
         var title = Path.Combine(cfg.ResolvedGameDir(), AppPaths.GameExeName);
         var parts = new List<string> { "run", "\"" + title + "\"", "--execute" };
         if (cfg.VodkaSeriesS) { parts.Add("--console"); parts.Add("series-s"); }
+        // v1.33.8（用户 m34287）：跳过开场动画是「给游戏」的参数，必须放在 -- 之后；
+        // 之前只拼 --execute --console，vodka 启动器里勾的「跳过开场动画」根本传不进来，
+        // 所以进游戏照播开场。语法见 vodka README：run <EXE> --execute --console series-s -- <TITLE_ARGS>
+        if (!cfg.LarpIntro)
+        {
+            parts.Add("--");
+            parts.Add("-skipToIIS");
+        }
         return string.Join(" ", parts);
     }
 

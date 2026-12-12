@@ -10,7 +10,7 @@ namespace LeiMeng.Pages;
 public sealed class VodkaPage : PageBase
 {
     private readonly UiTextBox _preview, _status;
-    private readonly UiButton _launch, _launcher, _save, _openDir, _openHome;
+    private readonly UiButton _launch, _launcher, _save, _openDir, _openHome, _intro;
 
     public VodkaPage(MainForm host) : base(host)
     {
@@ -35,11 +35,15 @@ public sealed class VodkaPage : PageBase
         _launcher.Click += (_, _) => OpenLauncher();
         _save = new UiButton { Text = "保存参数", Style = UiButton.Kind.Ghost, IconKind = "check", Height = 44 };
         _save.Click += (_, _) => SaveAll(true);
+        // v1.33.8（用户 m34287）：跳过开场动画必须由启动器把 -skipToIIS 传给游戏（放在 -- 之后），
+        // vodka 启动器里勾了不顶用 —— 我们走的是命令行 run，不读它的界面设置。
+        _intro = new UiButton { Text = "开场动画", Style = UiButton.Kind.Ghost, Height = 44 };
+        _intro.Click += (_, _) => ToggleIntro();
         _openDir = new UiButton { Text = "程序目录", Style = UiButton.Kind.Ghost, IconKind = "folder", Height = 44 };
         _openDir.Click += (_, _) => LauncherActions.OpenFolder(Host.Config.VodkaDir);
         _openHome = new UiButton { Text = "数据目录", Style = UiButton.Kind.Ghost, IconKind = "folder", Height = 44 };
         _openHome.Click += (_, _) => LauncherActions.OpenFolder(Host.Config.VodkaHome);
-        foreach (var b in new[] { _launch, _launcher, _save, _openDir, _openHome }) Controls.Add(b);
+        foreach (var b in new[] { _launch, _launcher, _save, _intro, _openDir, _openHome }) Controls.Add(b);
     }
 
     protected override void OnResize(EventArgs e)
@@ -57,7 +61,7 @@ public sealed class VodkaPage : PageBase
         y += 44 + 12;
 
         int bx = Pad;
-        foreach (var btn in new[] { _launch, _launcher, _save, _openDir, _openHome })
+        foreach (var btn in new[] { _launch, _launcher, _save, _intro, _openDir, _openHome })
         {
             btn.MinWidth = 110;
             btn.SyncWidth();
@@ -124,7 +128,23 @@ public sealed class VodkaPage : PageBase
         var cfg = Host.Config;
         var parts = new List<string> { "vodka.exe", "run", "\"<游戏目录>\\" + AppPaths.GameExeName + "\"", "--execute" };
         if (cfg.VodkaSeriesS) { parts.Add("--console"); parts.Add("series-s"); }
+        if (!cfg.LarpIntro) { parts.Add("--"); parts.Add("-skipToIIS"); }
         _preview.Text = string.Join(" ", parts) + "   ·   " + cfg.VodkaDir;
+        _intro.Style = cfg.LarpIntro ? UiButton.Kind.Primary : UiButton.Kind.Ghost;
+        _intro.Text = cfg.LarpIntro ? LeiMeng.Core.I18n.T("开场：保留") : LeiMeng.Core.I18n.T("开场：跳过");
+    }
+
+    /// <summary>v1.33.8：开场动画开关（与「启动游戏吧」的「开场」按钮共用 LarpIntro，两层一致）。</summary>
+    private void ToggleIntro()
+    {
+        Host.Config.LarpIntro = !Host.Config.LarpIntro;
+        Host.Config.Save();
+        UpdatePreview();
+        var msg = Host.Config.LarpIntro
+            ? LeiMeng.Core.I18n.T("开场动画已开 · 下次启动会先播开场")
+            : LeiMeng.Core.I18n.T("开场动画已关 · 下次启动直接进游戏（已加到 -- 之后：-skipToIIS）");
+        Logger.Info(msg);
+        Host.SetStatus(msg);
     }
 
     /// <summary>键位以 Larp 为准：先刷 Larp 的 controls.ini，再换算进 Vodka 的 bindings.ini（打开页面时静默做一次）。</summary>

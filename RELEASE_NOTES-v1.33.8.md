@@ -109,12 +109,34 @@ INFO larp_hle::modules::gameinput::mnk: mouse and keyboard: on, as bindings.ini 
 
 larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（蹲下）、jump = X（近战）、crouch = SHIFT（奔跑）本来就是对的，问题只在往 Vodka 换算的那一步。
 
+## 第八批：Vodka 跳过开场动画（同一版本 1.33.8 · 用户 m34287）
+
+用户反馈：在 Vodka 自己的启动器里勾了「跳过开场动画」，从蕾萌启动器启动游戏照样播开场。
+
+**原因**：蕾萌启动器启动 Vodka 走的是命令行 vodka.exe run ...，不读 vodka 启动器界面的设置；而跳过开场是「给游戏」的参数 -skipToIIS，必须放在 -- 之后传给标题进程。之前只拼了 --execute --console series-s，所以勾了也没用。larp 层一直是这么传的（bin/launch.ps1 第 100-101 行），Vodka 层漏了。
+
+正确命令行：
+
+    vodka.exe run "<游戏目录>\game_scarlett_master.exe" --execute --console series-s -- -skipToIIS
+
+**改动**：
+
+- LauncherActions.VodkaArgs 在「保留开场动画」关掉时追加 -- -skipToIIS（与 larp 层共用同一个开关 LarpIntro，两层一致）。
+- Vodka 页新增「开场：跳过 / 开场：保留」按钮（点一下切换并写回配置），参数预览串同步显示实际会跑的命令。
+- 中文 / 英文词典补齐这三条新文案。
+
+**实测**：点「启动游戏」后抓到 vodka 进程的命令行是
+
+    "E:\Vodkaodka.exe" run "E:\GTA6.Xbox.v1.0.2.1-CYBERLEEK\game_scarlett_master.exe" --execute --console series-s -- -skipToIIS
+
+游戏正常进到「选择账户」界面，play.log 继续写帧记录 —— 参数被接受、启动没被破坏。Vodka 页截图里预览串与「开场：跳过」按钮与之一致。
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,960,011 B） | ac5609ed364a3d395ec7469441fca445f7d3bcd6d374bf41c4edc77b4f69811b |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,080,363 B） | 406fcd7a6e352a90fd54e51023dc114d807e7e30efee5f5e2a796f0364663311 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,960,448 B） | 8336ff7e302761fa8f55711d88d10dd64cf951e2e4941391ce167bb52136738f |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,080,925 B） | 97f4994d8f3c39f97009b31645e56f4adb8ce2c9242a4c89851fae3a98d25803 |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 
