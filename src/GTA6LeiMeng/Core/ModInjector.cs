@@ -139,7 +139,9 @@ public static class ModInjector
     /// 注意这不是注入 —— 注入（CreateRemoteThread）在 larp 上必 0x887A0004 闪退，走它的 loader 才没事。</summary>
     public static string LarpModsRoot(string larpDir) => Path.Combine(larpDir, "mods");
 
-    public static (bool ok, string message) DeployToLarp(string larpDir)
+    /// <summary>v1.33.8（用户 m34848）：externalWindow = 宿主不 hook D3D12/DXGI，菜单画在自己的窗口里。
+    /// Vodka 层必须开 —— 实测原生 overlay 一加载就 0x887A0005 / 0x887A002B 设备移除闪退。</summary>
+    public static (bool ok, string message) DeployToLarp(string larpDir, bool externalWindow = false)
     {
         if (string.IsNullOrWhiteSpace(larpDir)) return (false, LeiMeng.Core.I18n.T("larp 目录没填，装不了修改器"));
         if (!File.Exists(HostDll)) return (false, LeiMeng.Core.I18n.T("缺 ") + HostDll + LeiMeng.Core.I18n.T("，内置菜单装不上"));
@@ -157,7 +159,17 @@ public static class ModInjector
                 if (string.Equals(name, "gta6-mod-sdk.dll", StringComparison.OrdinalIgnoreCase)) continue;
                 File.Copy(dll, Path.Combine(sub, name), true); n++;
             }
-            return (true, LeiMeng.Core.I18n.T("已把蕾萌修改器装进 ") + root + "（宿主 + " + n + LeiMeng.Core.I18n.T(" 个 mod）· 游戏内按 F5 呼出"));
+            // v1.33.8（用户 m34848）：这个标记决定宿主 hook 不 hook D3D12。Vodka 层写它，Larp 层删它。
+            var flag = Path.Combine(sub, "external-window.txt");
+            try
+            {
+                if (externalWindow) File.WriteAllText(flag, "external-window\r\n1\r\n");
+                else if (File.Exists(flag)) File.Delete(flag);
+            }
+            catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("写 external-window.txt 失败：") + ex.Message); }
+            return (true, LeiMeng.Core.I18n.T("已把蕾萌修改器装进 ") + root + "（宿主 + " + n + LeiMeng.Core.I18n.T(" 个 mod") +
+                          LeiMeng.Core.I18n.T(externalWindow ? "，外部窗口模式：菜单在独立小窗里" : "，原生 overlay") +
+                          LeiMeng.Core.I18n.T("）· 游戏内按 F4 呼出"));
         }
         catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("装到 larp mods 失败：") + ex.Message); }
     }

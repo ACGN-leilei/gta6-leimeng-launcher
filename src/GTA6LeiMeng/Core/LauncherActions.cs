@@ -399,14 +399,12 @@ public static class LauncherActions
                    LeiMeng.Core.I18n.T("）· 先关掉再启动：两个实例会把 GPU 分掉"), null);
 
         var trainerDir = string.IsNullOrWhiteSpace(cfg.VodkaDir) ? VodkaHome(cfg) : cfg.VodkaDir;
-        if (cfg.LarpTrainer)
+        // v1.33.8（用户 m34848）：雷萌桥菜单按 F4 没反应 —— 真因是这一层压根没装过宿主。
+        // 以前 cfg.LarpTrainer 为 false 时这里反而调 RemoveFromLarp 把宿主删掉，所以「按 F4」根本没有菜单。
+        // 现在启动这一层时总是幂等部署宿主（宿主 dll 读 LEIMENG_MENU_KEY，启动器写 F4）。
         {
-            var (tok, tmsg) = ModInjector.DeployToLarp(trainerDir);
-            Logger.Write((tok ? "✓ " : "× ") + "[vodka] " + tmsg);
-        }
-        else
-        {
-            var (tok, tmsg) = ModInjector.RemoveFromLarp(trainerDir);
+            // Vodka 层必须走外部窗口模式：宿主 hook D3D12 会让这台机器的设备移除（0x887A0005 / 0x887A002B）
+            var (tok, tmsg) = ModInjector.DeployToLarp(trainerDir, externalWindow: true);
             Logger.Write((tok ? "✓ " : "× ") + "[vodka] " + tmsg);
         }
 
@@ -540,14 +538,11 @@ public static class LauncherActions
         // 关掉「装蕾萌修改器」时必须真的把文件撤走（删掉，删不掉就改名 .off），
         // 否则从「启动游戏吧」这条路启动时它照样被加载，开关等于没关。
         var trainerDir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
-        if (cfg.LarpTrainer)
+        // v1.33.8（用户 m34848）：雷萌桥菜单按 F4 没反应 —— 真因是这一层压根没装过宿主。
+        // 以前 cfg.LarpTrainer 为 false 时这里反而调 RemoveFromLarp 把宿主删掉，所以「按 F4」根本没有菜单。
+        // 现在启动这一层时总是幂等部署宿主（宿主 dll 读 LEIMENG_MENU_KEY，启动器写 F4）。
         {
             var (tok, tmsg) = ModInjector.DeployToLarp(trainerDir);
-            Logger.Write((tok ? "✓ " : "× ") + "[larp] " + tmsg);
-        }
-        else
-        {
-            var (tok, tmsg) = ModInjector.RemoveFromLarp(trainerDir);
             Logger.Write((tok ? "✓ " : "× ") + "[larp] " + tmsg);
         }
         // 进层前把「通用存档库」合并进来，换层不掉进度

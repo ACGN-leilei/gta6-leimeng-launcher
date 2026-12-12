@@ -205,12 +205,34 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 - 内置修改器页文案按层更新：雷萌桥 larp / vodka F4、Darner F5；Kerosene larp F5、vodka F3。
 - 实测：E:/Vodka/mods/Kerosene/settings.ini 的 menu_key 由上一版的 F4 自动纠正为 F3（启动日志「[vodka] Kerosene（Vodka 层）的菜单键原来是 F4，已落成 F3」）；重编 dll 内含 LEIMENG_MENU_KEY 字样，宿主随游戏加载（ViceHook.log 有 script registered）。
 
+## 第十二批：雷萌桥菜单按 F4 真能用（同一版本 1.33.8 · 用户 m34848）
+
+反馈：Vodka 的蕾萌桥菜单按 F4 没反应，Larp 的蕾萌桥菜单按 F4 也没反应。
+
+两个真因：
+
+1. **这两层从来没装过宿主。** E:/Larp/mods 与 E:/Vodka/mods 里只有 Kerosene 与 ViceHook.dll，没有 gta6-mod-sdk.dll —— 没有宿主就没有雷萌桥菜单，按什么键都不会有反应。更糟的是启动器原来在 LarpTrainer 为 false（本机配置就是 false）时会调 RemoveFromLarp 把宿主删掉，所以手动拷进去的也会消失。
+2. **Vodka 层不能挂原生 overlay。** 宿主默认 hook D3D12/DXGI，Vodka 层一加载就设备移除闪退，crashes.log 原文：host GPU failure: a host command list did not reset (0x887A0005); device removed: 0x887A002B。
+
+改法：
+
+- 启动 larp / vodka 时**总是**幂等部署宿主（宿主 + gta6-mod-sdk\ 子目录里的雷萌桥），不再因为某个开关是 false 就删。
+- Vodka 层写 external-window.txt 让宿主走**外部窗口模式**：不 hook D3D12，菜单画在自己的小窗里（不进游戏画面，但绝不会闪退）；Larp 层保持原生 overlay，菜单直接画在游戏画面上。
+- 两层的呼出键都是 **F4**（宿主读启动器下发的 LEIMENG_MENU_KEY=F4）。
+
+实测（截图在仓库外 shots\）：
+
+| 层 | 模式 | 结果 |
+|---|---|---|
+| Larp | 原生 overlay | 进世界后按 F4，游戏画面右侧弹出「作弊菜单 01·同步状态 … 17·天气切换」，37 fps 正常 |
+| Vodka | 外部窗口 | 进世界后按 F4，独立的 gta6-mod-sdk 小窗弹出同一份菜单，游戏停在 60 fps 不崩 |
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | 99.2 MB | 103969445 | bb80349e1ae764f1662984c263e0e5a7321b8a5062d662962089232ee579491f |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | 38.2 MB | 40088790 | 938d7e1d0d11bc7a912363df40fc00753774864b363515e6aef79597a665c788 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | 99.2 MB | 103969789 | e9e4e50415f0587dffe59d3fc6a5b6aa713df179b9ad1fdae300eae7d116da32 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | 38.2 MB | 40089054 | 1a933027a156af5c7a8ba8810cd4693b57196a3e19b1b90663d72d0ea77d656e |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 

@@ -193,8 +193,8 @@ public sealed class TrainerPage : PageBase
                 it.Font = new Font(it.Font, FontStyle.Bold);
             menu.Items.Add(it);
         }
-        Add("larp", LeiMeng.Core.I18n.T("larp · 装进 mods\\ 目录（原生启动后按 F4）"));
-        Add("vodka", LeiMeng.Core.I18n.T("vodka · 装进 mods\\ 目录（原生启动后按 F4 —— 雷萌桥菜单；Kerosene 是 F3，F5 被 Vodka 自己的功能占了）"));
+        Add("larp", LeiMeng.Core.I18n.T("larp · 装进 mods\\ 目录（启动器每次起 larp 都会装好 · 进世界按 F4，菜单画在游戏画面里）"));
+        Add("vodka", LeiMeng.Core.I18n.T("vodka · 装进 mods\\ 目录（进世界按 F4 —— 菜单在独立小窗（Vodka 层不 hook D3D12，否则设备移除闪退）；Kerosene 是 F3）"));
         Add("Darner", LeiMeng.Core.I18n.T("Darner · 注入正在运行的 darner.exe"));
         // v1.31.0：用户自己加的层 —— 有 mods\ 加载器的按 larp 的方式装进去
         foreach (var l in LayerStore.All()) Add(l.Name, LeiMeng.Core.I18n.F("{0} · 装进 mods\\ 目录（原生启动后按 F5）", (l.Name)));
