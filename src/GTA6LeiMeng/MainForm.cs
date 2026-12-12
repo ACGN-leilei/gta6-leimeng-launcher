@@ -32,12 +32,15 @@ public sealed class MainForm : Form
         Text = I18n.T("GTA6 蕾萌启动器");
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
-        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1240, 820);
-        int winW = Math.Min(1240, wa.Width - 40);
-        int winH = Math.Min(820, wa.Height - 80);
+        // v1.33.8：按页面按钮排版调窗口比例（用户 m33056 第 1 条）—— 右侧卡 320 固定、
+        // 左边内容区至少留 620，1240x800 时按钮行（4 个按钮约 540px）、日志卡和右卡都不会挤在一起。
+        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1320, 880);
+        // v1.33.8：贴左上摆（居中在带缩放的屏上会把右卡顶出屏幕，用户 m33056 第 1 条反馈的就是这个）
+        int winW = Math.Min(1240, wa.Width - 80);
+        int winH = Math.Min(800, wa.Height - 60);
         ClientSize = new Size(winW, winH);
-        MinimumSize = new Size(Math.Min(1000, wa.Width - 40), Math.Min(680, wa.Height - 80));
-        Location = new Point(wa.X + (wa.Width - winW) / 2, wa.Y + (wa.Height - winH) / 2);
+        MinimumSize = new Size(Math.Min(1100, wa.Width - 80), Math.Min(720, wa.Height - 60));
+        Location = new Point(wa.X + 20, wa.Y + 10);
         DoubleBuffered = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         BackColor = Theme.Bg;

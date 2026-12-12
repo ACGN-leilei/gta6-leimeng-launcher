@@ -9,7 +9,6 @@ public sealed class LaunchPage : PageBase
     private readonly HeroBanner _hero;
     private readonly UiButton _boot, _detect, _editKeys, _refreshHw;
     private readonly UiButton _full;          // v1.8.4 全屏开关（v1.9.0 删掉帧率开关）
-    private readonly UiButton _manual;        // v1.33.8：手动选游戏目录（自动搜不到时用）
     private readonly UiButton _intro;         // v1.29.0 开场动画开关（默认关 = 跳过开场直接进游戏）
     private readonly UiCombo _mode;
     private readonly TextBox _log;
@@ -27,10 +26,10 @@ public sealed class LaunchPage : PageBase
     private static readonly Dictionary<string, string> ModeByName =
         AutoBoot.Choices.ToDictionary(c => c.name, c => c.mode);
 
-    private const int HeroH = 168;
+    private const int HeroH = 130;   // v1.33.8：窗口按屏幕算高（用户 m33056 第 1 条），几块固定高度一起压，给日志腾地方
     private const int RightW = 320;
-    private const int HwH = 214;
-    private const int KeysH = 62;
+    private const int HwH = 190;
+    private const int KeysH = 50;
 
     public LaunchPage(MainForm host) : base(host)
     {
@@ -45,12 +44,23 @@ public sealed class LaunchPage : PageBase
         Controls.Add(_boot);
 
         _detect = new UiButton { Text = "重新识别目录", Style = UiButton.Kind.Soft, IconKind = "refresh", Height = 44 };
+        // v1.33.8：自动识别成功就照旧；没找到（或找到的目录不像游戏目录）就直接转手动选择，
+        // 按用户 m33056 第 2 条，页面上不再单独放「手动选择」按钮。
         _detect.Click += (_, _) =>
         {
-            Host.Config.GameDir = GameLocator.Detect();
-            Host.Config.Save();
-            Logger.Info(LeiMeng.Core.I18n.T("重新识别游戏目录：") + (Host.Config.GameDir.Length > 0 ? Host.Config.GameDir : LeiMeng.Core.I18n.T("未找到")));
-            RefreshData();
+            var found = GameLocator.Detect();
+            if (GameLocator.LooksLikeGame(found))
+            {
+                Host.Config.GameDir = found;
+                Host.Config.Save();
+                Logger.Info(LeiMeng.Core.I18n.T("重新识别游戏目录：") + found);
+                RefreshData();
+                return;
+            }
+            Logger.Warn(LeiMeng.Core.I18n.T("自动识别没找到游戏目录，转手动选择"));
+            Host.SetStatus(LeiMeng.Core.I18n.T("自动识别没找到游戏目录 · 请手动选一个"));
+            Host.Alert(LeiMeng.Core.I18n.T("自动识别没在常见位置找到 GTA6 游戏目录。\n\n接下来会打开文件夹选择框，选中那个放着 ") + AppPaths.GameExeName + LeiMeng.Core.I18n.T(" 的文件夹就行。"));
+            PickGameDir();
         };
         Controls.Add(_detect);
 
@@ -65,11 +75,6 @@ public sealed class LaunchPage : PageBase
         _intro = new UiButton { Text = "开场", Style = UiButton.Kind.Ghost, Height = 44, MinWidth = 84 };
         _intro.Click += (_, _) => ToggleIntro();
         Controls.Add(_intro);
-
-        // v1.33.8：玩家反馈自动搜不到游戏目录，又没有手动选择的地方 —— 补一个
-        _manual = new UiButton { Text = "手动选择", Style = UiButton.Kind.Ghost, IconKind = "folder", Height = 44, MinWidth = 96 };
-        _manual.Click += (_, _) => PickGameDir();
-        Controls.Add(_manual);
 
 
 
@@ -220,6 +225,9 @@ public sealed class LaunchPage : PageBase
         var looks = GameLocator.LooksLikeGame(dlg.SelectedPath);
         Logger.Info(LeiMeng.Core.I18n.T("[目录] 手动选定游戏目录：") + dlg.SelectedPath + (looks ? " · 已识别" : " · 没看到 " + AppPaths.GameExeName));
         Host.SetStatus(looks ? LeiMeng.Core.I18n.T("游戏目录已识别 · ") + dlg.SelectedPath : LeiMeng.Core.I18n.T("目录里没找到游戏 exe，确认一下：") + dlg.SelectedPath);
+        if (!looks)
+            Host.Alert(LeiMeng.Core.I18n.T("这个目录里没看到 ") + AppPaths.GameExeName + LeiMeng.Core.I18n.T("：\n") + dlg.SelectedPath
+                + LeiMeng.Core.I18n.T("\n\n如果这是游戏的上一级文件夹，请再往里选一层（放 exe 的那个目录）。"));
         RefreshData();
     }
 
@@ -249,11 +257,9 @@ public sealed class LaunchPage : PageBase
 
         // v1.29.0：开场按钮跟在全屏右边
         _intro.SyncWidth();
-        _intro.SetBounds(_full.Right + 10, BtnY, _intro.Width, 44);
-
-        // v1.33.8：手动选择目录
-        _manual.SyncWidth();
-        _manual.SetBounds(_intro.Right + 8, BtnY, _manual.Width, 44);
+        // v1.33.8：窗口窄的时候「开场」可能压到右卡上 —— 让它缩到最小宽度先顶住，实在不行才藏
+        if (_full.Right + 10 + _intro.MinWidth > Pad + heroW - 4) _intro.Visible = false;
+        else { _intro.Visible = true; _intro.SetBounds(_full.Right + 10, BtnY, Math.Min(_intro.Width, Pad + heroW - 4 - _full.Right - 10), 44); }
 
         _refreshHw.SyncWidth();
         _refreshHw.SetBounds(Pad + heroW - _refreshHw.Width - 16, HwY + 9, _refreshHw.Width, 28);
@@ -327,7 +333,7 @@ public sealed class LaunchPage : PageBase
         _compatOk = installed.Count;
         _compatLine = installed.Count == 0
             ? LeiMeng.Core.I18n.T("还没有装兼容层 · 去「开源兼容层」页装一个")
-            : string.Join(" · ", installed.Take(4)) + (installed.Count > 4 ? LeiMeng.Core.I18n.F(" 等 {0} 层", installed.Count) : "");
+            : string.Join(" · ", installed);   // v1.33.8：全部列出来，绘制时按宽度折行（用户 m33056 第 4 条）
         _perf = PerfVerdict.Evaluate(_hw, AutoBoot.GpuPrimary, InstalledModes());
         _hero.GameDir = game;
         _hero.Version = _ver.Version;
@@ -497,13 +503,16 @@ public sealed class LaunchPage : PageBase
         Theme.FillRound(g, perf, 10, Color.FromArgb(36, _perf.Ok ? Theme.Accent : Theme.Err));
         Theme.StrokeRound(g, perf, 10, Color.FromArgb(90, _perf.Ok ? Theme.Accent : Theme.Err));
         Theme.Glyph(g, new RectangleF(perf.X + 10, perf.Y + 9, 16, 16), _perf.Ok ? "check" : "info", _perf.Color, 1.6f);
-        Theme.DrawText(g, LeiMeng.Core.I18n.T("性能评估 ") + _perf.Grade, Theme.Font(8.4f, true), _perf.Color,
-            new RectangleF(perf.X + 32, perf.Y, 176, perf.Height));
-        // v1.33.8：这段现在是「达标 · 高画质 · 1440p + 质量 + DLSS」这种长句，右侧 Fps 让出 28px 给它
-        Theme.DrawText(g, HardwareInfo.Fit(_perf.Short, Theme.Font(8f), perf.Width - 206 - 120),
-            Theme.Font(8f), Theme.Dim, new RectangleF(perf.X + 200, perf.Y, perf.Width - 206 - 120, perf.Height));
-        Theme.DrawText(g, _perf.Fps, Theme.Font(8.2f, true), Theme.Accent3,
-            new RectangleF(perf.Right - 120, perf.Y, 108, perf.Height), StringAlignment.Far);
+        // v1.33.8：按用户 m33056 第 3 条，这一条只留「达标情况」+ 1080p 的最高 / 平均 / low，
+        // 画质细节留在右侧卡片里（那里完整）。
+        Theme.DrawText(g, LeiMeng.Core.I18n.T("性能评估 ") + _perf.Status, Theme.Font(8.4f, true), _perf.Color,
+            new RectangleF(perf.X + 32, perf.Y, 150, perf.Height));
+        if (_perf.Rows.Count > 0)
+        {
+            var r0 = _perf.Rows[0];
+            Theme.DrawText(g, r0.Name + "  " + r0.ToString(), Theme.Font(8.2f, true), Theme.Accent3,
+                new RectangleF(perf.Right - 312, perf.Y, 300, perf.Height), StringAlignment.Far);
+        }
 
         // ── 按键设置卡
         var keys = new RectangleF(Pad, KeysY, heroW, KeysH);
@@ -521,7 +530,8 @@ public sealed class LaunchPage : PageBase
         Theme.DrawText(g, "运行日志", Theme.Font(8.8f, true), Theme.Dim, new RectangleF(logCard.X + 16, logCard.Y + 6, 160, 18));
 
         // ── 右侧：启动方式
-        var card = new RectangleF(cardX, ContentTop, RightW, 560);
+        // v1.33.8：卡片高度跟着窗口走（原来写死 560，窗口一高下面就是大片空白）
+        var card = new RectangleF(cardX, ContentTop, RightW, Math.Max(560, Height - ContentTop - 12));
         Theme.FillRound(g, card, 14, Theme.Panel);
         Theme.StrokeRound(g, card, 14, Theme.LineSoft);
         Theme.DrawText(g, "启动方式", Theme.Font(10.5f, true), Theme.Text, new RectangleF(card.X + 16, card.Y + 14, 200, 24));
@@ -547,13 +557,10 @@ public sealed class LaunchPage : PageBase
             new RectangleF(card.X + 120, ry + 26, RightW - 140, 20), StringAlignment.Far);
         using (var pen = new Pen(Color.FromArgb(50, Theme.Line))) g.DrawLine(pen, card.X + 16, ry + 54, card.Right - 16, ry + 54);
 
-        // 模组数量 | 存档数量（同一行两列）
+        // 存档数量（v1.33.8：按用户 m33056 第 5 条删掉「模组数量」，这一行只剩存档）
         int my = ry + 66;
-        int half = (RightW - 32) / 2;
-        Theme.DrawText(g, "模组数量", Theme.Font(10.5f, true), Theme.Text, new RectangleF(card.X + 16, my, half, 22));
-        Theme.DrawText(g, "存档数量", Theme.Font(10.5f, true), Theme.Text, new RectangleF(card.X + 16 + half, my, half, 22));
-        Theme.DrawText(g, Host.Mods.Scan().Count + " 个", Theme.Font(10f, true), Theme.Text, new RectangleF(card.X + 16, my + 26, half, 22));
-        Theme.DrawText(g, _saves + " 个", Theme.Font(10f, true), Theme.Text, new RectangleF(card.X + 16 + half, my + 26, half, 22));
+        Theme.DrawText(g, "存档数量", Theme.Font(10.5f, true), Theme.Text, new RectangleF(card.X + 16, my, RightW - 32, 22));
+        Theme.DrawText(g, _saves + " 个", Theme.Font(10f, true), Theme.Text, new RectangleF(card.X + 16, my + 26, RightW - 32, 22));
         using (var pen = new Pen(Color.FromArgb(50, Theme.Line))) g.DrawLine(pen, card.X + 16, my + 58, card.Right - 16, my + 58);
 
         // 性能结论
@@ -583,9 +590,20 @@ public sealed class LaunchPage : PageBase
         Theme.DrawText(g, _compatOk + "/5 已装", Theme.Font(8.8f, true),
             _compatOk >= 5 ? Theme.Ok : Theme.Accent3,
             new RectangleF(card.X + 16, ty + 26, RightW - 32, 18));
-        // v1.33.8：按启动方式顺序列已装的层（vodka 第一），超出宽度就只留前四个 + 等 N 层
-        Theme.DrawText(g, HardwareInfo.Fit(_compatLine, Theme.Font(7.6f), RightW - 32), Theme.Font(7.6f), Theme.Dim,
-            new RectangleF(card.X + 16, ty + 46, RightW - 32, 14));
+        // v1.33.8：按启动方式顺序列已装的层（Vodka 第一），名字要显示全 —— 一行放不下就折到下一行
+        {
+            var lf = Theme.Font(7.6f);
+            float lx = card.X + 16, ly = ty + 46, lmax = card.Right - 16;
+            var words = _compatLine.Split(" · ");
+            for (int wi = 0; wi < words.Length; wi++)
+            {
+                float ww = TextRenderer.MeasureText(words[wi], lf).Width;
+                if (lx + ww > lmax && lx > card.X + 16) { lx = card.X + 16; ly += 15; }
+                Theme.DrawText(g, words[wi], lf, Theme.Dim, new RectangleF(lx, ly, ww + 4, 14));
+                lx += ww + 4;
+                if (wi < words.Length - 1) { Theme.DrawText(g, "·", lf, Theme.Mute, new RectangleF(lx + 1, ly, 8, 14)); lx += 10; }
+            }
+        }
     }
 }
 

@@ -20,7 +20,7 @@ public sealed class LarpPage : PageBase
 
     public LarpPage(MainForm host) : base(host)
     {
-        Title = "larp";
+        Title = "Larp";
         Subtitle = "社区增强层 · run --execute · Series S / X 双档 · 画质与贴图档位直连 settings.ini";
 
         _fps = Combo("帧率上限（frame_rate）", LarpOptions.FrameRates);

@@ -36,6 +36,16 @@ public sealed class PerfVerdict
     public List<PerfRow> Rows { get; } = new();
     public Color Color => Ok ? (Score >= 70 ? Theme.Ok : Theme.Accent3) : Theme.Err;
 
+    /// <summary>v1.33.8：只要「达标 / 勉强达标 / 不达标」这半句，画质细节不再挤在首页那条窄条里。</summary>
+    public string Status
+    {
+        get
+        {
+            int i = Grade.IndexOf(" · ", StringComparison.Ordinal);
+            return i > 0 ? Grade[..i] : Grade;
+        }
+    }
+
     private static readonly (string key, int score)[] GpuTable =
     {
         ("5090", 100), ("5080", 93), ("5070 Ti", 86), ("5070", 79), ("5060 Ti", 70), ("5060", 64),

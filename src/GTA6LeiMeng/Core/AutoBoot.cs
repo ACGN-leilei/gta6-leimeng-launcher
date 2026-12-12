@@ -27,8 +27,8 @@ public static class AutoBoot
             var list = new List<(string mode, string name)>
             {
                 // v1.33.8：vodka 排第一（同机实测帧数比 larp 高，且已内置离线包）
-                ("vodka", "vodka"),
-                ("larp", "larp"),
+                ("vodka", "Vodka"),
+                ("larp", "Larp"),
                 ("darner", "Darner"),
                 ("foxhound", "Foxhound"),
                 ("revictory", "ReVIctory"),
@@ -122,7 +122,7 @@ public static class AutoBoot
             return new BootPick
             {
                 Mode = "vodka",
-                Title = "vodka",
+                Title = "Vodka",
                 Reason = LeiMeng.Core.I18n.T("默认层 · larp 的 skuza 分支 · 同机实测帧数更高 · 自带运行时校验"),
                 Gpu = gpu,
                 Score = 112
@@ -132,7 +132,7 @@ public static class AutoBoot
             return new BootPick
             {
                 Mode = "larp",
-                Title = "larp",
+                Title = "Larp",
                 Reason = LeiMeng.Core.I18n.T("vodka 未装 · 社区增强 fork · DLSS / FSR / 内置修改器"),
                 Gpu = gpu,
                 Score = 110

@@ -371,7 +371,8 @@ public sealed class AboutPage : PageBase
             string exe = mode switch
             {
                 "larp" => LauncherActions.LarpExe(cfg),
-                "vodka" => LauncherActions.VodkaExe(cfg),
+                // v1.33.8：版本号读 vodka-launcher.exe（vodka.exe 的 FileVersion 是 0.1.0，和兼容层页的 v0.5.5 对不上）
+                "vodka" => File.Exists(LauncherActions.VodkaLauncherExe(cfg)) ? LauncherActions.VodkaLauncherExe(cfg) : LauncherActions.VodkaExe(cfg),
                 "darner" => LauncherActions.DarnerExe(cfg),
                 "foxhound" => Path.Combine(cfg.FoxhoundDir, "Foxhound.exe"),
                 "revictory" => LauncherActions.RevictoryExe(cfg),
@@ -390,18 +391,28 @@ public sealed class AboutPage : PageBase
             var layerVer = string.IsNullOrWhiteSpace(exe) ? "未标注" : ComponentVersions.LocalTag(name, exe, probe);
             layers.Add((name, repo, layerVer, exe));
         }
-        foreach (var (name, repo, verText, exe) in layers)
+        // v1.33.8：5 层改成两列网格 —— 原来单列 56 高、窗口一矮第 5 个就被 break 掉（用户 m33056 第 8 条）；
+        // 每格再补一行「安装目录」（第 9 条）。
         {
-            if (y > Height - 200) break;   // v1.33.0：底部卡片变高了，留给层列表的空间要跟着收
-            var r = new RectangleF(Pad, y, Width - Pad * 2, 56);
-            Theme.FillRound(g, r, 12, Color.FromArgb(120, Theme.Panel));
-            bool ok = File.Exists(exe);
-            Theme.DrawText(g, name, Theme.Font(9.5f, true), Theme.Text, new RectangleF(r.X + 16, r.Y + 8, 160, 20));
-            Theme.DrawText(g, repo, Theme.Font(8f), Theme.Mute, new RectangleF(r.X + 16, r.Y + 30, 260, 16));
-            Theme.DrawText(g, verText, Theme.Font(8.5f), Theme.Dim, new RectangleF(r.X + 300, r.Y + 18, 200, 20));
-            Theme.DrawText(g, ok ? "已安装" : "未安装", Theme.Font(9f, true), ok ? Theme.Ok : Theme.Warn,
-                new RectangleF(r.X + r.Width - 110, r.Y + 18, 90, 20), StringAlignment.Far);
-            y += 62;
+            float gw = (Width - Pad * 2 - 12) / 2f;
+            const int cellH = 66, cellGap = 72;   // v1.33.8：窗口变矮，格子跟着收，不能让底部卡片压住第 5 层
+            int gi = 0;
+            foreach (var (name, repo, verText, exe) in layers)
+            {
+                var r = new RectangleF(Pad + (gi % 2) * (gw + 12), y + (gi / 2) * cellGap, gw, cellH);
+                Theme.FillRound(g, r, 12, Color.FromArgb(120, Theme.Panel));
+                bool ok = File.Exists(exe);
+                Theme.DrawText(g, name, Theme.Font(9.5f, true), Theme.Text, new RectangleF(r.X + 14, r.Y + 8, r.Width - 104, 20));
+                Theme.DrawText(g, ok ? "已安装" : "未安装", Theme.Font(8.6f, true), ok ? Theme.Ok : Theme.Warn,
+                    new RectangleF(r.Right - 92, r.Y + 8, 78, 18), StringAlignment.Far);
+                Theme.DrawText(g, verText, Theme.Font(8.2f), Theme.Dim, new RectangleF(r.X + 14, r.Y + 28, 150, 16));
+                Theme.DrawText(g, repo, Theme.Font(7.8f), Theme.Mute, new RectangleF(r.X + 166, r.Y + 28, r.Width - 180, 16));
+                string dir = string.IsNullOrWhiteSpace(exe) ? "—" : (Path.GetDirectoryName(exe) ?? "—");
+                Theme.DrawText(g, HardwareInfo.Fit(dir, Theme.Font(7.4f), r.Width - 28), Theme.Font(7.4f), Theme.Mute,
+                    new RectangleF(r.X + 14, r.Y + 46, r.Width - 28, 16));
+                gi++;
+            }
+            y += ((layers.Count + 1) / 2) * cellGap + 2;
         }
 
         // v1.32.0：界面语言标签（下拉本身是原生控件，挂在上面）

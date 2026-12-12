@@ -53,7 +53,7 @@ public sealed class ContainerPage : PageBase
     private double _progress = -1;   // 0..1：当前下载/安装进度；<0 表示没有进行中的任务
     private int _installed;          // 上一次覆盖安装的文件数
     private readonly HashSet<int> _autoChecked = new();   // 已经自动查过更新的 tab（每个会话一次）
-    private const int BarH = 110;
+    private const int BarH = 156;   // v1.33.8：更新条多一行「安装位置」（用户 m33056 第 6 条）
 
     private ContainerPage(MainForm host, string title, string subtitle, Func<TabDef[]> factory) : base(host)
     {
@@ -161,7 +161,7 @@ public sealed class ContainerPage : PageBase
             // v1.28.3：页签顺序与「启动游戏吧」的启动方式下拉一致（larp → Darner → Foxhound → ReVIctory）
             new TabDef
             {
-                Name = "vodka", Icon = "spark", Repo = "skuza-oss/vodka",
+                Name = "Vodka", Icon = "spark", Repo = "skuza-oss/vodka",
                 SetDir = v => { var c = host.Config; host.Config.VodkaDir = v; c.Save(); },
                 AssetFilter = VodkaWindowsAsset,
                 PreferReleaseAsset = true,
@@ -174,7 +174,7 @@ public sealed class ContainerPage : PageBase
             },
             new TabDef
             {
-                Name = "larp", Icon = "spark", Repo = "gamingwithhomie/larp",
+                Name = "Larp", Icon = "spark", Repo = "gamingwithhomie/larp",
                 SetDir = v => { var c = host.Config; host.Config.LarpDir = v; c.Save(); },
                 AssetFilter = LarpWindowsAsset,
                 PreferReleaseAsset = true,
@@ -599,13 +599,20 @@ public sealed class ContainerPage : PageBase
         _barTop = y + 46;
 
         int bx = Width - Pad - 16;
+        int restoreX = bx;
         foreach (var b in new[] { _download, _check, _history, _restore })
         {
             b.SyncWidth();
             bx -= b.Width;
             b.SetBounds(bx, _barTop + 24, b.Width, 34);
+            if (b == _restore) restoreX = bx;
             bx -= 8;
         }
+
+        // v1.33.8：安装位置从页面左上角挪到「还原上个版本」正下面（用户 m33056 第 6 条）——
+        // 原来只在构造函数里建了控件、从没 SetBounds，一直浮在 (0,0) 压着页标题。
+        _pickDir.SyncWidth();
+        _pickDir.SetBounds(restoreX, _barTop + 24 + 34 + 8, _pickDir.Width, 34);
 
         int bodyTop = _barTop + BarH + 8;
         _body.SetBounds(Pad, bodyTop, Width - Pad * 2, Math.Max(120, Height - bodyTop - 8));
@@ -623,7 +630,7 @@ public sealed class ContainerPage : PageBase
         // v1.33.2：larp 被锁定时上游有新版本、只是故意不装 —— 按钮不能写「无需更新」
         var tabNow = Current;
         bool lockedNewer = _state == Upd.Latest && _release != null && tabNow != null
-            && string.Equals(tabNow.Name, "larp", StringComparison.Ordinal)
+            && string.Equals(tabNow.Name, "larp", StringComparison.OrdinalIgnoreCase)
             && Host.Config.LarpLock
             && GitHubService.CompareVersions(_release.Tag, VerText(tabNow)) > 0;
         if (lockedNewer)
@@ -712,7 +719,7 @@ public sealed class ContainerPage : PageBase
             // v1.28.14：larp 版本锁定 —— 上游 v1.1.11 起会把游戏 TAA 强制压成 0，
             // 画面出现大块灰紫马赛克与环境黑闪（play.log 的 ours put in 行会多出 taa 0）。
             // 锁定后只提示、不自动升级；真要升级在「立即更新」上二次确认。
-            if (newer && tab.Name == "larp" && Host.Config.LarpLock)
+            if (newer && string.Equals(tab.Name, "larp", StringComparison.OrdinalIgnoreCase) && Host.Config.LarpLock)
             {
                 _state = Upd.Latest;
                 _updateText = LeiMeng.Core.I18n.F("未更新 · 最新版本 {0}（锁定在 {1} · 上游会强制关 TAA，画面出马赛克）", (TagText(info)), (VerText(tab)));
@@ -774,7 +781,7 @@ public sealed class ContainerPage : PageBase
         if (_state == Upd.Latest)
         {
             // v1.28.14：larp 被锁定时「已是最新」其实是「被锁定」，点它要能二次确认升级（默认否）
-            if (tab.Name == "larp" && Host.Config.LarpLock && _release != null
+            if (string.Equals(tab.Name, "larp", StringComparison.OrdinalIgnoreCase) && Host.Config.LarpLock && _release != null
                 && !string.Equals(_release.Tag, VerText(tab), StringComparison.OrdinalIgnoreCase))
             {
                 var ans = MessageBoxOwned(
@@ -1044,7 +1051,7 @@ public sealed class ContainerPage : PageBase
 
         var cur = VerText(tab);
         // v1.33.2：larp 版本锁定时不能说「不用动」—— 上游确实有更新的版本没装，只是这里故意锁着
-        if (tab.Name == "larp" && Host.Config.LarpLock && GitHubService.CompareVersions(info.Tag, cur) > 0)
+        if (string.Equals(tab.Name, "larp", StringComparison.OrdinalIgnoreCase) && Host.Config.LarpLock && GitHubService.CompareVersions(info.Tag, cur) > 0)
         {
             _updateText = LeiMeng.Core.I18n.F("未更新 · 最新版本 {0}（锁定在 {1}）", (TagText(info)), (cur));
             Invalidate();
