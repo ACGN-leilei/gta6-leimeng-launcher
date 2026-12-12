@@ -69,12 +69,23 @@ INFO larp_hle::modules::gameinput::mnk: mouse and keyboard: on, as bindings.ini 
 
 游戏正常进到「选择账户」界面，F / Enter 提示可用。进游戏后按 F10 → Controls 可以直接核对每一项。
 
+## 第六批：全屏 / 修改器热键 / 输入法（同一版本 1.33.8 · 用户 m33953）
+
+| 你的反馈 | 现在的行为 |
+| --- | --- |
+| ① 选了全屏，Vodka 启动游戏不全屏（以前可以） | 启动器的全屏是每 1.5 秒扫一次进程再套全屏，而进程白名单里只有 victory / scarlett / darner / larp，**没有 vodka**（Vodka 层的窗口进程就是 vodka.exe）→ 永远套不上。加上 vodka（排除 vodka-launcher.exe）之后实测日志出现「已切成无边框全屏 2560x1600」，画面铺满整屏、没有标题栏 |
+| ② 模组管理器里 Kerosene 在游戏内按 F5 没反应 | Kerosene 的自动选键会避开模拟器自己的键：Vodka 上 F5-F10 全被占（F5 是徒步/驾车模式、F6 光标锁、F8 自动回正），菜单键落在 **F4**。启动器原来把 Hotkey 写死成 F5，现在改成 F4，并给 E:\Vodka\mods\Kerosene\settings.ini 显式写 menu_key=F4。实测进游戏后按 F4 弹出 Kerosene 主菜单（中文，1/18） |
+| ③ 启动游戏后自动切英文输入法 | ImeGuard 之前只认 game_scarlett_master / victory / darner 三个进程名，Vodka 层从未被处理；而且只摘掉输入法上下文，中文输入法会被重新挂上。现在进程名单加上 larp / vodka，摘除后再向游戏窗口发 WM_INPUTLANGCHANGEREQUEST 切到 00000409（英文）。实测日志「已关闭 vodka.exe 的中文输入法、并切到英文（窗口 1050474）」 |
+| ④ 版本统一 v1.33.8 | 版本仍是 1.33.8 / 1.33.8.0 |
+
+注意：F4 要在**进了游戏世界之后**才响应，标题/选账户界面按不出来（那时 Kerosene 的脚本还没跑）。
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,959,184 B） | ab75c10090e9d2fabb9f9c020b8684e5af7d3a13f9443e78e8b92a3a3cdf61e1 |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,079,475 B） | 2b26ef980374770b70d0f4f2a2d78fa8b06673719217e3f28b836ea452f5d8f2 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,959,557 B） | f0a3df0d60e334160d41e4466da85e06116d61798af5422acb661d67bf1d6713 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,079,932 B） | d3445bafed26fbac4c2478fa7b28d78d0c5218ee2d0267db3898f4e267f0cdca |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 

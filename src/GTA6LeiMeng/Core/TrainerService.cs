@@ -130,7 +130,7 @@ public static class TrainerService
     public static string ProcessName => Path.GetFileNameWithoutExtension(AppPaths.GameExeName);
 
     /// <summary>可能承载游戏的可执行体：融合层/直跑是 victory.exe，Darner 是 darner.exe。</summary>
-    public static readonly string[] Candidates = { "game_scarlett_master", "victory", "darner" };
+    public static readonly string[] Candidates = { "game_scarlett_master", "victory", "darner", "larp", "vodka" };
 
     public static GameProcessStatus Query()
     {

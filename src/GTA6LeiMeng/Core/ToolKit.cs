@@ -381,7 +381,8 @@ public sealed class KeroseneTool : ToolBase
 
     public override List<ToolTarget> Targets(AppConfig cfg) => new()
     {
-new ToolTarget { Layer = "vodka", Icon = "spark", Hotkey = "F5",
+// v1.33.8：Kerosene 的 auto 在 Vodka 上会避开 F5-F10（模拟器自己的键），菜单键落在 F4
+        new ToolTarget { Layer = "vodka", Icon = "spark", Hotkey = "F4",
             Dir = Path.Combine(cfg.VodkaDir, "mods"),
             Note = LeiMeng.Core.I18n.T("vodka 自己在启动时加载 vodka.exe 旁的 mods\\（不需要 xinput 转发）") },
 new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F5",

@@ -16,6 +16,16 @@ public static class ImeGuard
     [DllImport("imm32.dll")]
     private static extern bool ImmAssociateContextEx(IntPtr hWnd, IntPtr hIMC, uint flags);
 
+    // v1.33.8：光摘上下文还不够 —— 中文输入法会重新挂上，顺手把窗口线程的输入法切到英文
+    [DllImport("user32.dll")]
+    private static extern IntPtr PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr LoadKeyboardLayout(string pwszKLID, uint flags);
+
+    private const uint WM_INPUTLANGCHANGEREQUEST = 0x0050;
+    private const uint KLF_ACTIVATE = 0x0001;
+
     private static int _busy;
     private static readonly HashSet<IntPtr> Done = new();
 
@@ -47,7 +57,7 @@ public static class ImeGuard
                     try { h = p.MainWindowHandle; }
                     catch { continue; }
                     if (h == IntPtr.Zero) continue;
-                    if (Suppress(h)) Logger.Info($"[输入法] 已关闭 {p.ProcessName}.exe 的中文输入法（窗口 {h}）");
+                    if (Suppress(h)) Logger.Info($"[输入法] 已关闭 {p.ProcessName}.exe 的中文输入法、并切到英文（窗口 {h}）");
                 }
             }
             Thread.Sleep(1500);
@@ -64,6 +74,9 @@ public static class ImeGuard
         {
             ImmAssociateContext(hwnd, IntPtr.Zero);
             ImmAssociateContextEx(hwnd, IntPtr.Zero, 0);
+            // v1.33.8：把这一窗口的输入法切到英文（ENG），中文输入法就不会在游戏里弹候选框
+            var hkl = LoadKeyboardLayout("00000409", KLF_ACTIVATE);
+            if (hkl != IntPtr.Zero) PostMessage(hwnd, WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, hkl);
         }
         catch { return false; }
         lock (Done) { Done.Add(hwnd); }

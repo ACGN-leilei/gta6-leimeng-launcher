@@ -42,7 +42,9 @@ public static class WindowFx
                 if (p.MainWindowHandle == IntPtr.Zero) continue;
                 var n = p.ProcessName.ToLowerInvariant();
                 // v1.28.4：larp 层自己就是窗口进程（larp.exe），不认它全屏永远套不上
-                if (n.Contains("victory") || n.Contains("scarlett") || n.Contains("darner") || n.Contains("larp"))
+                // v1.33.8：Vodka 层是 vodka.exe（原生启动器 vodka-launcher.exe 不算）
+                if (n.Contains("victory") || n.Contains("scarlett") || n.Contains("darner") || n.Contains("larp")
+                    || (n.Contains("vodka") && !n.Contains("launcher")))
                     return p.MainWindowHandle;
             }
             catch { }
