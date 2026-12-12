@@ -112,7 +112,7 @@ src/GTA6LeiMeng/
   Controls/    自绘暗色控件（UiButton / UiCombo / 开关 / 列表）
   Pages/       六个页面 + 各种对话框
   Assets/      图标与启动画面
-dist/          编译好的单文件 exe
+dist/          编译好的单文件 exe（不进版本库 —— 成品只通过 Releases 附件分发）
 docs/          截图
 ```
 

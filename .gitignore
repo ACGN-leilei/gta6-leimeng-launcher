@@ -27,3 +27,6 @@ plugins/
 *.dll.off
 *.bak
 *.off
+
+# 启动器成品 exe 不进版本库（改走 GitHub release 附件）
+dist/*.exe
