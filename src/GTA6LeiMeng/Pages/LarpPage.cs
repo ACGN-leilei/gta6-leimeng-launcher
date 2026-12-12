@@ -213,7 +213,9 @@ public sealed class LarpPage : PageBase
         {
             Logger.Warn(LeiMeng.Core.I18n.T("着色器堆没设：") + heapMsg);
             heapOk = LarpGuard.Ensure(cfg).ok;
-            _heapText = heapOk ? "着色器堆：已就位（1024 MiB）" : "着色器堆：设置失败（可手动跑 larp.exe nv-profile --mb 1024）";
+            _heapText = heapOk
+                ? LeiMeng.Core.I18n.F("着色器堆：已就位（{0} MiB · larp + vodka）", LarpGuard.HeapMb)
+                : LeiMeng.Core.I18n.F("着色器堆：设置失败（可手动跑 larp.exe nv-profile --mb {0}）", LarpGuard.HeapMb);
             Invalidate();
         }
         // v1.28.6：走 larp 自己的 series-s.cmd / series-x.cmd（bin\launch.ps1），
@@ -287,7 +289,7 @@ public sealed class LarpPage : PageBase
     private void FixHeap()
     {
         var (ok, msg) = LarpGuard.Ensure(Host.Config);
-        _heapText = ok ? "着色器堆：已就位（1024 MiB）" : "着色器堆：" + msg;
+        _heapText = ok ? LeiMeng.Core.I18n.F("着色器堆：已就位（{0} MiB · larp + vodka）", LarpGuard.HeapMb) : "着色器堆：" + msg;
         if (ok) { Logger.Ok(msg); Host.SetStatus(msg); } else { Logger.Error(msg); Host.SetStatus(msg); }
         Invalidate();
     }

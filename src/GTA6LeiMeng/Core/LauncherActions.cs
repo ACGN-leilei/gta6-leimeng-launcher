@@ -356,6 +356,24 @@ public static class LauncherActions
         LarpGpuDiag.ApplyEnv(psi);
     }
 
+    /// <summary>v1.34.1（用户 m36377）：着色器堆自检 —— 没设到 2048 就提权设一次（larp.exe 与 vodka.exe 一起写）。
+    /// 证据：Vodka 用驱动默认 512 MiB 玩 10 多分钟崩，larp 用 1024 MiB 玩 30 多分钟崩，都是 0x887A0005 Device Removed。</summary>
+    private static void EnsureShaderHeap(AppConfig cfg, string layer)
+    {
+        try
+        {
+            var (ok, _) = LarpGuard.Query(cfg);
+            if (ok)
+            {
+                Logger.Info("[" + layer + "] " + LeiMeng.Core.I18n.T("着色器堆已就位（") + LarpGuard.HeapMb + " MiB · larp + vodka)");
+                return;
+            }
+            var r = LarpGuard.Ensure(cfg);
+            Logger.Write((r.ok ? "✓ " : "× ") + "[" + layer + "] " + r.message);
+        }
+        catch (Exception ex) { Logger.Warn("[" + layer + "] " + LeiMeng.Core.I18n.T("着色器堆自检失败：") + ex.Message); }
+    }
+
     /// <summary>v1.33.12：启动 vodka。流程照 StartLarp —— 已经在跑就不起第二个、装修改器、同步存档、
     /// 键位以 larp 为准（先刷 larp 的 controls.ini，再换算成 vodka 的 bindings.ini）、环境变量与日志全在启动器里管。</summary>
     public static (bool ok, string message, Process? process) StartVodka(AppConfig cfg)
@@ -399,6 +417,10 @@ public static class LauncherActions
         if (already.Length > 0)
             return (false, LeiMeng.Core.I18n.T("vodka 已经在跑（PID ") + already[0].Id +
                    LeiMeng.Core.I18n.T("）· 先关掉再启动：两个实例会把 GPU 分掉"), null);
+
+        // v1.34.1（用户 m36377）：Vodka 层从来没设过着色器堆 —— 驱动默认 512 MiB，玩 10 多分钟就
+        // 0x887A0005 Device Removed。抬到 2048（larp.exe 与 vodka.exe 一起写，提权一次）。
+        EnsureShaderHeap(cfg, "vodka");
 
         var trainerDir = string.IsNullOrWhiteSpace(cfg.VodkaDir) ? VodkaHome(cfg) : cfg.VodkaDir;
         // v1.33.8（用户 m34848）：雷萌桥菜单按 F4 没反应 —— 真因是这一层压根没装过宿主。
@@ -572,6 +594,9 @@ public static class LauncherActions
         catch (Exception ex) { Logger.Warn("[larp] 检查 Kerosene 菜单键失败：" + ex.Message); }
         // larp 一次提交卡超过 TdrDelay 会被驱动判死（同样的 0x887A0006 坑）
         DarnerGuard.EnsureTdr();
+        // v1.34.1（用户 m36377）：着色器堆 —— 1024 MiB 下 larp 玩 30 多分钟就被撑爆，
+        // 抬到 2048（larp.exe 与 vodka.exe 一起写，提权一次，之后每次只查询）
+        EnsureShaderHeap(cfg, "larp");
 
         var home = string.IsNullOrWhiteSpace(cfg.LarpHome) ? cfg.LarpDir : cfg.LarpHome;
         var bin = Path.GetDirectoryName(exe)!;

@@ -72,10 +72,12 @@ public static class LarpDoctor
             oExists ? ("frame_rate = " + fr + " · stream_budget = " + sb) : (LeiMeng.Core.I18n.T("缺 ") + LarpOptions.FileOf(cfg)),
             LeiMeng.Core.I18n.T("点「保存参数」会照 larp 的格式新建一份（只认 frame_rate / stream_budget 两行）"));
 
-        // ── 5. 着色器堆
+        // ── 5. 着色器堆（larp.exe 与 vodka.exe 两层一起看）
         var heap = LarpGuard.Query(cfg);
         Add(r, heap.ok, LeiMeng.Core.I18n.T("NVIDIA 着色器堆"),
-            heap.ok ? (LarpGuard.HeapMb + LeiMeng.Core.I18n.T(" MiB 已就位")) : LeiMeng.Core.I18n.T("没设上（驱动默认只有 512 MiB）"),
+            heap.ok
+                ? (LarpGuard.HeapMb + LeiMeng.Core.I18n.T(" MiB 已就位（larp + vodka）"))
+                : LeiMeng.Core.I18n.T("没设上（驱动默认 512 MiB，长时段会被撑爆）"),
             LeiMeng.Core.I18n.T("点「修复着色器堆」（会弹一次 UAC）；不设进世界必 exit -2005270523 / 0x887A0005 Device Removed"));
 
         // ── 6. 管线缓存

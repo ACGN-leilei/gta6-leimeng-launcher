@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.0（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.1（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -321,14 +321,43 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 - 框架依赖单文件：[23:16:41] Local install: single file - update package: GTA6LeiMengLauncher-v1.34.0-win-x64-fx.zip（这台机器界面语言是 English，所以这行日志是英文；三条都是最终代码跑出来的）
 - 自包含单文件：[22:52:15] 本机装法：自包含单文件（免 .NET） · 取更新包：GTA6LeiMengLauncher-v1.34.0-win-x64-standalone-single.exe
 
+## 第十八批：长时段闪退 —— 着色器堆抬到 2048 MiB（版本 1.34.1 · 用户 m36377）
+
+现象：用 Vodka 进游戏玩 10 多分钟闪退，接着用 LarpCity 进游戏玩 30 多分钟闪退，都是 Device Lost。
+
+取证（两层的 NVIDIA 着色器堆现状，一条命令看全）：
+
+    larp.exe:  profile "Larp (shader heap)",   shader heap 1024 MiB (0x40000000)
+    vodka.exe: profile "Pavise - vodka.exe",   shader heap not set (the driver's 512 MiB)
+
+larp.exe 的官方帮助写着：Inspect or set NVIDIA's shader heap (driver setting 0x001ABC0F) to 1024 or 2048 MiB to prevent 0x887A0005 Device Lost crashes。也就是说这个堆撑不住时就是 0x887A0005 —— 和冒烟进世界那次（exit -2005270523）是同一条路，只是发生在玩了一段时间之后：
+
+| 层 | 崩前用的堆 | 撑了多久 |
+|---|---|---|
+| Vodka | 驱动默认 512 MiB（从没设过） | 10 多分钟 |
+| LarpCity | 1024 MiB | 30 多分钟 |
+
+两边时长和堆大小的比例对得上，所以这一批把两层统一抬到 2048 MiB：
+
+1. LarpGuard 的 HeapMb 由 1024 改 2048；Query / Ensure 一次管两个 profile —— 普通查询走 larp.exe nv-profile，带 --exe vodka.exe 时额外看 vodka.exe 那一行（--mb 按 basename 安装，一条命令把两个都写进去）。
+2. 启动 Vodka 与启动 LarpCity 之前都做一次自检（之前只有 LarpCity 页那个按钮会查，从「启动游戏吧」直接进游戏时压根没查过 —— Vodka 层更是从来没有这一步）。
+3. 检查页与 LarpCity 页的文案跟 HeapMb 走，不再写死 1024。
+
+第一次设置要一次 UAC（提权写驱动 profile），之后每次启动只是查询，秒过。
+
+实测日志（两层各跑一次）：
+
+- [01:10:09] · [larp] 着色器堆已就位（2048 MiB · larp + vodka)
+- [01:10:52] · [vodka] 着色器堆已就位（2048 MiB · larp + vodka)
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.0-win-x64-standalone-single.exe | 100.9 MB | 105818657 | 31cbb8d745aa5cb6af5290f4ca3c63419579e21d6ac59b97f5b0f9cb80f45f3f |
-| GTA6LeiMengLauncher-v1.34.0-win-x64-standalone.zip | 99.2 MB | 103983710 | 9968e1e969bd4b81f0fbad212bcae1b6c7e5f10d83c68f9ac456b78a2c55113c |
-| GTA6LeiMengLauncher-v1.34.0-win-x64-fx.zip | 38.2 MB | 40104158 | 35c5b6014e2c3cfb17e96a2b94cb5f15e27e3a58f2199db8d1be137fdf2e7db9 |
-| GTA6LeiMengLauncher-v1.34.0-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.1-win-x64-standalone-single.exe | 100.9 MB | 105819361 | 870dd674d1b3e51f165721a91018250853e5d66e70ee75354b97c20d70cabb0e |
+| GTA6LeiMengLauncher-v1.34.1-win-x64-standalone.zip | 99.2 MB | 103984591 | 9b0958188f6143362227fb0e808dc173c6839f2bd7e4bb98568c9f9216e36f62 |
+| GTA6LeiMengLauncher-v1.34.1-win-x64-fx.zip | 38.2 MB | 40104977 | 5d5f05d88e55dd705330712a9585599bef564e519e661acf4299ea5fdf94b50f |
+| GTA6LeiMengLauncher-v1.34.1-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
 三种装法怎么选：
 
