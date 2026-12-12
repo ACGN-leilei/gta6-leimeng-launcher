@@ -261,12 +261,36 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 
 打开菜单的样子没变：右侧一栏 02 · 作弊码 全开 / 全关 … 24 · 敌方缴械，底部一行状态。
 
+## 第十五批：更新说明自动翻译 · Vodka 显示名 · 版本 1.34.0（用户 m35363）
+
+| 用户的话 | 这一版怎么改的 |
+|---|---|
+| 立即更新的版本对比要按本机语言自动翻译 | 开源兼容层每层、模组管理器「修改器 / 联机工具」点「立即更新」弹出的对比窗，打开后按本机语言自动翻一份：先本机词表秒出，再后台换在线译文；左下「看原文 / 看译文」随时切换 |
+| 存档和模组管理器的 vodka 改名成 Vodka | AutoBoot.Label 一起管 vodka 到 Vodka、larp 到 LarpCity，内部键仍是 larp / vodka（存档目录、bindings.ini 不受影响） |
+| 今天改的版本统一 1.34.0 | 程序集 1.34.0 / 文件版本 1.34.0.0 |
+
+翻译链路（按顺序，谁先通用谁）：
+
+1. LEIMENG_TRANSLATE_URL 环境变量（自建或镜像，模板里写 {q} 与 {lang}）；
+2. MyMemory 免费接口 api.mymemory.translated.net，带 de=<邮箱> 走独立配额（LEIMENG_TRANSLATE_EMAIL 可换），整篇按 450 字切块、并发 4 请求；
+3. Google 免费端点（本机常被 429，放最后兜底）；
+4. 都拿不到就跟内置 changelog 词表做术语级翻译（永远有中文可看），并静默 30 分钟不再重试。
+
+实测（Kerosene 修改器 v0.10.1-alpha 到 v0.11.0-alpha）的日志：
+
+    [i18n] 对比窗：语言=zh enabled=True left=True right=True
+    [i18n] 词表结果 left 6968→6670 right 5429→5175
+    [i18n] 在线翻译：13 块 · 失败 0
+    [i18n] 在线翻译：10 块 · 失败 0
+
+两侧说明都变成中文（「变身成任何人并保留剧情，1:1 还原服装…」），副标题标注「已按本机语言（zh-CN）自动翻译 · 在线翻译」。译文按内容哈希缓存在 cache/translate/<lang>，同一份说明第二次打开是瞬间的。
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | 99.2 MB | 103970307 | 4fa766c8dd500cb2545807d9b2211e719402babbf232c4dac0eeb0f9c72ff041 |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | 38.2 MB | 40089535 | 7f36e0593ec729f9b3ecc9769b72aa4816839998e64d9827014d399c5e3f8977 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | 99.2 MB | 103982519 | 4ae731f2fc429d41d6991b8e10cbb32f59639e8c0f092d8c31795a5ee379e6c4 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | 38.2 MB | 40103099 | 2fcfcd23730207b2c0db8b05a0a22631f7b8217c7e6527a3966231d4a04dcf9e |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 

@@ -112,9 +112,13 @@ public static class AutoBoot
         return mode;
     }
 
-    /// <summary>v1.33.8：内部键 → 界面显示名（larp 层显示成 LarpCity，用户 m35159）。</summary>
-    public static string Label(string key) =>
-        string.Equals(key, "larp", StringComparison.OrdinalIgnoreCase) ? "LarpCity" : key;
+    /// <summary>v1.33.8：内部键 → 界面显示名（larp 层显示成 LarpCity，用户 m35159）；v1.34.0 补 vodka → Vodka（用户 m35363 第 2 条）。</summary>
+    public static string Label(string key)
+    {
+        if (string.Equals(key, "larp", StringComparison.OrdinalIgnoreCase)) return "LarpCity";
+        if (string.Equals(key, "vodka", StringComparison.OrdinalIgnoreCase)) return "Vodka";
+        return key;
+    }
 
     /// <summary>v1.33.8：界面显示名 → 内部键（存档目录 / 控制方案 / roots 表里都还是 larp）。</summary>
     public static string Key(string name) =>

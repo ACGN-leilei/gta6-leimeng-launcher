@@ -384,12 +384,12 @@ public sealed class KeroseneTool : ToolBase
 // v1.33.8（用户 m35032）：Vodka 层的雷萌桥菜单占了 F3，Kerosene 让到 F4
         new ToolTarget { Layer = "vodka", Icon = "spark", Hotkey = "F4",
             Dir = Path.Combine(cfg.VodkaDir, "mods"),
-            Note = LeiMeng.Core.I18n.T("vodka 自己在启动时加载 vodka.exe 旁的 mods\\（不需要 xinput 转发）") },
+            Note = LeiMeng.Core.I18n.T("Vodka 自己在启动时加载 vodka.exe 旁的 mods\\（不需要 xinput 转发）") },
         // v1.33.8（用户 m34670）：larp 的雷萌桥菜单占了 F4，Kerosene 回到 auto 的落点 F5
         new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F5",
             Dir = Path.Combine(cfg.LarpDir, "mods"),
             Extra = Path.Combine(cfg.LarpDir, "bin", "xinput1_4.dll"),
-            Note = LeiMeng.Core.I18n.T("larp 走 bin\\xinput1_4.dll 转发手柄再加载 mods") },
+            Note = LeiMeng.Core.I18n.T("LarpCity 走 bin\\xinput1_4.dll 转发手柄再加载 mods") },
         new ToolTarget { Layer = "Darner", Icon = "spark", Hotkey = "F6",
             Dir = Path.Combine(cfg.DarnerHome, "mods") },
         new ToolTarget { Layer = "Foxhound", Icon = "chip", Hotkey = "F7",

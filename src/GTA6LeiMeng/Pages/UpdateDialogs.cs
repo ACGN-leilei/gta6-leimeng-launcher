@@ -111,6 +111,9 @@ public sealed class TextDialog : Form
 {
     private readonly string _title = "";
     private readonly string _subtitle = "";
+    private readonly TextBox _box;
+    private readonly string _raw = "";
+    private string _trState = "";
 
     public TextDialog(string title, string subtitle, string body, string okText = "知道了")
     {
@@ -123,7 +126,8 @@ public sealed class TextDialog : Form
         BackColor = Theme.Bg;
         DoubleBuffered = true;
 
-        var box = new TextBox
+        // v1.34.0（用户 m35363）：报告里上游写的是英文，照样按本机语言翻一份
+        _box = new TextBox
         {
             Multiline = true,
             ReadOnly = true,
@@ -134,14 +138,16 @@ public sealed class TextDialog : Form
             Font = Theme.Font(9f),
             Text = body.Replace("\r\n", "\n").Replace("\n", "\r\n")
         };
+        _raw = _box.Text;
         var ok = new UiButton { Text = okText, Style = UiButton.Kind.Primary, Height = 42, MinWidth = 130 };
         ok.Click += (_, _) => { DialogResult = DialogResult.OK; Close(); };
-        Controls.Add(box);
+        Controls.Add(_box);
+        Load += (_, _) => KickTranslate();
         Controls.Add(ok);
 
         void Place()
         {
-            box.SetBounds(24, 78, Width - 48, Height - 78 - 72);
+            _box.SetBounds(24, 78, Width - 48, Height - 78 - 72);
             ok.SetBounds(Width - 24 - 130, Height - 62, 130, 42);
         }
         Place();
@@ -155,7 +161,33 @@ public sealed class TextDialog : Form
         Theme.Quality(g);
         Theme.DrawText(g, _title, Theme.Font(15f, true), Theme.Text, new RectangleF(24, 18, Width - 48, 30));
         if (_subtitle.Length > 0)
-            Theme.DrawText(g, _subtitle, Theme.Font(8.6f), Theme.Dim, new RectangleF(24, 48, Width - 48, 20));
+            Theme.DrawText(g, _subtitle + (_trState.Length > 0 ? "   ·   " + _trState : ""),
+                Theme.Font(8.6f), _trState.Length > 0 ? Theme.Accent3 : Theme.Dim, new RectangleF(24, 48, Width - 48, 20));
+    }
+
+    private async void KickTranslate()
+    {
+        if (!Translator.Enabled || !Translator.Needs(_raw)) return;
+        _trState = I18n.F("正在按本机语言（{0}）翻译…", (Translator.Target));
+        Invalidate();
+        try
+        {
+            var local = Translator.Glossary(_raw);
+            if (!string.Equals(local, _raw, StringComparison.Ordinal))
+            {
+                _box.Text = local.Replace("\r\n", "\n").Replace("\n", "\r\n");
+                _trState = I18n.F("已按本机语言（{0}）翻译 · 本机词表", (Translator.Target));
+            }
+            var online = await Translator.TryOnlineAsync(_raw);
+            if (IsDisposed || online.Length == 0) return;
+            _box.Text = online.Replace("\r\n", "\n").Replace("\n", "\r\n");
+            _trState = I18n.F("已按本机语言（{0}）自动翻译 · {1}", (Translator.Target), (Translator.ModeText));
+        }
+        catch (Exception ex)
+        {
+            _trState = I18n.T("自动翻译没成功，显示原文：") + ex.Message;
+        }
+        if (!IsDisposed) Invalidate();
     }
 }
 
@@ -167,6 +199,15 @@ public sealed class UpdateDiffDialog : Form
 {
     private readonly string _layer;
     private readonly ReleaseInfo _target;
+    private readonly TextBox _leftBox;
+    private readonly TextBox _rightBox;
+    private readonly UiButton _lang;
+    private readonly string _rawLeft = "";
+    private readonly string _rawRight = "";
+    private string _trLeft = "";
+    private string _trRight = "";
+    private string _trState = "";
+    private bool _showTranslated = true;
 
     public UpdateDiffDialog(string layer, string curTag, string curBody, ReleaseInfo target, string backupHint)
     {
@@ -181,8 +222,15 @@ public sealed class UpdateDiffDialog : Form
 
         var lh = Head("当前版本  " + (string.IsNullOrWhiteSpace(curTag) ? "未标注" : curTag) + "  ·  本机");
         var rh = Head("新版本  " + target.Tag + "  ·  " + (target.PublishedAt?.ToLocalTime().ToString("yyyy-MM-dd") ?? "未标注日期"));
-        var left = Box(string.IsNullOrWhiteSpace(curBody) ? "（本机这个版本没有对应的上传说明）" : curBody);
-        var right = Box(MdText.Render(target));
+        // v1.34.0（用户 m35363）：上游说明基本是英文 —— 按本机语言自动翻一份，原文留着随时切回
+        _leftBox = Box(string.IsNullOrWhiteSpace(curBody) ? "（本机这个版本没有对应的上传说明）" : curBody);
+        _rightBox = Box(MdText.Render(target));
+        _rawLeft = _leftBox.Text;
+        _rawRight = _rightBox.Text;
+        _lang = new UiButton { Text = I18n.T("看原文"), Style = UiButton.Kind.Ghost, Height = 34, MinWidth = 96, Visible = false };
+        _lang.Click += (_, _) => { _showTranslated = !_showTranslated; ApplyLang(); };
+        var left = _leftBox;
+        var right = _rightBox;
         var tip = new Label
         {
             Text = backupHint,
@@ -196,8 +244,7 @@ public sealed class UpdateDiffDialog : Form
         go.Click += (_, _) => { DialogResult = DialogResult.OK; Close(); };
         var no = new UiButton { Text = "先不更新", Style = UiButton.Kind.Ghost, Height = 44, MinWidth = 120 };
         no.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
-        foreach (var c in new Control[] { lh, rh, left, right, tip, go, no }) Controls.Add(c);
-
+        foreach (var c in new Control[] { lh, rh, left, right, tip, go, no, _lang }) Controls.Add(c);
         void Place()
         {
             int pad = 24, w = (Width - pad * 3) / 2, top = 96;
@@ -206,6 +253,7 @@ public sealed class UpdateDiffDialog : Form
             left.SetBounds(pad, top, w, Height - top - 108);
             right.SetBounds(pad * 2 + w, top, w, Height - top - 108);
             tip.SetBounds(pad, Height - 104, Width - pad * 2 - 440, 44);
+            _lang.SetBounds(pad, Height - 62, 110, 34);
             go.SetBounds(Width - pad - go.MinWidth - 130, Height - 62, go.MinWidth, 44);
             no.SetBounds(Width - pad - 120, Height - 62, 120, 44);
         }
@@ -226,14 +274,69 @@ public sealed class UpdateDiffDialog : Form
         Text = (string.IsNullOrWhiteSpace(text) ? "（没有说明）" : text).Replace("\r\n", "\n").Replace("\n", "\r\n")
     };
 
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        KickTranslate();
+    }
+
+    /// <summary>v1.34.0：窗口先照原样打开，翻译在后台跑，回来再替换成译文（不卡开窗）。</summary>
+    private async void KickTranslate()
+    {
+        Logger.Info("[i18n] 对比窗：语言=" + I18n.Language + " enabled=" + Translator.Enabled
+            + " left=" + Translator.Needs(_rawLeft) + " right=" + Translator.Needs(_rawRight));
+        if (!Translator.Enabled) return;
+        if (!Translator.Needs(_rawLeft) && !Translator.Needs(_rawRight)) return;
+        _trState = I18n.F("正在按本机语言（{0}）翻译上游说明…", (Translator.Target));
+        Invalidate();
+        try
+        {
+            // 先用本机词表秒出一版，再尝试在线译文替换（限流/不通就停在词表版）
+            _trLeft = Translator.Glossary(_rawLeft);
+            _trRight = Translator.Glossary(_rawRight);
+            Logger.Info("[i18n] 词表结果 left " + _rawLeft.Length + "→" + _trLeft.Length
+                + " right " + _rawRight.Length + "→" + _trRight.Length
+                + " | " + (_trLeft.Length > 70 ? _trLeft.Substring(0, 70) : _trLeft).Replace("\n", " "));
+            _showTranslated = true;
+            _lang.Visible = true;
+            ApplyLang();
+            _trState = I18n.F("已按本机语言（{0}）翻译 · 本机词表 · 正在尝试在线译文…", (Translator.Target));
+            Invalidate();
+            var l = await Translator.TryOnlineAsync(_rawLeft);
+            var r = await Translator.TryOnlineAsync(_rawRight);
+            if (IsDisposed) return;
+            if (l.Length > 0) _trLeft = l;
+            if (r.Length > 0) _trRight = r;
+            ApplyLang();
+            _trState = I18n.F("已按本机语言（{0}）自动翻译 · {1} · 要看上游原文点左下「看原文」", (Translator.Target), (Translator.ModeText));
+        }
+        catch (Exception ex)
+        {
+            _trState = I18n.T("自动翻译没成功，显示上游原文：") + ex.Message;
+        }
+        if (!IsDisposed) Invalidate();
+    }
+
+    private void ApplyLang()
+    {
+        _leftBox.Text = Norm(_showTranslated && _trLeft.Length > 0 ? _trLeft : _rawLeft);
+        _rightBox.Text = Norm(_showTranslated && _trRight.Length > 0 ? _trRight : _rawRight);
+        _lang.Text = I18n.T(_showTranslated ? "看原文" : "看译文");
+        Invalidate();
+    }
+
+    private static string Norm(string s) => (s ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n");
+
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
         var g = e.Graphics;
         Theme.Quality(g);
-        Theme.DrawText(g, "更新前对比 · " + _layer, Theme.Font(15f, true), Theme.Text, new RectangleF(24, 18, Width - 48, 30));
-        Theme.DrawText(g, "左边是本机现在的版本说明，右边是要升到的版本 " + _target.Tag + "。确认后先备份当前版本文件与设置，再下载覆盖。",
-            Theme.Font(8.6f), Theme.Dim, new RectangleF(24, 44, Width - 48, 20));
+        Theme.DrawText(g, "更新前对比 · " + AutoBoot.Label(_layer), Theme.Font(15f, true), Theme.Text, new RectangleF(24, 18, Width - 48, 30));
+        var sub = _trState.Length > 0
+            ? _trState
+            : "左边是本机现在的版本说明，右边是要升到的版本 " + _target.Tag + "。确认后先备份当前版本文件与设置，再下载覆盖。";
+        Theme.DrawText(g, sub, Theme.Font(8.6f), _trState.Length > 0 ? Theme.Accent3 : Theme.Dim, new RectangleF(24, 44, Width - 48, 20));
     }
 }
 

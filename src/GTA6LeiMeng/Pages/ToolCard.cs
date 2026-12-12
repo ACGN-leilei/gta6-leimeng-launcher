@@ -180,7 +180,7 @@ internal sealed class ToolCard : Control
             var dot = on ? Theme.Ok : t.Ready ? Theme.Mute : Color.FromArgb(90, Theme.Mute);
             using (var br = new SolidBrush(dot)) g.FillEllipse(br, 26, y + 21, 8, 8);
 
-            Theme.DrawText(g, t.Layer, Theme.Font(10f, on), on ? Theme.Text : Theme.Dim,
+            Theme.DrawText(g, AutoBoot.Label(t.Layer), Theme.Font(10f, on), on ? Theme.Text : Theme.Dim,
                 new RectangleF(44, y + 10, 180, 22));
 
             var st = on
@@ -259,8 +259,8 @@ internal sealed class ToolCard : Control
         _tool.ResolveHome(cfg);
         if (_tool.IsOn(t))
         {
-            if (MessageBox.Show(this, I18n.F("关闭 {0} 上的 {1}？\n\n只删这个工具自己的文件（{2}），层本体和存档不动。", (t.Layer), (TitleText()), (t.Dir)),
-                    I18n.F("{0} · 关闭 {1}", (TitleText()), (t.Layer)), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (MessageBox.Show(this, I18n.F("关闭 {0} 上的 {1}？\n\n只删这个工具自己的文件（{2}），层本体和存档不动。", (AutoBoot.Label(t.Layer)), (TitleText()), (t.Dir)),
+                    I18n.F("{0} · 关闭 {1}", (TitleText()), (AutoBoot.Label(t.Layer))), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             var (ok, msg) = _tool.Uninstall(t);
             _status = msg;
             Logger.Info(msg);
@@ -279,7 +279,7 @@ internal sealed class ToolCard : Control
 
         if (!t.Ready)
         {
-            MessageBox.Show(this, I18n.F("{0} 这一层没找到（{1}）。\n先去「开源兼容层」把这一层装上，再回来开这个工具。", (t.Layer), (t.Dir)),
+            MessageBox.Show(this, I18n.F("{0} 这一层没找到（{1}）。\n先去「开源兼容层」把这一层装上，再回来开这个工具。", (AutoBoot.Label(t.Layer)), (t.Dir)),
                 TitleText(), MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
@@ -386,7 +386,29 @@ internal sealed class ToolCard : Control
             MessageBox.Show(this, I18n.T("还没有在任何兼容层上开启它，先点下面的「开启」再更新。"), TitleText(), MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        if (MessageBox.Show(this, I18n.F("把 {0} 更新到 {1}？\n\n会先把现在这份备份到 {2}\\_backup，再覆盖 {3} 个兼容层。",
+        // v1.34.0（用户 m35363）：立即更新前先摆「本机这版 vs 新版本」的说明，并按本机语言自动翻译
+        _status = I18n.T("读取更新说明…");
+        Invalidate();
+        var (diffInfo, _) = await GitHubService.GetLatestAsync(_tool.Repo, true);
+        if (diffInfo != null && string.Equals(diffInfo.Tag, _latest, StringComparison.OrdinalIgnoreCase))
+        {
+            string curBody = "";
+            if (cur.Length > 0)
+            {
+                var hit = await GitHubService.GetReleaseByTagAsync(_tool.Repo, cur);
+                if (hit != null) curBody = MdText.Render(hit);
+            }
+            var hint = I18n.F("确认后先把 {0} 备份到 {1}\\_backup，再覆盖 {2} 个兼容层。右边写的已知问题请自己判断能不能接受。",
+                (TitleText()), (_tool.ResolveHome(_host.Config)), (targets.Count));
+            using var diff = new UpdateDiffDialog(TitleText(), cur, curBody, diffInfo, hint);
+            if (diff.ShowDialog(this) != DialogResult.OK)
+            {
+                _status = I18n.F("已跳过 {0}", (_latest));
+                Invalidate();
+                return;
+            }
+        }
+        else if (MessageBox.Show(this, I18n.F("把 {0} 更新到 {1}？\n\n会先把现在这份备份到 {2}\\_backup，再覆盖 {3} 个兼容层。",
                 (TitleText()), (_latest), (_tool.ResolveHome(_host.Config)), (targets.Count)),
                 TitleText() + I18n.T(" · 立即更新"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
