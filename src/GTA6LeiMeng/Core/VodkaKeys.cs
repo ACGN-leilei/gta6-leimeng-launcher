@@ -32,7 +32,10 @@ public static class VodkaKeys
         ("RB", new[] { "cover" }),
         ("LS", new[] { "crouch" }),
         ("RS", new[] { "right_stick_drag" }),
-        ("Menu", new[] { "pause" }),
+        // v1.34.1（用户 m36584）：Menu 槽就是 vodka 的「Pause / Menu (Start)」，内置说明原文
+        // "MenuPause / Menu (Start)Open pause menu.Esc" —— 默认键本来就是 Esc，自带模板也写 Menu = Esc。
+        // 以前只吃 larp 的 pause（F11），而 larp 里对着 Esc 的是 menu 项 → 按 Esc 一个槽都没命中，游戏不弹暂停菜单。
+        ("Menu", new[] { "menu", "pause" }),
         ("View", new[] { "view" }),
         ("Headlights", new[] { "headlights" }),
         ("Focus", new[] { "focus" }),
@@ -45,7 +48,7 @@ public static class VodkaKeys
     /// <summary>larp 有、而 vodka 这版 bindings.ini 没有对应槽的语义项 —— 只在注释里列出来，不动 vodka 的值。</summary>
     private static readonly string[] NoSlot =
     {
-        "look_behind", "map", "horn", "quick_throw", "lmb_melee", "left_stick_drag", "stick_drag_range",
+        "look_behind", "map", "horn", "quick_throw", "lmb_melee", "left_stick_drag", "stick_drag_range", "cancel",
         "flight_throttle_up", "flight_throttle_down", "flight_fire",
         "profile", "sensitivity", "invert_y", "wheel_invert", "vehicle_auto_center", "keyboard_driving",
     };

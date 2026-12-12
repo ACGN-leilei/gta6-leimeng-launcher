@@ -350,13 +350,37 @@ larp.exe 的官方帮助写着：Inspect or set NVIDIA's shader heap (driver set
 - [01:10:09] · [larp] 着色器堆已就位（2048 MiB · larp + vodka)
 - [01:10:52] · [vodka] 着色器堆已就位（2048 MiB · larp + vodka)
 
+## 第十九批：Vodka 层按 Esc 不暂停（同一版本 1.34.1 · 用户 m36584）
+
+用户反馈：从 Vodka 进游戏，按 Esc 不弹暂停菜单。
+
+**真因**：vodka 的 `Menu` 槽本身就是「Pause / Menu (Start)」——它自己的内置说明写着
+
+    MenuPause / Menu (Start)Open pause menu.Esc
+
+（自带模板也是 `Menu = Esc`）。而我们的换算表只吃 larp 的 `pause`（F11），larp 里真正对着 Esc 的是 `menu` 项 —— 于是按 Esc 一个槽都没命中，游戏当然不暂停。
+
+| | 修前 | 修后 |
+|---|---|---|
+| bindings.ini | `Menu = F11` | `Menu = Esc, F11` |
+| 游戏内按 Esc | 无反应 | 弹暂停菜单（地图 / 游戏 / 商店 / 帮助 / 摄影工坊 / 设置），再按一次关闭 |
+
+改法：`Core/VodkaKeys.cs` 换算表的 `("Menu", …)` 从 `{ "pause" }` 改成 `{ "menu", "pause" }`；顺带把 larp 的 `cancel`（Backspace）列进「vodka 无对应槽」清单 —— vodka 的取消就是 B 槽（蹲下键）。
+
+实测（同一套动作：启动 → 进世界 → 按 Esc）：
+
+    修复前：bindings.ini 是 Menu = F11，进世界按 Esc 画面毫无变化
+    修复后：bindings.ini 变 Menu = Esc, F11，按 Esc 弹出暂停菜单；再按一次关闭、回到游戏
+
+截图：`shots/v1397_1.png`（修复前，按 Esc 前后一致）与 `shots/v1398_2.png`（修复后，暂停菜单）/`shots/v1398_3.png`（再按一次已关闭）。
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.1-win-x64-standalone-single.exe | 100.9 MB | 105819361 | 870dd674d1b3e51f165721a91018250853e5d66e70ee75354b97c20d70cabb0e |
-| GTA6LeiMengLauncher-v1.34.1-win-x64-standalone.zip | 99.2 MB | 103984591 | 9b0958188f6143362227fb0e808dc173c6839f2bd7e4bb98568c9f9216e36f62 |
-| GTA6LeiMengLauncher-v1.34.1-win-x64-fx.zip | 38.2 MB | 40104977 | 5d5f05d88e55dd705330712a9585599bef564e519e661acf4299ea5fdf94b50f |
+| GTA6LeiMengLauncher-v1.34.1-win-x64-standalone-single.exe | 100.9 MB | 105819375 | 300bbc99c711a1c6543376eaa75e1e00c73c79aab0dbe65a86fcffea5761a2f1 |
+| GTA6LeiMengLauncher-v1.34.1-win-x64-standalone.zip | 99.2 MB | 103984905 | bb23de41c6e05c58b04ec8ffa3d51ae708aef3cfb372e25f862fea0545b18178 |
+| GTA6LeiMengLauncher-v1.34.1-win-x64-fx.zip | 38.2 MB | 40105265 | 841382b5ad02fa3db6243430bc83e1c9dbcb61ade40dd8697624f0213b6d9366 |
 | GTA6LeiMengLauncher-v1.34.1-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
 三种装法怎么选：
