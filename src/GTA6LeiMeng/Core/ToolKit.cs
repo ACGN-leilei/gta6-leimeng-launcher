@@ -422,7 +422,7 @@ public sealed class KeroseneTool : ToolBase
         EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.VodkaDir) ? cfg.VodkaHome : cfg.VodkaDir, "F4", "Vodka", "F3");
 
     public static string EnsureLarpMenuKey(AppConfig cfg) =>
-        EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir, "F5", "Larp", "F3");
+        EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir, "F5", "LarpCity", "F3");
 
     private static string EnsureMenuKey(string dir, string key, string layer, params string[] stale)
     {

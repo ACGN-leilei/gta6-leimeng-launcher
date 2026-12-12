@@ -19,7 +19,7 @@ public sealed class TrainerPage : PageBase
     public TrainerPage(MainForm host) : base(host)
     {
         Title = "内置修改器";
-        Subtitle = "功能开关 · 写入 trainer.json 由插件执行 · 内置菜单按层热键（雷萌桥 larp / vodka F3 · Darner F5 · Kerosene larp F5 / vodka F4）";
+        Subtitle = "功能开关 · 写入 trainer.json 由插件执行 · 内置菜单按层热键（雷萌桥 LarpCity / Vodka F3 · Darner F5 · Kerosene LarpCity F5 / Vodka F4）";
 
         _inject = new UiButton { Text = "注入兼容层", Style = UiButton.Kind.Soft, IconKind = "download", Height = 40 };
         _inject.Click += (_, _) => InjectNow();
@@ -36,7 +36,7 @@ public sealed class TrainerPage : PageBase
             {
                 // v1.7.2：内置菜单随启动器自带，不再要求用户往 plugins 放 dll
                 _hint = "";
-                Logger.Ok(LeiMeng.Core.I18n.T("[作弊码] 已写进 trainer.json · 内置菜单（雷萌桥）会在游戏内实时同步，larp / vodka 层按 F3 呼出菜单"));
+                Logger.Ok(LeiMeng.Core.I18n.T("[作弊码] 已写进 trainer.json · 内置菜单（雷萌桥）会在游戏内实时同步，LarpCity / Vodka 层按 F3 呼出菜单"));
                 Host.SetStatus(st.Running
                     ? "作弊码已解锁 · 游戏内按 F3 打开菜单看效果（Darner 层是 F5）"
                     : "作弊码已解锁 · 游戏启动时会自动加载内置菜单");
@@ -193,7 +193,7 @@ public sealed class TrainerPage : PageBase
                 it.Font = new Font(it.Font, FontStyle.Bold);
             menu.Items.Add(it);
         }
-        Add("larp", LeiMeng.Core.I18n.T("larp · 装进 mods\\ 目录（启动器每次起 larp 都会装好 · 进世界按 F3，菜单画在游戏画面里）"));
+        Add("larp", LeiMeng.Core.I18n.T("LarpCity · 装进 mods\\ 目录（启动器每次起 LarpCity 都会装好 · 进世界按 F3，菜单画在游戏画面里）"));
         Add("vodka", LeiMeng.Core.I18n.T("vodka · 装进 mods\\ 目录（进世界按 F3 —— 菜单在独立小窗（Vodka 层不 hook D3D12，否则设备移除闪退）；Kerosene 是 F4）"));
         Add("Darner", LeiMeng.Core.I18n.T("Darner · 注入正在运行的 darner.exe"));
         // v1.31.0：用户自己加的层 —— 有 mods\ 加载器的按 larp 的方式装进去
@@ -221,9 +221,9 @@ public sealed class TrainerPage : PageBase
             if (lok) { cfg.LarpTrainer = true; cfg.Save(); }
             Reload();
             ReportInject(lok,
-                lok ? "已把蕾萌修改器装进 " + Path.Combine(cfg.LarpDir, "mods") : "装进 larp 失败",
-                lok ? "larp 在启动时加载 mods 里的 DLL —— 这一局已经在跑的话，要先退出 larp 再点「原生启动 larp」，之后进世界按 F3 呼出菜单。" + "\n" +
-                      "「开源兼容层 → larp」页的「装蕾萌修改器（游戏内 F3）」开关已同步为开。" : lmsg);
+                lok ? "已把蕾萌修改器装进 " + Path.Combine(cfg.LarpDir, "mods") : "装进 LarpCity 失败",
+                lok ? "LarpCity 在启动时加载 mods 里的 DLL —— 这一局已经在跑的话，要先退出 LarpCity 再点「原生启动 LarpCity」，之后进世界按 F3 呼出菜单。" + "\n" +
+                      "启动器每次起 LarpCity 都会自动把宿主装好（「装蕾萌修改器」开关已删）。" : lmsg);
             return;
         }
 
@@ -271,7 +271,7 @@ public sealed class TrainerPage : PageBase
             ModInjector.DisarmForFoxhound(layer);
             ReportInject(false, layer + " 层不能注入内置菜单（会让游戏闪退）",
                 "原因：gta6-mod-sdk 宿主会 hook D3D12，而 " + layer + " 层自己也在 hook 同一套接口，首帧就设备移除（0x887A0004）。" + "\n" +
-                "要用 F5 菜单：把启动方式切到 larp（mods 加载，不用注入）或 Darner（运行时注入）。" + "\n" +
+                "要用 F3 菜单：把启动方式切到 LarpCity（mods 加载，不用注入）或 Darner（运行时注入）。" + "\n" +
                 "（这次已把宿主在 mods 里暂存成 .off，游戏本身不受影响。）");
             return;
         }
@@ -385,7 +385,7 @@ public sealed class TrainerPage : PageBase
 
         // 底部提示
         Theme.DrawText(g,
-            LeiMeng.Core.I18n.T("「注入兼容层」下拉可选：larp / vodka（把宿主装进各自 mods 目录，下一局原生启动后按 F4）/ Darner（注入正在运行的 darner.exe）· Foxhound 与 ReVIctory 注入会让 D3D12 设备移除、游戏闪退，这两层直接拒绝"),
+            LeiMeng.Core.I18n.T("「注入兼容层」下拉可选：LarpCity / Vodka（把宿主装进各自 mods 目录，下一局原生启动后按 F3）/ Darner（注入正在运行的 darner.exe）· Foxhound 与 ReVIctory 注入会让 D3D12 设备移除、游戏闪退，这两层直接拒绝"),
             Theme.Font(8.5f), Theme.Mute, new RectangleF(Pad, Height - 26, w, 20));
     }
 }

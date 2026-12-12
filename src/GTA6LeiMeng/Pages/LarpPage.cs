@@ -12,7 +12,7 @@ public sealed class LarpPage : PageBase
     private readonly ComboField _fps, _budget;
     // v1.28.9：larp 自己 settings.ini 里的两项 —— 抗锯齿与贴图档位（这份文件启动器以前没有接口）
     private readonly ComboField _taa, _texDetail;
-    private readonly ToggleSwitch _seriesS, _intro, _trainer;
+    private readonly ToggleSwitch _seriesS, _intro;   // v1.33.8：删掉「装蕾萌修改器」开关（m35159）—— 宿主现在每次启动都幂等部署
     private readonly UiTextBox _preview;
     private readonly UiButton _launch, _save, _copy, _keys, _openDir, _openHome, _heap, _cache, _doctor;
     private int _col1, _col2, _colW, _toggleY, _buttonsBottom;
@@ -20,7 +20,7 @@ public sealed class LarpPage : PageBase
 
     public LarpPage(MainForm host) : base(host)
     {
-        Title = "Larp";
+        Title = "LarpCity";
         Subtitle = "社区增强层 · run --execute · Series S / X 双档 · 画质与贴图档位直连 settings.ini";
 
         _fps = Combo("帧率上限（frame_rate）", LarpOptions.FrameRates);
@@ -29,8 +29,7 @@ public sealed class LarpPage : PageBase
         _texDetail = Combo("贴图档位（texture_detail）", LarpSettings.TextureDetails);
         _seriesS = new ToggleSwitch();
         _intro = new ToggleSwitch();
-        _trainer = new ToggleSwitch();   // v1.28.7：larp 自己的 mods\ loader 能加载蕾萌修改器（F5）
-        foreach (var t in new[] { _seriesS, _intro, _trainer }) Controls.Add(t);
+        foreach (var t in new[] { _seriesS, _intro }) Controls.Add(t);
 
         _preview = new UiTextBox { Height = 44 };
         _preview.Inner.ReadOnly = true;
@@ -38,12 +37,12 @@ public sealed class LarpPage : PageBase
         Controls.Add(_preview);
 
         // v1.28.6：还原成 larp 自己的原生入口（series-s.cmd / series-x.cmd）
-        _launch = new UiButton { Text = "原生启动 larp", Style = UiButton.Kind.Primary, IconKind = "play", Height = 44 };
+        _launch = new UiButton { Text = "原生启动 LarpCity", Style = UiButton.Kind.Primary, IconKind = "play", Height = 44 };
         _launch.Click += (_, _) => Launch();
         _save = new UiButton { Text = "保存参数", Style = UiButton.Kind.Ghost, IconKind = "check", Height = 44 };
         _save.Click += (_, _) => SaveAll(true);
         _copy = new UiButton { Text = "复制命令", Style = UiButton.Kind.Ghost, IconKind = "box", Height = 44 };
-        _copy.Click += (_, _) => { try { Clipboard.SetText(BuildCommandLine()); Logger.Ok(LeiMeng.Core.I18n.T("larp 命令行已复制")); } catch { } };
+        _copy.Click += (_, _) => { try { Clipboard.SetText(BuildCommandLine()); Logger.Ok(LeiMeng.Core.I18n.T("LarpCity 命令行已复制")); } catch { } };
         // v1.28.5：本页直接开按键设置（窗口锁定 larp 层：先确保 controls.ini 存在，读进来，改完写回去）
         // v1.28.6：按键设置也还原成 larp 自己的 controls.ini，不再用启动器的手柄对话框代改
         _keys = new UiButton { Text = "原生按键设置", Style = UiButton.Kind.Ghost, IconKind = "sliders", Height = 44 };
@@ -65,7 +64,7 @@ public sealed class LarpPage : PageBase
         _budget.ValueChanged += (_, _) => UpdatePreview();
         _taa.ValueChanged += (_, _) => UpdatePreview();
         _texDetail.ValueChanged += (_, _) => UpdatePreview();
-        foreach (var t in new[] { _seriesS, _intro, _trainer }) t.CheckedChanged += (_, _) => UpdatePreview();
+        foreach (var t in new[] { _seriesS, _intro }) t.CheckedChanged += (_, _) => UpdatePreview();
     }
 
     private ComboField Combo(string label, string[] items)
@@ -97,8 +96,6 @@ public sealed class LarpPage : PageBase
         y += 36;
         _intro.SetBounds(_col1 + 300, y + 3, 46, 24);
         y += 36;
-        _trainer.SetBounds(_col1 + 300, y + 3, 46, 24);
-        y += 40;
 
         // v1.28.9：抗锯齿 / 贴图档位摆在开关区右边那一列，不额外占纵向高度
         //（窗口只有 820 高，往下多插一行会把底部按钮和说明挤出可视区）
@@ -131,20 +128,19 @@ public sealed class LarpPage : PageBase
         var cfg = Host.Config;
         _seriesS.Checked = cfg.LarpSeriesS;
         _intro.Checked = cfg.LarpIntro;
-        _trainer.Checked = cfg.LarpTrainer;
         var (fr, sb, exists) = LarpOptions.Read(cfg);
         _fps.Value = fr;
         _budget.Value = sb;
         var (taa, texDetail, sExists) = LarpSettings.Read(cfg);
         _taa.Value = taa;
         _texDetail.Value = texDetail;
-        if (!sExists) Logger.Warn(LeiMeng.Core.I18n.T("没找到 larp 的 settings.ini（larp 至少跑过一次后才会生成，画质两项改不到）"));
+        if (!sExists) Logger.Warn(LeiMeng.Core.I18n.T("没找到 LarpCity 的 settings.ini（它至少跑过一次后才会生成，画质两项改不到）"));
         var (ok, _) = LarpGuard.Query(cfg);
         _heapText = ok ? "着色器堆：已就位（1024 MiB）" : "着色器堆：未设置 → 点「修复着色器堆」，否则进游戏必 Device Removed";
         LayoutContent();
         UpdatePreview();
         if (!exists)
-            Logger.Warn(LeiMeng.Core.I18n.T("没找到 ") + LarpOptions.FileOf(cfg) + LeiMeng.Core.I18n.T("（点「保存参数」会照 larp 的格式新建一份）"));
+            Logger.Warn(LeiMeng.Core.I18n.T("没找到 ") + LarpOptions.FileOf(cfg) + LeiMeng.Core.I18n.T("（点「保存参数」会照 LarpCity 的格式新建一份）"));
     }
 
     /// <summary>界面上的开关 → options.ini（只写 frame_rate / stream_budget 两行）+ 配置里的 Series S / 开场动画。</summary>
@@ -153,7 +149,6 @@ public sealed class LarpPage : PageBase
         var cfg = Host.Config;
         cfg.LarpSeriesS = _seriesS.Checked;
         cfg.LarpIntro = _intro.Checked;
-        cfg.LarpTrainer = _trainer.Checked;
         cfg.Save();
         var (ok, msg) = LarpOptions.Write(cfg, _fps.Value, _budget.Value);
         if (ok) { if (loud) { Logger.Ok(msg); Host.SetStatus(msg); } }
@@ -161,13 +156,13 @@ public sealed class LarpPage : PageBase
         // v1.28.9：抗锯齿与贴图档位写 larp 自己的 settings.ini（那份文件 F10 菜单也在改，逐行原地写）
         var (sok, smsg) = LarpSettings.Write(cfg, _taa.Value, _texDetail.Value);
         if (sok) Logger.Write("✓ " + smsg); else Logger.Warn("× " + smsg);
-        // v1.33.2-hotfix7：手动点「保存参数」就按开关把修改器装上 / 撤走 ——
-        // 关掉开关的人多半不会再点启动，等启动那一下太晚了。
+        // v1.33.8（用户 m35159）：开关删了 —— 点「保存参数」时直接把宿主 + 雷萌桥幂等装进 mods\，
+        // 菜单在游戏里按 F3 呼出，界面不再提供「装 / 不装」的分叉。
         if (loud)
         {
             var modsDir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
-            var (tok, tmsg) = cfg.LarpTrainer ? ModInjector.DeployToLarp(modsDir) : ModInjector.RemoveFromLarp(modsDir);
-            Logger.Write((tok ? "✓ " : "× ") + "[larp] " + tmsg);
+            var (tok, tmsg) = ModInjector.DeployToLarp(modsDir);
+            Logger.Write((tok ? "✓ " : "× ") + "[LarpCity] " + tmsg);
         }
         UpdatePreview();
         return msg;
@@ -202,11 +197,11 @@ public sealed class LarpPage : PageBase
     private void Launch()
     {
         var cfg = Host.Config;
-        Logger.Info(LeiMeng.Core.I18n.T("▶ 点击：原生启动 larp"));
+        Logger.Info(LeiMeng.Core.I18n.T("▶ 点击：原生启动 LarpCity"));
         if (!File.Exists(LauncherActions.LarpExe(cfg)))
         {
             Logger.Error(LeiMeng.Core.I18n.T("没找到 larp.exe：") + LauncherActions.LarpExe(cfg) + LeiMeng.Core.I18n.T("（先在下面填对程序目录）"));
-            Host.SetStatus(LeiMeng.Core.I18n.T("larp 未就位 · 检查程序目录"));
+            Host.SetStatus(LeiMeng.Core.I18n.T("LarpCity 未就位 · 检查程序目录"));
             Host.Alert(LeiMeng.Core.I18n.T("这个目录里没有 larp.exe：\n") + LauncherActions.LarpExe(cfg)
                 + LeiMeng.Core.I18n.T("\n\n先在下面把「程序目录」填对，或者回上一页点「立即更新」自动装一份。"));
             return;
@@ -224,17 +219,17 @@ public sealed class LarpPage : PageBase
         // v1.28.6：走 larp 自己的 series-s.cmd / series-x.cmd（bin\launch.ps1），
         // 参数与 LARP_* 环境变量都由它自己按 options.ini 决定，启动器不再代拼命令行。
         var dir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
-        // v1.28.7：larp 自带 mods\ DLL/ASI 加载器 —— 开了「装蕾萌修改器」就把宿主 + 雷萌桥摆进去，
-        // 游戏内按 F5 呼出（实测可用；走注入会 0x887A0004 闪退，走它自己的 loader 不会）。
-        var (mok, mmsg) = _trainer.Checked ? ModInjector.DeployToLarp(dir) : ModInjector.RemoveFromLarp(dir);
-        Logger.Write((mok ? "✓ " : "× ") + "[larp] " + mmsg);
+        // v1.28.7 / v1.33.8：larp 自带 mods\ DLL/ASI 加载器 —— 每次启动都把宿主 + 雷萌桥幂等摆进去，
+        // 游戏内按 F3 呼出（实测可用；走注入会 0x887A0004 闪退，走它自己的 loader 不会）。
+        var (mok, mmsg) = ModInjector.DeployToLarp(dir);
+        Logger.Write((mok ? "✓ " : "× ") + "[LarpCity] " + mmsg);
         var script = System.IO.Path.Combine(dir, cfg.LarpSeriesS ? "series-s.cmd" : "series-x.cmd");
         // v1.33.7 补丁8：launch.ps1 会先删掉继承来的 LARP_*，DRED 只有写进脚本才留得住
         var (dok, dmsg) = LarpGpuDiag.PatchLaunchScript(dir);
-        Logger.Write((dok ? "✓ " : "× ") + "[larp] " + dmsg);
+        Logger.Write((dok ? "✓ " : "× ") + "[LarpCity] " + dmsg);
         var (nok, nmsg) = NativeLaunch.RunScript(script);
-        if (nok) { Logger.Ok(nmsg); Host.SetStatus(LeiMeng.Core.I18n.T("larp 原生启动已开始（") + System.IO.Path.GetFileName(script) + "）"); }
-        else { Logger.Error(nmsg); Host.SetStatus(nmsg); Host.Alert(LeiMeng.Core.I18n.T("larp 没能启动：\n") + nmsg); }
+        if (nok) { Logger.Ok(nmsg); Host.SetStatus(LeiMeng.Core.I18n.T("LarpCity 原生启动已开始（") + System.IO.Path.GetFileName(script) + "）"); }
+        else { Logger.Error(nmsg); Host.SetStatus(nmsg); Host.Alert(LeiMeng.Core.I18n.T("LarpCity 没能启动：\n") + nmsg); }
     }
 
     /// <summary>v1.28.0：一键自检。着色器堆没设、缓存是空的、窗口不在前台、TDR 太短，
@@ -243,9 +238,9 @@ public sealed class LarpPage : PageBase
     {
         SaveAll(false);
         var rep = LarpDoctor.Run(Host.Config);
-        if (rep.Ok) { Logger.Ok(LeiMeng.Core.I18n.T("larp 自检：全部通过")); Host.SetStatus(LeiMeng.Core.I18n.T("自检通过 · 可以启动")); }
-        else { Logger.Warn(LeiMeng.Core.I18n.T("larp 自检发现 ") + rep.Warnings + LeiMeng.Core.I18n.T(" 项问题")); Host.SetStatus(LeiMeng.Core.I18n.T("自检发现 ") + rep.Warnings + LeiMeng.Core.I18n.T(" 项要处理")); }
-        MessageBox.Show(rep.Text(), LeiMeng.Core.I18n.T("larp 进游戏前自检"), MessageBoxButtons.OK,
+        if (rep.Ok) { Logger.Ok(LeiMeng.Core.I18n.T("LarpCity 自检：全部通过")); Host.SetStatus(LeiMeng.Core.I18n.T("自检通过 · 可以启动")); }
+        else { Logger.Warn(LeiMeng.Core.I18n.T("LarpCity 自检发现 ") + rep.Warnings + LeiMeng.Core.I18n.T(" 项问题")); Host.SetStatus(LeiMeng.Core.I18n.T("自检发现 ") + rep.Warnings + LeiMeng.Core.I18n.T(" 项要处理")); }
+        MessageBox.Show(rep.Text(), LeiMeng.Core.I18n.T("LarpCity 进游戏前自检"), MessageBoxButtons.OK,
             rep.Ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         Invalidate();
     }
@@ -265,7 +260,7 @@ public sealed class LarpPage : PageBase
             var ini = System.IO.Path.Combine(dir, "controls.ini");
             var (fok, fmsg) = NativeLaunch.OpenFile(ini);
             Logger.Write((fok ? "✓ " : "× ") + fmsg);
-            Host.SetStatus(fok ? LeiMeng.Core.I18n.T("已打开 larp 原生键位 controls.ini · 游戏内 F10 是画质设置") : fmsg);
+            Host.SetStatus(fok ? LeiMeng.Core.I18n.T("已打开 LarpCity 原生键位 controls.ini · 游戏内 F10 是画质设置") : fmsg);
         }
         catch (Exception ex)
         {
@@ -279,12 +274,12 @@ public sealed class LarpPage : PageBase
         var cfg = Host.Config;
         LarpCache.IsStale(cfg, out var detail);
         var q = MessageBox.Show(
-            LeiMeng.Core.I18n.F("要清空 larp 的着色器 / 管线缓存吗？\n\n{0}\n\n上游文档写明：换显卡驱动或换 larp.exe 之后必须删掉 cache，否则旧的管线 blob 会让画面出现阶梯状马赛克、灰块和明暗跳。\n删完下次启动要重新编译约 8 万条管线（10–15 分钟），窗口顶部有进度条，编完之前游戏不接受按键。\n存档在 data\\，不受影响。\n\n清空前请先关掉 larp。", (detail)),
-            LeiMeng.Core.I18n.T("清空 larp 管线缓存"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            LeiMeng.Core.I18n.F("要清空 LarpCity 的着色器 / 管线缓存吗？\n\n{0}\n\n上游文档写明：换显卡驱动或换 larp.exe 之后必须删掉 cache，否则旧的管线 blob 会让画面出现阶梯状马赛克、灰块和明暗跳。\n删完下次启动要重新编译约 8 万条管线（10–15 分钟），窗口顶部有进度条，编完之前游戏不接受按键。\n存档在 data\\，不受影响。\n\n清空前请先关掉 larp。", (detail)),
+            LeiMeng.Core.I18n.T("清空 LarpCity 管线缓存"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
         if (q != DialogResult.Yes) return;
         var (ok, msg) = LarpCache.Clear(cfg);
-        if (ok) Logger.Write("✓ [larp] " + msg); else Logger.Warn("× [larp] " + msg);
-        MessageBox.Show(msg, LeiMeng.Core.I18n.T("清空 larp 管线缓存"), MessageBoxButtons.OK,
+        if (ok) Logger.Write("✓ [LarpCity] " + msg); else Logger.Warn("× [LarpCity] " + msg);
+        MessageBox.Show(msg, LeiMeng.Core.I18n.T("清空 LarpCity 管线缓存"), MessageBoxButtons.OK,
             ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         Invalidate();
     }
@@ -308,7 +303,6 @@ public sealed class LarpPage : PageBase
         y += 36;
         Theme.DrawText(g, "保留开场动画（默认跳过）", Theme.Font(9f), Theme.Dim, new RectangleF(_col1, y + 4, 288, 24));
         y += 36;
-        Theme.DrawText(g, "装蕾萌修改器（游戏内 F5）", Theme.Font(9f), Theme.Dim, new RectangleF(_col1, y + 4, 288, 24));
 
         int hy = _buttonsBottom > 0 ? _buttonsBottom : ContentTop + 300;
         Theme.DrawText(g, _heapText, Theme.Font(8.4f), _heapText.Contains("已就位") ? Theme.Ok : Theme.Warn,

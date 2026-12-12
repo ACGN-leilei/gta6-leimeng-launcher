@@ -248,12 +248,25 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 
 实测：Vodka 层进世界按 F3，独立的 gta6-mod-sdk 小窗弹出「02 · 作弊码 · 全开 / 全关 … 17 · 天气切换」，游戏停在 60 fps 不崩（shots\v1360_f3.png）。
 
+## 第十四批：Vodka 菜单不留小框 · Larp 改名 LarpCity（同一版本 1.33.8 · 用户 m35159）
+
+反馈：Vodka 的雷萌桥菜单挂在游戏左下角一块白框太丑；开源兼容层里 Larp 的「装蕾萌修改器」开关删掉；Larp 改名 LarpCity 并全局同步；版本仍 1.33.8。
+
+| 你的要求 | 现在的样子 |
+| --- | --- |
+| Vodka 菜单左下角那块丑框 | 那块是宿主在菜单收起时画的角标（F3 Cheat menu）加一条启动通知。现在 Vodka 层下发 LEIMENG_HIDE_IDLE_TEXT=1：菜单收起时宿主一个字都不画，窗口直接隐藏（实测从 108x21 掉到空窗，游戏画面左下角干净）；按 F3 打开照旧（shots\v1369_sdk_open.png） |
+| 删 Larp 的「装蕾萌修改器」开关 | 开关已删。启动 LarpCity 时总是幂等部署宿主（宿主 + mod），不再有「关掉就不装」这条路 |
+| Larp 改名 LarpCity | 侧栏层名、兼容层页签、关于页、存档层筛选、按键同步对话框、修改器页文案全部显示 LarpCity；内部键仍是 larp（hidden layers、备份目录、LarpLock 判断都靠它），存档与备份不受影响。larp.exe / controls.ini / settings.ini 文件名不变 |
+| 版本 | 仍 1.33.8 / 1.33.8.0 |
+
+打开菜单的样子没变：右侧一栏 02 · 作弊码 全开 / 全关 … 24 · 敌方缴械，底部一行状态。
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | 99.2 MB | 103969998 | fdde0a96881424cde4089dd4b1d293733d1f7869faaa0acc9b5c0d4dbac2fc18 |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | 38.2 MB | 40089267 | 319e4741ba674d8132294090c68e7f22cd92278ce6926d43105c77f7ff13ba08 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | 99.2 MB | 103970307 | 4fa766c8dd500cb2545807d9b2211e719402babbf232c4dac0eeb0f9c72ff041 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | 38.2 MB | 40089535 | 7f36e0593ec729f9b3ecc9769b72aa4816839998e64d9827014d399c5e3f8977 |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 

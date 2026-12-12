@@ -63,7 +63,7 @@ public sealed class SavePage : PageBase
         {
             var e = Selected;
             if (e == null) { Host.SetStatus(LeiMeng.Core.I18n.T("先选中一个存档")); return; }
-            if (MessageBox.Show(LeiMeng.Core.I18n.F("确定删除这个存档？\\n\\n{0} · {1} · {2}\\n{3}\\n\\n删除前会先自动备份一份。", (e.Source), (e.ProfileId), (e.SizeText), (e.Container)),
+            if (MessageBox.Show(LeiMeng.Core.I18n.F("确定删除这个存档？\\n\\n{0} · {1} · {2}\\n{3}\\n\\n删除前会先自动备份一份。", (AutoBoot.Label(e.Source)), (e.ProfileId), (e.SizeText), (e.Container)),
                     "删除存档", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
             var (bok, bmsg) = SaveManager.Backup(Host.Config, e);
             if (!bok) { Logger.Error(LeiMeng.Core.I18n.T("删除前备份失败：") + bmsg); return; }
@@ -257,7 +257,8 @@ public sealed class SavePage : PageBase
             var target = name;
             it.Click += (_, _) =>
             {
-                var (ok, msg) = SaveManager.CopyToTarget(Host.Config, e, target);
+                // v1.33.8：菜单里显示 LarpCity，SaveManager 的 roots 表里仍是 larp —— 传内部键
+                var (ok, msg) = SaveManager.CopyToTarget(Host.Config, e, AutoBoot.Key(target));
                 if (ok) Logger.Ok(msg); else Logger.Error(msg);
                 Host.SetStatus(msg);
                 Reload();
@@ -275,7 +276,7 @@ public sealed class SavePage : PageBase
     {
         if (!string.IsNullOrWhiteSpace(b.Source)) return b.Source;
         var name = System.IO.Path.GetFileName(b.Dir) ?? "";
-        foreach (var layer in AutoBoot.Choices.Select(c => c.name).Append("通用库"))
+        foreach (var layer in AutoBoot.Choices.Select(c => AutoBoot.Key(c.name)).Append("通用库"))
             if (name.StartsWith(layer + "-", StringComparison.OrdinalIgnoreCase)) return layer;
         return "未知";
     }
@@ -308,7 +309,7 @@ public sealed class SavePage : PageBase
     {
         var b = bSelected;
         if (b == null) { Host.SetStatus(LeiMeng.Core.I18n.T("先在列表里选中一份备份")); return; }
-        if (MessageBox.Show(LeiMeng.Core.I18n.F("删除这份备份？\\n\\n{0} · {1} · {2}\\n{3}\\n\\n只删备份副本，存档本体不受影响。", (LayerOf(b)), (b.TimeText), (b.SizeText), (b.Dir)),
+        if (MessageBox.Show(LeiMeng.Core.I18n.F("删除这份备份？\\n\\n{0} · {1} · {2}\\n{3}\\n\\n只删备份副本，存档本体不受影响。", (AutoBoot.Label(LayerOf(b))), (b.TimeText), (b.SizeText), (b.Dir)),
                 "删除备份", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
         var (ok, msg) = SaveManager.DeleteBackup(Host.Config, b);
         if (ok) Logger.Ok(msg); else Logger.Error(msg);
@@ -320,7 +321,8 @@ public sealed class SavePage : PageBase
     {
         // v1.29.2：只显示「当前显示层」自己的存档；通用库那份由 SaveManager.SyncAll 在进层前同步进各层
         var all = SaveManager.Scan(Host.Config);
-        var layer = (_layerFilter?.Value ?? "").Trim();
+        // v1.33.8：下拉里是显示名（LarpCity），比较和过滤要用内部键（larp）
+        var layer = AutoBoot.Key((_layerFilter?.Value ?? "").Trim());
         var mine = layer.Length == 0
             ? all
             : all.Where(x => string.Equals(x.Source, layer, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -333,7 +335,7 @@ public sealed class SavePage : PageBase
         _backups.SetItems(mineBacks);
         var e = Selected;
         Host.SetStatus(e != null
-            ? LeiMeng.Core.I18n.F("存档：{0} · {1} · {2} · {3}", (e.Source), (e.Platform), (e.TimeText), (e.SizeText))
+            ? LeiMeng.Core.I18n.F("存档：{0} · {1} · {2} · {3}", (AutoBoot.Label(e.Source)), (e.Platform), (e.TimeText), (e.SizeText))
             : layer.Length > 0
                 ? LeiMeng.Core.I18n.F("{0} 下没有存档容器 · 备份目录 {1}", (layer), (SaveManager.BackupRoot(Host.Config)))
                 : LeiMeng.Core.I18n.F("未找到存档容器 · 备份目录 {0}", (SaveManager.BackupRoot(Host.Config))));
@@ -363,8 +365,8 @@ public sealed class SavePage : PageBase
             new RectangleF(side.X + 18, side.Y + 14, 240, 24));
 
         var head = _showBackups
-            ? (b == null ? "未选择备份" : (string.IsNullOrWhiteSpace(b.Source) ? System.IO.Path.GetFileName(b.Dir) : b.Source + " · " + b.ProfileId))
-            : (e2 == null ? "未选择存档" : $"{e2.Source} · {e2.ProfileId}");
+            ? (b == null ? "未选择备份" : (string.IsNullOrWhiteSpace(b.Source) ? System.IO.Path.GetFileName(b.Dir) : AutoBoot.Label(b.Source) + " · " + b.ProfileId))
+            : (e2 == null ? "未选择存档" : $"{AutoBoot.Label(e2.Source)} · {e2.ProfileId}");
         Theme.DrawText(g, head, Theme.Font(9f, true), Theme.Accent2, new RectangleF(side.X + 18, side.Y + 38, 300, 20));
 
         var lines = _showBackups
@@ -468,7 +470,7 @@ internal sealed class SaveList : Control
             Theme.FillRound(g, r, 12, on ? Color.FromArgb(60, Theme.Accent) : Color.FromArgb(30, 255, 255, 255));
             if (on) Theme.StrokeRound(g, r, 12, Color.FromArgb(150, Theme.Accent));
 
-            Theme.DrawText(g, it.Source, Theme.Font(10f, true), Theme.Text, new RectangleF(r.X + 16, r.Y + 8, 160, 22));
+            Theme.DrawText(g, AutoBoot.Label(it.Source), Theme.Font(10f, true), Theme.Text, new RectangleF(r.X + 16, r.Y + 8, 160, 22));
             Theme.DrawText(g, it.Platform, Theme.Font(8f), Theme.Ok, new RectangleF(r.X + 160, r.Y + 10, 160, 20));
             Theme.DrawText(g, $"{it.TimeText} · {it.SizeText} · {it.Files}" + SavePage.L(" 个文件") + " · " + SavePage.L("累计") + " " + it.TotalText, Theme.Font(8.5f), Theme.Dim,
                 new RectangleF(r.X + 16, r.Y + 32, Width - 60, 20));
@@ -537,7 +539,7 @@ internal sealed class BackupList : Control
             Theme.FillRound(g, r, 12, on ? Color.FromArgb(60, Theme.Accent2) : Color.FromArgb(30, 255, 255, 255));
             if (on) Theme.StrokeRound(g, r, 12, Color.FromArgb(150, Theme.Accent2));
             // v1.29.3：旧备份的 backup.json 可能没有 Source，用目录名兜底，避免行首只剩一个「·」
-            var title = string.IsNullOrWhiteSpace(it.Source) ? System.IO.Path.GetFileName(it.Dir) : it.Source + " · " + it.ProfileId;
+            var title = string.IsNullOrWhiteSpace(it.Source) ? System.IO.Path.GetFileName(it.Dir) : AutoBoot.Label(it.Source) + " · " + it.ProfileId;
             Theme.DrawText(g, title, Theme.Font(9.5f, true), Theme.Text, new RectangleF(r.X + 16, r.Y + 8, 300, 22));
             Theme.DrawText(g, $"{it.TimeText} · {it.SizeText} · {it.Files}" + SavePage.L(" 个文件"), Theme.Font(8.5f), Theme.Dim, new RectangleF(r.X + 16, r.Y + 30, Width - 40, 20));
             Theme.DrawText(g, it.Dir, Theme.Font(7.5f), Theme.Mute, new RectangleF(r.X + 16, r.Y + 48, Width - 40, 18));

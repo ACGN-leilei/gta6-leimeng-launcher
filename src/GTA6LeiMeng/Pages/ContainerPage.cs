@@ -7,6 +7,9 @@ namespace LeiMeng.Pages;
 public sealed class TabDef
 {
     public string Name = "";
+    /// <summary>v1.33.8：界面显示名（larp 层显示成 LarpCity）；Name 仍是内部键，日志 / 备份目录 / 隐藏层都用它。</summary>
+    public string Label = "";
+    public string Show => string.IsNullOrEmpty(Label) ? Name : Label;
     public string Icon = "box";
     public string Repo = "";        // owner/name；空 = 没有独立发布源
     public string Version = "";
@@ -65,7 +68,7 @@ public sealed class ContainerPage : PageBase
         for (int i = 0; i < _tabs.Count; i++)
         {
             var idx = i;
-            var b = new UiButton { Text = _tabs[i].Name, IconKind = _tabs[i].Icon, Style = UiButton.Kind.Ghost, Height = 38, MinWidth = 124 };
+            var b = new UiButton { Text = _tabs[i].Show, IconKind = _tabs[i].Icon, Style = UiButton.Kind.Ghost, Height = 38, MinWidth = 124 };
             b.Click += (_, _) => { if (_active != idx) { UiSound.Click(); Activate(idx); } };
             Controls.Add(b);
             _tabButtons.Add(b);
@@ -182,7 +185,7 @@ public sealed class ContainerPage : PageBase
             },
             new TabDef
             {
-                Name = "Larp", Icon = "spark", Repo = "gamingwithhomie/larp",
+                Name = "Larp", Label = "LarpCity", Icon = "spark", Repo = "gamingwithhomie/larp",
                 SetDir = v => { var c = host.Config; host.Config.LarpDir = v; c.Save(); },
                 AssetFilter = LarpWindowsAsset,
                 PreferReleaseAsset = true,
@@ -419,7 +422,7 @@ public sealed class ContainerPage : PageBase
         for (int i = 0; i < _tabs.Count; i++)
         {
             var idx = i;
-            var b = new UiButton { Text = _tabs[i].Name, IconKind = _tabs[i].Icon, Style = UiButton.Kind.Ghost, Height = 38, MinWidth = 124 };
+            var b = new UiButton { Text = _tabs[i].Show, IconKind = _tabs[i].Icon, Style = UiButton.Kind.Ghost, Height = 38, MinWidth = 124 };
             b.Click += (_, _) => { if (_active != idx) { UiSound.Click(); Activate(idx); } };
             Controls.Add(b);
             _tabButtons.Add(b);
@@ -554,7 +557,7 @@ public sealed class ContainerPage : PageBase
         SyncDownloadButton();
         page.OnShown();
         Invalidate();
-        Host.SetStatus($"{Title} · {_tabs[index].Name}");
+        Host.SetStatus($"{Title} · {_tabs[index].Show}");
 
         // v1.7.1：进页面就自动查更新（每个 tab 每会话只自动查一次，之后点「检查更新」手动重查）
         if (!_autoChecked.Contains(index) && !string.IsNullOrWhiteSpace(_tabs[index].Repo))

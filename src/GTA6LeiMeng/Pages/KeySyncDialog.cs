@@ -13,7 +13,7 @@ public sealed class KeySyncDialog : Form
     private readonly List<UiButton> _writes = new();
     private readonly UiButton _close;
 
-    private static readonly string[] LayerNames = { "Vodka", "Larp", "Foxhound", "Darner", "ReVIctory" };
+    private static readonly string[] LayerNames = { "Vodka", "LarpCity", "Foxhound", "Darner", "ReVIctory" };
 
     private static readonly string[] LayerHints =
     {

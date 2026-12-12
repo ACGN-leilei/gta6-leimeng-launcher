@@ -341,6 +341,8 @@ public static class LauncherActions
             if (key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)) psi.Environment.Remove(key);
         // v1.33.8（用户 m35032）：雷萌桥菜单（宿主 dll）的呼出键统一 F3，Vodka 的 Kerosene 让到 F4
         psi.Environment["LEIMENG_MENU_KEY"] = "F3";
+        // v1.33.8（用户 m35159）：Vodka 层宿主是独立分层窗口，菜单收起时不要留任何字（左下角小框很丑）
+        psi.Environment["LEIMENG_HIDE_IDLE_TEXT"] = "1";
         psi.Environment["LARP_CACHE_DIR"] = VodkaCacheDir(cfg);
         psi.Environment["LARP_DATA_DIR"] = VodkaDataDir(cfg);
         var dlss = Path.Combine(cfg.VodkaDir, "dlss");

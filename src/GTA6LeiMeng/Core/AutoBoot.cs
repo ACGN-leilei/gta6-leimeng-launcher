@@ -28,7 +28,8 @@ public static class AutoBoot
             {
                 // v1.33.8：vodka 排第一（同机实测帧数比 larp 高，且已内置离线包）
                 ("vodka", "Vodka"),
-                ("larp", "Larp"),
+                // v1.33.8：显示名按用户要求改成 LarpCity（内部键、目录、进程名仍是 larp）
+                ("larp", "LarpCity"),
                 ("darner", "Darner"),
                 ("foxhound", "Foxhound"),
                 ("revictory", "ReVIctory"),
@@ -111,6 +112,14 @@ public static class AutoBoot
         return mode;
     }
 
+    /// <summary>v1.33.8：内部键 → 界面显示名（larp 层显示成 LarpCity，用户 m35159）。</summary>
+    public static string Label(string key) =>
+        string.Equals(key, "larp", StringComparison.OrdinalIgnoreCase) ? "LarpCity" : key;
+
+    /// <summary>v1.33.8：界面显示名 → 内部键（存档目录 / 控制方案 / roots 表里都还是 larp）。</summary>
+    public static string Key(string name) =>
+        string.Equals(name, "LarpCity", StringComparison.OrdinalIgnoreCase) ? "larp" : name;
+
     /// <summary>自动排序（v1.28.0）：larp 优先 → Darner → 显卡品牌推荐层 → 另一个已装的层。</summary>
     public static BootPick Auto(AppConfig cfg)
     {
@@ -132,7 +141,7 @@ public static class AutoBoot
             return new BootPick
             {
                 Mode = "larp",
-                Title = "Larp",
+                Title = "LarpCity",
                 Reason = LeiMeng.Core.I18n.T("vodka 未装 · 社区增强 fork · DLSS / FSR / 内置修改器"),
                 Gpu = gpu,
                 Score = 110
