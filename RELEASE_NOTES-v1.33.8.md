@@ -42,12 +42,39 @@
 | ④ 关于启动器兼容层下面加「内置修改器」，Darner / Kerosene / Menyoo 各显示版本、目录、状态 | 新增「内置修改器」两列网格三格：Darner 修改器（内置 v1.33.8 · 雷萌桥 + 作弊菜单 · 待启用/已注入）、Kerosene 修改器（v0.10.1-alpha · E:\Kerosene · 已装 5/5 层）、Menyoo 联机修改器（v3.5.0 · E:\Menyoo-DX12 · 已装 5/5 层） |
 | ⑤ 今天改动的版本统一 1.33.8 | 版本仍 1.33.8 / 1.33.8.0，没有升号 |
 
+
+## 第五批：按键同步修复（同一版本 1.33.8 · 用户 m33870）
+
+反馈：在启动器里按 larp 的按键设置同步到 Vodka，进游戏完全没有效果。
+
+**真因**：同步时在 bindings.ini 末尾追加的说明块用了分号注释，而 vodka 的解析器只认 #，遇到 ; 直接整份文件作废：
+
+```
+WARN larp_hle::modules::gameinput::mnk: mouse and keyboard: off, bindings.ini failed to parse: line 49
+```
+
+于是鼠标键盘映射**整体关闭** —— 不是某个键不对，是全部没用。这个问题从 v1.33.12 第一次接入 vodka 就存在，之前只验证了「文件写进去了」，没验证「vodka 读得动」。
+
+| 反馈 | 处理 |
+| --- | --- |
+| 按键同步进 Vodka 没效果 | 注释符 ; 改成 #（vodka 只认 #），且改纯 ASCII，不再写中文进这个文件 |
+| 方向键 / 换角色没同步 | 映射表补 DpadUp / DpadDown / DpadLeft / DpadRight，19 槽 → 23 槽（换角色的 P 现在也在 vodka 里） |
+| 以后别再写坏 | 写入后自检：任何非注释行不含 = 就回滚 .bak 并报错，坏文件不上线 |
+
+实测（真机，点「启动游戏」）：
+
+```
+INFO larp_hle::modules::gameinput::mnk: mouse and keyboard: on, as bindings.ini binds them file=E:\Vodka\bindings.ini buttons=17 sensitivity=0.135 sprint=TapA
+```
+
+游戏正常进到「选择账户」界面，F / Enter 提示可用。进游戏后按 F10 → Controls 可以直接核对每一项。
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,958,987 B） | 0cdc5b9c0dc6628b4151a52555077573986f7fbc97b96702ae3272dda77e1c52 |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,079,242 B） | 27ee3d401ebf00e6dc2b89e2e0824dfd0c72760c00991ad9cf89a6cdc543cb3d |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,959,184 B） | ab75c10090e9d2fabb9f9c020b8684e5af7d3a13f9443e78e8b92a3a3cdf61e1 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,079,475 B） | 2b26ef980374770b70d0f4f2a2d78fa8b06673719217e3f28b836ea452f5d8f2 |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 
