@@ -385,7 +385,8 @@ public sealed class KeroseneTool : ToolBase
         new ToolTarget { Layer = "vodka", Icon = "spark", Hotkey = "F4",
             Dir = Path.Combine(cfg.VodkaDir, "mods"),
             Note = LeiMeng.Core.I18n.T("vodka 自己在启动时加载 vodka.exe 旁的 mods\\（不需要 xinput 转发）") },
-new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F5",
+        // v1.33.8（用户 m34480）：larp 的 auto 落 F5，但 larp 自己那套雷萌桥菜单也吃 F5（两个菜单撞同一个键），改 F3
+        new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F3",
             Dir = Path.Combine(cfg.LarpDir, "mods"),
             Extra = Path.Combine(cfg.LarpDir, "bin", "xinput1_4.dll"),
             Note = LeiMeng.Core.I18n.T("larp 走 bin\\xinput1_4.dll 转发手柄再加载 mods") },
@@ -411,12 +412,19 @@ new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F5",
         return VkName(v);
     }
 
-    /// <summary>v1.33.8（用户 m34400）：确保 Vodka 层的 Kerosene 有一个具体的菜单键。
-    /// Kerosene 的 auto 在 Vodka 上会避开 F5-F10（那是模拟器自己的键），菜单实际落在 F4；
-    /// 界面上却写着 F5，玩家按 F5 永远没反应。启动前把 ini 里的 auto 落成 F4，装/更新 Kerosene 后也能自己纠回来。</summary>
-    public static string EnsureVodkaMenuKey(AppConfig cfg)
+    /// <summary>v1.33.8（用户 m34400 / m34480）：Kerosene 的 menu_key=auto 会按层避开模拟器自己占用的键，
+    /// 落点不一定是界面上写的那个。启动层之前把 auto 落成具体键；装 / 更新 Kerosene 会把 settings.ini
+    /// 覆盖回 auto，所以每次启动都校一遍（手改成别的键则尊重手改，不动）。
+    /// Vodka：auto 会避开 F5-F10（F5 徒步模式 / F6 光标锁 / F8 自动回正），落点 F4。
+    /// Larp：auto 落 F5，但 larp 自己那套雷萌桥菜单也吃 F5，两个菜单撞同一个键 —— 这里落成 F3 让开。</summary>
+    public static string EnsureVodkaMenuKey(AppConfig cfg) =>
+        EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.VodkaDir) ? cfg.VodkaHome : cfg.VodkaDir, "F4", "Vodka");
+
+    public static string EnsureLarpMenuKey(AppConfig cfg) =>
+        EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir, "F3", "Larp");
+
+    private static string EnsureMenuKey(string dir, string key, string layer)
     {
-        var dir = string.IsNullOrWhiteSpace(cfg.VodkaDir) ? cfg.VodkaHome : cfg.VodkaDir;
         if (string.IsNullOrWhiteSpace(dir)) return "";
         var ini = Path.Combine(dir, "mods", "Kerosene", "settings.ini");
         if (!File.Exists(ini)) return "";
@@ -428,9 +436,9 @@ new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F5",
         if (i < 0) return "";
         var val = lines[i].Substring(lines[i].IndexOf('=') + 1).Trim();
         if (val.Length > 0 && !val.Equals("auto", StringComparison.OrdinalIgnoreCase)) return "";
-        lines[i] = "menu_key=F4";
+        lines[i] = "menu_key=" + key;
         try { File.WriteAllText(ini, string.Join(nl, lines)); } catch { return ""; }
-        return "Kerosene 的菜单键原来是 auto，已落成 F4（Vodka 上 auto 会避开 F5-F10）";
+        return "Kerosene（" + layer + " 层）的菜单键原来是 " + (val.Length == 0 ? "空" : val) + "，已落成 " + key;
     }
 
     public override bool IsOn(ToolTarget t) =>

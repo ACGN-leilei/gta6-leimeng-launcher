@@ -562,6 +562,15 @@ public static class LauncherActions
             if (eok) Logger.Info("[larp] " + emsg); else Logger.Warn("[larp] " + emsg);
         }
         catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("[larp] 同步键位失败：") + ex.Message); }
+
+        // v1.33.8（用户 m34480）：larp 层 Kerosene 的 auto 落 F5，会和 larp 自己的雷萌桥菜单撞键；
+        // 启动前把 ini 的 auto 落成 F3（重装 Kerosene 会覆盖回 auto，所以每次都校）。
+        try
+        {
+            var km = KeroseneTool.EnsureLarpMenuKey(cfg);
+            if (km.Length > 0) Logger.Info("[larp] " + km);
+        }
+        catch (Exception ex) { Logger.Warn("[larp] 检查 Kerosene 菜单键失败：" + ex.Message); }
         // larp 一次提交卡超过 TdrDelay 会被驱动判死（同样的 0x887A0006 坑）
         DarnerGuard.EnsureTdr();
 

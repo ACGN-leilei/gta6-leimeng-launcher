@@ -86,9 +86,11 @@ public sealed class LaunchPage : PageBase
 
         // v1.33.8：默认启动方式改 vodka —— 老配置里存着 larp 的一次性迁过来（vodka 已装才迁，否则保留玩家选的那层）
         var bootCfg = Host.Config;
-        if (string.Equals(bootCfg.BootChoice, "larp", StringComparison.OrdinalIgnoreCase) && AutoBoot.Available("vodka", bootCfg))
+        // v1.33.8 hotfix：加一次性标记 —— 否则每次启动都把玩家手动选的 Larp 改回 vodka
+        if (!bootCfg.BootVodkaMigrated && string.Equals(bootCfg.BootChoice, "larp", StringComparison.OrdinalIgnoreCase) && AutoBoot.Available("vodka", bootCfg))
         {
             bootCfg.BootChoice = "vodka";
+            bootCfg.BootVodkaMigrated = true;
             bootCfg.Save();
             Logger.Info(LeiMeng.Core.I18n.T("启动方式默认值改为 vodka（v1.33.8）"));
         }

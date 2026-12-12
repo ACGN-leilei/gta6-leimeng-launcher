@@ -19,7 +19,7 @@ public sealed class TrainerPage : PageBase
     public TrainerPage(MainForm host) : base(host)
     {
         Title = "内置修改器";
-        Subtitle = "功能开关 · 写入 trainer.json 由插件执行 · 内置菜单按层热键（larp F5 · vodka F4 · Darner F6）";
+        Subtitle = "功能开关 · 写入 trainer.json 由插件执行 · 内置菜单按层热键（larp F3 · vodka F4 · Darner F6）";
 
         _inject = new UiButton { Text = "注入兼容层", Style = UiButton.Kind.Soft, IconKind = "download", Height = 40 };
         _inject.Click += (_, _) => InjectNow();

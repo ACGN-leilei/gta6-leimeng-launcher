@@ -165,12 +165,34 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 
 想把 Vodka 的菜单键换回 F5 也可以：手改 mods\Kerosene\settings.ini 的 menu_key=F5，但那会顶掉 Vodka 的徒步模式切换键，不推荐。
 
+## 第十批：内置菜单热键 larp F5 改成 F3（同一版本 1.33.8 · 用户 m34480）
+
+你说的：内置菜单的按层热键从 F5 改成 F3，Kerosene 的 F4 不变。
+
+原因很简单：larp 层一直用 F5，可 larp 自己的雷萌桥菜单也吃 F5，两个菜单撞在同一个键上，按下去先弹谁看运气。
+
+这次做了三处：
+
+1. larp 层的 Kerosene 菜单键默认值 F5 → **F3**（Targets 里 larp 的 Hotkey；Darner 仍是 F6、Foxhound / ReVIctory 仍是 F7）。
+2. 启动前自愈扩到 larp：每次从启动器启动 Larp，看 mods\Kerosene\settings.ini 的 menu_key，是 auto 或空就落成 F3 并写日志（和 Vodka 的 F4 同一套逻辑，共用一个 EnsureMenuKey）。
+3. 文案跟着改：内置修改器页副标题现在是「内置菜单按层热键（larp F3 · vodka F4 · Darner F6）」。
+
+实测（2026-12-12 13:33-13:42）：
+
+| 验证项 | 结果 |
+| --- | --- |
+| larp 层启动后 settings.ini | 原来是 auto，启动器把它落成 **menu_key=F3** |
+| F3 这个键值 Kerosene 认不认 | 认 —— 把 Vodka 层的 menu_key 临时改成 F3，进世界按 F3 照样弹出 Kerosene 主菜单（shots/v1350g_f3.png），测完已改回 F4 |
+| 各层最终热键 | larp **F3** · Vodka **F4** · Darner F6 · Foxhound F7 · ReVIctory F7 |
+
+顺带修了一个真 bug：启动器 v1.33.8 把默认启动方式改成 vodka 时，那段一次性迁移写成了「每次启动若 BootChoice 是 larp 就改回 vodka」，于是玩家在「启动方式」里手动选 Larp 会被下次启动悄悄重置。现在加了 BootVodkaMigrated 标记，只迁一次，之后你选哪层就记住哪层。
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,960,879 B） | 261485e4f5f46aa3b4d4992581fc66c1b9c8b1385a9cb6452e0cee8fe0c5e55b |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,081,795 B） | 257769c9453ef6d30b53a238ccd8aa03b2ff2e1f7c122b87b53348ec46adda9a |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,961,044 B） | 465ccecd4e012836e23c053ce069527ebf9eba1529fa46d2f9a0825743a7277c |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,082,042 B） | 60e8531fcd1ad07fabb0534d4a1180424b527eef4549aad39a15f13e44395a26 |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 

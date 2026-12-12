@@ -14,6 +14,12 @@ GTA6 蕾萌启动器  v1.33.8
     --execute --console series-s，所以 Vodka 自己启动器里勾了也不管用（那条路不经过它的界面设置）。
   · 现在跑的命令是：vodka.exe run "<游戏目录>\game_scarlett_master.exe" --execute --console series-s -- -skipToIIS
   · 打开 Vodka 页就能在参数预览里看到实际会跑的命令；点一下按钮切换，下次启动生效。
+  ★ v1.33.8 内置菜单热键：larp 改 F3
+   · larp 层进游戏后按 F3 呼出 Kerosene 菜单（之前是 F5，但 larp 自己的雷萌桥菜单也吃 F5，
+     两个菜单撞键）；Vodka 层仍是 F4。
+   · 启动器每次启动 Larp 前会把 mods\Kerosene\settings.ini 里的 menu_key=auto 落成 F3，
+     更新 Kerosene 覆盖回 auto 也不怕。
+   · 各层热键一览：Larp F3、Vodka F4、Darner F6、Foxhound F7、ReVIctory F7。
   ★ v1.33.8 Vodka 层的内置修改器（Kerosene）菜单键是 F4
   · Vodka 层进游戏后按 F4 呼出 / 再按 F4 关闭（界面原来写 F5，那是从 larp 抄来的旧文案）。
   · 原因：Kerosene 的 menu_key = auto 时会避开模拟器占用的键，Vodka 占着 F5-F10（F5 徒步模式、

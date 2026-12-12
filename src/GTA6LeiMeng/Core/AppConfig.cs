@@ -52,6 +52,8 @@ public sealed class AppConfig
     /// <summary>启动方式：darner（默认）/ foxhound / revictory。v1.12.0 起去掉「自动（融合）」与 Mandy 层。</summary>
     // v1.33.8：默认启动方式改成 vodka（larp 的 skuza 分支，同机实测帧数更高）
     public string BootChoice { get; set; } = "vodka";
+    /// <summary>v1.33.8：默认值改成 vodka 时的一次性迁移标记 —— 迁过一次就不再动，玩家之后手动选 Larp 不会被重置回 vodka。</summary>
+    public bool BootVodkaMigrated { get; set; }
     public string SaveBackupDir { get; set; } = "";
     public string Mirror { get; set; } = "https://ghfast.top/";
     /// <summary>v1.33.0：自更新的仓库地址（About 页显示用；真正的仓库常量在 SelfUpdate.Repo）。</summary>
