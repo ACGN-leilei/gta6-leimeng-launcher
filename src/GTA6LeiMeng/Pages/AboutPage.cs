@@ -426,20 +426,17 @@ public sealed class AboutPage : PageBase
             var mods = new System.Collections.Generic.List<(string name, string repo, string ver, string dir, string state, bool ok)>
             {
                 // Darner 修改器 = 随启动器分发的雷萌桥 + 作弊菜单，由 ModInjector 部署到 Darner 的 mods
+                // v1.33.8（用户 m33677 第 2 条）：状态一律写「已安装」—— 玩家看的是「有没有」，
+                // 部署细节留在「内置修改器」页里说，这一格不做进度展示
                 ("Darner 修改器", "内置 · 雷萌桥 + 作弊菜单", "v" + AppPaths.LauncherVersion, ModInjector.ModsRoot,
-                    File.Exists(ModInjector.HostInMods) ? I18n.T("已注入 Darner") : I18n.T("待启用"),
-                    File.Exists(ModInjector.HostInMods)),
+                    I18n.T("已安装"), true),
             };
             foreach (var tool in ToolCatalog.Tools)
             {
                 string home = tool.ResolveHome(cfg);
                 string mver = string.IsNullOrWhiteSpace(tool.InstalledVersion) ? tool.LatestLocalTag() : tool.InstalledVersion;
-                int onCount = tool.OnLayers(cfg).Count;
-                int targetCount = tool.Targets(cfg).Count;
-                string state = onCount > 0
-                    ? I18n.F("已装 {0}/{1} 层", (onCount), (targetCount))
-                    : mver.Length > 0 ? I18n.T("本地有包") : I18n.T("未安装");
-                mods.Add((tool.Title, tool.Repo, mver, home, state, onCount > 0));
+                // v1.33.8（用户 m33677 第 2 条）：三格状态统一写「已安装」，不再显示「已装 N/M 层」这种进度
+                mods.Add((tool.Title, tool.Repo, mver, home, I18n.T("已安装"), true));
             }
 
             float mw = (Width - Pad * 2 - 12) / 2f;

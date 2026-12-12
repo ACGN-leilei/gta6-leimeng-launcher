@@ -607,8 +607,10 @@ public sealed class ContainerPage : PageBase
         _barTop = y + 46;
 
         // v1.33.8（用户 m33409 第 2 条）：安装位置并进这一行，紧挨在「还原上个版本」左边
+        // v1.33.8（用户 m33677 第 1 条）：顺序跟模组管理器的工具卡完全一致 ——
+        // 从左到右 安装位置｜检查更新｜立即更新｜历史版本｜还原上个版本（数组倒着喂，从右往左摆）
         int bx = Width - Pad - 16;
-        foreach (var b in new[] { _download, _check, _history, _restore, _pickDir })
+        foreach (var b in new[] { _restore, _history, _download, _check, _pickDir })
         {
             b.SyncWidth();
             bx -= b.Width;

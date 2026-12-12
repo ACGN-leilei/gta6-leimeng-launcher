@@ -37,9 +37,9 @@ public sealed class AppConfig
     // ---------------- v1.33.12：vodka（第五层，skuza-oss/vodka —— larp 的 skuza 分支）----------------
 
     /// <summary>vodka 的程序目录：vodka.exe（runner）、vodka-launcher.exe、D3D12/dlss/fsr/xess 等运行时目录、bindings.ini 都在这一层。</summary>
-    public string VodkaDir { get; set; } = @"E:Vodka";
+    public string VodkaDir { get; set; } = @"E:\Vodka";
     /// <summary>vodka 的数据目录：data\（存档与 settings.ini）、cache\（管线缓存）、logs\play.log。默认与程序目录同一层。</summary>
-    public string VodkaHome { get; set; } = @"E:Vodka";
+    public string VodkaHome { get; set; } = @"E:\Vodka";
     /// <summary>true = 按 Xbox Series S 跑（--console series-s，显存预算小的那一档，8 GB 卡更稳）；false = Series X。</summary>
     public bool VodkaSeriesS { get; set; } = true;
     /// <summary>v1.24.0：Foxhound 层的数据目录（存档、缓存都在这）。跟 FoxhoundDir 是两回事：那是程序目录。</summary>
@@ -136,6 +136,12 @@ public sealed class AppConfig
                     if (string.IsNullOrWhiteSpace(cfg.SelfRepo) ||
                         cfg.SelfRepo.StartsWith("leimeng-lab/", StringComparison.OrdinalIgnoreCase))
                         cfg.SelfRepo = SelfUpdate.Repo;
+
+                    // v1.33.8（用户 m33677 第 4 条）：路径里的「盘符根反斜杠」被吃掉过一次 ——
+                    // 配置存成 E:Vodka（不是 E:\Vodka），Path.Combine 拼出 E:Vodka\vodka.exe，
+                    // 那是「E 盘当前目录 relativ」→ File.Exists=false → 侧栏显示「缺失」、
+                    // 点启动只弹一句「没找到 vodka.exe」就退出。读配置时统一补回来。
+                    cfg.FixDrivePaths();
                     return cfg;
                 }
             }
@@ -145,6 +151,36 @@ public sealed class AppConfig
             Logger.Warn(LeiMeng.Core.I18n.T("读取配置失败，使用默认值：") + ex.Message);
         }
         return new AppConfig();
+    }
+
+    /// <summary>v1.33.8：把 "E:Vodka" 这种「盘符 + 缺根反斜杠」的路径修成 "E:\Vodka"。
+    /// 只动盘符后紧跟非分隔符的情况，正常路径原样返回；ToolHomes 里的值一并修。</summary>
+    public void FixDrivePaths()
+    {
+        string F(string? p)
+        {
+            if (string.IsNullOrWhiteSpace(p)) return p ?? "";
+            p = p.Trim();
+            if (p.Length > 2 && p[1] == ':' && p[2] != '\\' && p[2] != '/') return p.Substring(0, 2) + "\\" + p.Substring(2);
+            return p;
+        }
+        GameDir = F(GameDir);
+        FoxhoundDir = F(FoxhoundDir);
+        FoxhoundHome = F(FoxhoundHome);
+        VictoryDir = F(VictoryDir);
+        VictoryHome = F(VictoryHome);
+        DarnerDir = F(DarnerDir);
+        DarnerHome = F(DarnerHome);
+        RevictoryDir = F(RevictoryDir);
+        RevictoryHome = F(RevictoryHome);
+        LarpDir = F(LarpDir);
+        LarpHome = F(LarpHome);
+        VodkaDir = F(VodkaDir);
+        VodkaHome = F(VodkaHome);
+        SaveUniversalDir = F(SaveUniversalDir);
+        SaveBackupDir = F(SaveBackupDir);
+        if (ToolHomes != null)
+            foreach (var k in ToolHomes.Keys.ToList()) ToolHomes[k] = F(ToolHomes[k]);
     }
 
     public void Save()

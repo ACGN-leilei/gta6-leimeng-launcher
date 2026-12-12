@@ -349,7 +349,39 @@ public static class LauncherActions
     public static (bool ok, string message, Process? process) StartVodka(AppConfig cfg)
     {
         var exe = VodkaExe(cfg);
-        if (!File.Exists(exe)) return (false, LeiMeng.Core.I18n.T("没找到 vodka.exe：") + exe, null);
+        // v1.33.8（用户 m33677 第 4 条）：先自愈。配置里的 vodka 目录指错（或盘符路径丢了根反斜杠，
+        // 变成 E:Vodka 这种相对路径）时，按「配置的 home → E:\Vodka → 其他常见位置」找一遍，
+        // 找到就写回配置再启动 —— 否则只会弹一句「没找到 vodka.exe」然后什么都没有。
+        if (!File.Exists(exe))
+        {
+            foreach (var d in new[] { cfg.VodkaHome, cfg.VodkaDir, @"E:\Vodka", @"D:\Vodka", @"C:\Vodka" })
+            {
+                if (string.IsNullOrWhiteSpace(d)) continue;
+                var cand = Path.Combine(d, "vodka.exe");
+                if (!File.Exists(cand)) continue;
+                Logger.Ok(LeiMeng.Core.I18n.T("vodka 目录按配置找不到，改用 ") + d);
+                cfg.VodkaDir = d;
+                if (string.IsNullOrWhiteSpace(cfg.VodkaHome) || !Directory.Exists(Path.Combine(cfg.VodkaHome, "data")))
+                    cfg.VodkaHome = d;
+                cfg.Save();
+                exe = cand;
+                break;
+            }
+        }
+        if (!File.Exists(exe))
+        {
+            // 兜底：vodka.exe 真的不在，但原生启动器在 —— 直接把启动器打开（等同「绑定原生启动器的开始游戏」），
+            // 启动器自己会用同一套 LARP_* 环境变量去拉游戏。
+            var launcherExe = VodkaLauncherExe(cfg);
+            if (File.Exists(launcherExe))
+            {
+                var (lok, lmsg, lp) = StartVodkaLauncher(cfg);
+                return (lok, lok
+                    ? LeiMeng.Core.I18n.T("没找到 vodka.exe，已打开 vodka 原生启动器 · 在「开始游戏」页点一下就行")
+                    : lmsg, lp);
+            }
+            return (false, LeiMeng.Core.I18n.T("没找到 vodka.exe：") + exe, null);
+        }
 
         var already = Process.GetProcessesByName("vodka");
         if (already.Length > 0)
