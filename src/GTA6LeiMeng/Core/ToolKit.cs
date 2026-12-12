@@ -381,8 +381,8 @@ public sealed class KeroseneTool : ToolBase
 
     public override List<ToolTarget> Targets(AppConfig cfg) => new()
     {
-// v1.33.8（用户 m34670）：Vodka 层的雷萌桥菜单占了 F4，Kerosene 让到 F3
-        new ToolTarget { Layer = "vodka", Icon = "spark", Hotkey = "F3",
+// v1.33.8（用户 m35032）：Vodka 层的雷萌桥菜单占了 F3，Kerosene 让到 F4
+        new ToolTarget { Layer = "vodka", Icon = "spark", Hotkey = "F4",
             Dir = Path.Combine(cfg.VodkaDir, "mods"),
             Note = LeiMeng.Core.I18n.T("vodka 自己在启动时加载 vodka.exe 旁的 mods\\（不需要 xinput 转发）") },
         // v1.33.8（用户 m34670）：larp 的雷萌桥菜单占了 F4，Kerosene 回到 auto 的落点 F5
@@ -415,11 +415,11 @@ public sealed class KeroseneTool : ToolBase
     /// <summary>v1.33.8（用户 m34400 / m34480）：Kerosene 的 menu_key=auto 会按层避开模拟器自己占用的键，
     /// 落点不一定是界面上写的那个。启动层之前把 auto 落成具体键；装 / 更新 Kerosene 会把 settings.ini
     /// 覆盖回 auto，所以每次启动都校一遍（手改成别的键则尊重手改，不动）。
-    /// v1.33.8（用户 m34670）：两层的雷萌桥菜单都落 F4（宿主 dll 读 LEIMENG_MENU_KEY，启动器按层设 F4）。
-    /// Vodka：Kerosene 让到 F3（auto 在 Vodka 上会避开 F5-F10）。
+    /// v1.33.8（用户 m35032）：两层的雷萌桥菜单都落 F3（宿主 dll 读 LEIMENG_MENU_KEY，启动器设 F3）。
+    /// Vodka：Kerosene 让到 F4（auto 在 Vodka 上会避开 F5-F10）。
     /// Larp：Kerosene 回 auto 的落点 F5。</summary>
     public static string EnsureVodkaMenuKey(AppConfig cfg) =>
-        EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.VodkaDir) ? cfg.VodkaHome : cfg.VodkaDir, "F3", "Vodka", "F4");
+        EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.VodkaDir) ? cfg.VodkaHome : cfg.VodkaDir, "F4", "Vodka", "F3");
 
     public static string EnsureLarpMenuKey(AppConfig cfg) =>
         EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir, "F5", "Larp", "F3");

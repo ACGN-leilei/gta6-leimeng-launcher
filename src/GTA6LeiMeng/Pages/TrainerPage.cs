@@ -19,7 +19,7 @@ public sealed class TrainerPage : PageBase
     public TrainerPage(MainForm host) : base(host)
     {
         Title = "内置修改器";
-        Subtitle = "功能开关 · 写入 trainer.json 由插件执行 · 内置菜单按层热键（雷萌桥 larp / vodka F4 · Darner F5 · Kerosene larp F5 / vodka F3）";
+        Subtitle = "功能开关 · 写入 trainer.json 由插件执行 · 内置菜单按层热键（雷萌桥 larp / vodka F3 · Darner F5 · Kerosene larp F5 / vodka F4）";
 
         _inject = new UiButton { Text = "注入兼容层", Style = UiButton.Kind.Soft, IconKind = "download", Height = 40 };
         _inject.Click += (_, _) => InjectNow();
@@ -36,9 +36,9 @@ public sealed class TrainerPage : PageBase
             {
                 // v1.7.2：内置菜单随启动器自带，不再要求用户往 plugins 放 dll
                 _hint = "";
-                Logger.Ok(LeiMeng.Core.I18n.T("[作弊码] 已写进 trainer.json · 内置菜单（雷萌桥）会在游戏内实时同步，larp / vodka 层按 F4 呼出菜单"));
+                Logger.Ok(LeiMeng.Core.I18n.T("[作弊码] 已写进 trainer.json · 内置菜单（雷萌桥）会在游戏内实时同步，larp / vodka 层按 F3 呼出菜单"));
                 Host.SetStatus(st.Running
-                    ? "作弊码已解锁 · 游戏内按 F4 打开菜单看效果（Darner 层是 F5）"
+                    ? "作弊码已解锁 · 游戏内按 F3 打开菜单看效果（Darner 层是 F5）"
                     : "作弊码已解锁 · 游戏启动时会自动加载内置菜单");
             }
             else if (dlls.Count == 0)
@@ -193,8 +193,8 @@ public sealed class TrainerPage : PageBase
                 it.Font = new Font(it.Font, FontStyle.Bold);
             menu.Items.Add(it);
         }
-        Add("larp", LeiMeng.Core.I18n.T("larp · 装进 mods\\ 目录（启动器每次起 larp 都会装好 · 进世界按 F4，菜单画在游戏画面里）"));
-        Add("vodka", LeiMeng.Core.I18n.T("vodka · 装进 mods\\ 目录（进世界按 F4 —— 菜单在独立小窗（Vodka 层不 hook D3D12，否则设备移除闪退）；Kerosene 是 F3）"));
+        Add("larp", LeiMeng.Core.I18n.T("larp · 装进 mods\\ 目录（启动器每次起 larp 都会装好 · 进世界按 F3，菜单画在游戏画面里）"));
+        Add("vodka", LeiMeng.Core.I18n.T("vodka · 装进 mods\\ 目录（进世界按 F3 —— 菜单在独立小窗（Vodka 层不 hook D3D12，否则设备移除闪退）；Kerosene 是 F4）"));
         Add("Darner", LeiMeng.Core.I18n.T("Darner · 注入正在运行的 darner.exe"));
         // v1.31.0：用户自己加的层 —— 有 mods\ 加载器的按 larp 的方式装进去
         foreach (var l in LayerStore.All()) Add(l.Name, LeiMeng.Core.I18n.F("{0} · 装进 mods\\ 目录（原生启动后按 F5）", (l.Name)));
@@ -222,8 +222,8 @@ public sealed class TrainerPage : PageBase
             Reload();
             ReportInject(lok,
                 lok ? "已把蕾萌修改器装进 " + Path.Combine(cfg.LarpDir, "mods") : "装进 larp 失败",
-                lok ? "larp 在启动时加载 mods 里的 DLL —— 这一局已经在跑的话，要先退出 larp 再点「原生启动 larp」，之后进世界按 F4 呼出菜单。" + "\n" +
-                      "「开源兼容层 → larp」页的「装蕾萌修改器（游戏内 F4）」开关已同步为开。" : lmsg);
+                lok ? "larp 在启动时加载 mods 里的 DLL —— 这一局已经在跑的话，要先退出 larp 再点「原生启动 larp」，之后进世界按 F3 呼出菜单。" + "\n" +
+                      "「开源兼容层 → larp」页的「装蕾萌修改器（游戏内 F3）」开关已同步为开。" : lmsg);
             return;
         }
 

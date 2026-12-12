@@ -169,7 +169,7 @@ public static class ModInjector
             catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("写 external-window.txt 失败：") + ex.Message); }
             return (true, LeiMeng.Core.I18n.T("已把蕾萌修改器装进 ") + root + "（宿主 + " + n + LeiMeng.Core.I18n.T(" 个 mod") +
                           LeiMeng.Core.I18n.T(externalWindow ? "，外部窗口模式：菜单在独立小窗里" : "，原生 overlay") +
-                          LeiMeng.Core.I18n.T("）· 游戏内按 F4 呼出"));
+                          LeiMeng.Core.I18n.T("）· 游戏内按 F3 呼出"));
         }
         catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("装到 larp mods 失败：") + ex.Message); }
     }

@@ -339,8 +339,8 @@ public static class LauncherActions
     {
         foreach (var key in psi.Environment.Keys.ToList())
             if (key.StartsWith("LARP_", StringComparison.OrdinalIgnoreCase)) psi.Environment.Remove(key);
-        // v1.33.8（用户 m34670）：雷萌桥菜单（宿主 dll）的呼出键按层给，Vodka 层用 F4 让开 Kerosene 的 F3
-        psi.Environment["LEIMENG_MENU_KEY"] = "F4";
+        // v1.33.8（用户 m35032）：雷萌桥菜单（宿主 dll）的呼出键统一 F3，Vodka 的 Kerosene 让到 F4
+        psi.Environment["LEIMENG_MENU_KEY"] = "F3";
         psi.Environment["LARP_CACHE_DIR"] = VodkaCacheDir(cfg);
         psi.Environment["LARP_DATA_DIR"] = VodkaDataDir(cfg);
         var dlss = Path.Combine(cfg.VodkaDir, "dlss");
@@ -401,7 +401,7 @@ public static class LauncherActions
         var trainerDir = string.IsNullOrWhiteSpace(cfg.VodkaDir) ? VodkaHome(cfg) : cfg.VodkaDir;
         // v1.33.8（用户 m34848）：雷萌桥菜单按 F4 没反应 —— 真因是这一层压根没装过宿主。
         // 以前 cfg.LarpTrainer 为 false 时这里反而调 RemoveFromLarp 把宿主删掉，所以「按 F4」根本没有菜单。
-        // 现在启动这一层时总是幂等部署宿主（宿主 dll 读 LEIMENG_MENU_KEY，启动器写 F4）。
+        // 现在启动这一层时总是幂等部署宿主（宿主 dll 读 LEIMENG_MENU_KEY，启动器写 F3）。
         {
             // Vodka 层必须走外部窗口模式：宿主 hook D3D12 会让这台机器的设备移除（0x887A0005 / 0x887A002B）
             var (tok, tmsg) = ModInjector.DeployToLarp(trainerDir, externalWindow: true);
@@ -427,8 +427,8 @@ public static class LauncherActions
         }
         catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("[vodka] 换算 vodka 键位失败：") + ex.Message); }
 
-        // v1.33.8（用户 m34670）：Vodka 层的雷萌桥菜单占了 F4，Kerosene 让到 F3。
-        // 每次启动前把 ini 的 menu_key 从 auto（或上一版写进去的 F4）落成 F3；玩家手改成别的键则不动。
+        // v1.33.8（用户 m35032）：Vodka 层的雷萌桥菜单占了 F3，Kerosene 让到 F4。
+        // 每次启动前把 ini 的 menu_key 从 auto（或上一版写进去的 F3）落成 F4；玩家手改成别的键则不动。
         try
         {
             var km = KeroseneTool.EnsureVodkaMenuKey(cfg);
@@ -540,7 +540,7 @@ public static class LauncherActions
         var trainerDir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
         // v1.33.8（用户 m34848）：雷萌桥菜单按 F4 没反应 —— 真因是这一层压根没装过宿主。
         // 以前 cfg.LarpTrainer 为 false 时这里反而调 RemoveFromLarp 把宿主删掉，所以「按 F4」根本没有菜单。
-        // 现在启动这一层时总是幂等部署宿主（宿主 dll 读 LEIMENG_MENU_KEY，启动器写 F4）。
+        // 现在启动这一层时总是幂等部署宿主（宿主 dll 读 LEIMENG_MENU_KEY，启动器写 F3）。
         {
             var (tok, tmsg) = ModInjector.DeployToLarp(trainerDir);
             Logger.Write((tok ? "✓ " : "× ") + "[larp] " + tmsg);
@@ -560,7 +560,7 @@ public static class LauncherActions
         }
         catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("[larp] 同步键位失败：") + ex.Message); }
 
-        // v1.33.8（用户 m34670）：larp 层的雷萌桥菜单占了 F4，Kerosene 回到 auto 的落点 F5；
+        // v1.33.8（用户 m35032）：larp 层的雷萌桥菜单占了 F3，Kerosene 回到 auto 的落点 F5；
         // 每次都校一遍（重装会覆盖回 auto，上一版写进去的 F3 也一并纠正）。
         try
         {
@@ -606,8 +606,8 @@ public static class LauncherActions
         psi.Environment["LARP_DS_TRIGGERS"] = "1";
         psi.Environment["LARP_PROMPTS"] = "auto";
         psi.Environment["LARP_TRAINER"] = "1";
-        // v1.33.8（用户 m34670）：雷萌桥菜单的呼出键按层给，larp 层用 F4
-        psi.Environment["LEIMENG_MENU_KEY"] = "F4";
+        // v1.33.8（用户 m35032）：雷萌桥菜单的呼出键统一 F3（larp 的 Kerosene 仍 F5）
+        psi.Environment["LEIMENG_MENU_KEY"] = "F3";
         // v1.33.7 补丁8：设备被移除时让驱动留下 DRED 面包屑（哪条命令、哪个地址），闪退才能定性
         LarpGpuDiag.ApplyEnv(psi);
 

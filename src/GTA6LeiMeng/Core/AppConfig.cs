@@ -28,7 +28,7 @@ public sealed class AppConfig
     public bool LarpIntro { get; set; } = false;
 
     /// <summary>v1.28.7：larp 自带 mods\ DLL/ASI 加载器（上游 README「Built-in mods\ DLL/ASI Loader」），
-    /// 开启后启动器把蕾萌修改器装进 &lt;larp&gt;\mods\，游戏内按 F5 呼出（与 Darner 层同一套菜单、同一份 trainer.json）。</summary>
+    /// 开启后启动器把蕾萌修改器装进 &lt;larp&gt;\mods\，游戏内按 F3 呼出（与 Darner 层同一套菜单、同一份 trainer.json）。</summary>
     public bool LarpTrainer { get; set; } = true;
 
     /// <summary>v1.28.14：锁住 larp 版本、不跟上游更新（v1.1.11 起会强制把游戏 TAA 压成 0，画面出马赛克 / 环境黑闪）。</summary>

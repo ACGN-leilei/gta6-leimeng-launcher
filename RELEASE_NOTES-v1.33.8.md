@@ -227,12 +227,33 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 | Larp | 原生 overlay | 进世界后按 F4，游戏画面右侧弹出「作弊菜单 01·同步状态 … 17·天气切换」，37 fps 正常 |
 | Vodka | 外部窗口 | 进世界后按 F4，独立的 gta6-mod-sdk 小窗弹出同一份菜单，游戏停在 60 fps 不崩 |
 
+## 第十三批：菜单键按层再分配（同一版本 1.33.8 · 用户 m35032）
+
+反馈：Vodka 和 Larp 的蕾萌桥菜单都改成 F3，Vodka 的 Kerosene 菜单改成 F4，版本仍 1.33.8。
+
+| 你的要求 | 现在的键 |
+| --- | --- |
+| Vodka / Larp 的雷萌桥菜单改 F3 | 启动 larp 与 vodka 时都下发 LEIMENG_MENU_KEY=F3，宿主直接按 F3 响应（上一版是 F4） |
+| Vodka 的 Kerosene 改 F4 | E:\Vodka\mods\Kerosene\settings.ini 的 menu_key 落到 F4；启动器把上一版自己写进去的 F3 也视为旧值纠正，你手动改成别的键则不动 |
+| Larp 的 Kerosene | 仍 F5（与本次要求一致，没动） |
+| 版本 | 仍 1.33.8 / 1.33.8.0，没升号 |
+
+现在的按键格局：
+
+| 层 | 雷萌桥菜单 | Kerosene 菜单 |
+| --- | --- | --- |
+| Larp | F3（原生 overlay，菜单画在游戏画面里） | F5 |
+| Vodka | F3（外部窗口，菜单在独立小窗） | F4 |
+| Darner | F5 | F6 |
+
+实测：Vodka 层进世界按 F3，独立的 gta6-mod-sdk 小窗弹出「02 · 作弊码 · 全开 / 全关 … 17 · 天气切换」，游戏停在 60 fps 不崩（shots\v1360_f3.png）。
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | 99.2 MB | 103969789 | e9e4e50415f0587dffe59d3fc6a5b6aa713df179b9ad1fdae300eae7d116da32 |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | 38.2 MB | 40089054 | 1a933027a156af5c7a8ba8810cd4693b57196a3e19b1b90663d72d0ea77d656e |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | 99.2 MB | 103969998 | fdde0a96881424cde4089dd4b1d293733d1f7869faaa0acc9b5c0d4dbac2fc18 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | 38.2 MB | 40089267 | 319e4741ba674d8132294090c68e7f22cd92278ce6926d43105c77f7ff13ba08 |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 
