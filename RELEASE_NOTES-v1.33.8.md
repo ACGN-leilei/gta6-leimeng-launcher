@@ -187,12 +187,30 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 
 顺带修了一个真 bug：启动器 v1.33.8 把默认启动方式改成 vodka 时，那段一次性迁移写成了「每次启动若 BootChoice 是 larp 就改回 vodka」，于是玩家在「启动方式」里手动选 Larp 会被下次启动悄悄重置。现在加了 BootVodkaMigrated 标记，只迁一次，之后你选哪层就记住哪层。
 
+## 第十一批：菜单键按层分配（同一版本 1.33.8 · 用户 m34670）
+
+反馈：larp 层的 Kerosene 菜单键改回 F5、larp 层的雷萌桥菜单改成 F4、Vodka 层的 Kerosene 菜单键改成 F3、Vodka 层的雷萌桥菜单改成 F4。
+
+| 层 | 雷萌桥菜单（宿主） | Kerosene 菜单 |
+|---|---|---|
+| Larp | **F4** | **F5** |
+| Vodka | **F4** | **F3** |
+| Darner | F5（不变） | F6（不变） |
+
+真因与改法：
+
+- 雷萌桥的呼出键原来写死在宿主 dll 里（third_party/gta6-mod-sdk/src/menu.cpp 的 key_pressed(VK_F5)，界面提示与角标也写死 F5），没有任何配置项，所以「按层换键」根本做不到。
+- 现在 menu.cpp 读环境变量 LEIMENG_MENU_KEY（F1-F12，缺省仍是 F5），提示行与角标跟着变量走；启动器在「启动 larp」「启动 vodka」时把它设成 F4。Darner 层不设，保持 F5。重编的 gta6-mod-sdk.dll（670,720 B，sha256 0cf943175555135e3be6fc0df0f4d5e5399610d7a03227d0a7955d6293c685de）已随 exe 内嵌，并部署到 plugins/mod-sdk。
+- Kerosene 侧：larp 从 F3 改回 F5（本来就是 auto 的落点），Vodka 从 F4 改成 F3。EnsureMenuKey 增加「纠正上一版写进去的旧值」：上一版自动写入的 F3 / F4 会被改成新值，玩家自己手改的键仍然尊重。
+- 内置修改器页文案按层更新：雷萌桥 larp / vodka F4、Darner F5；Kerosene larp F5、vodka F3。
+- 实测：E:/Vodka/mods/Kerosene/settings.ini 的 menu_key 由上一版的 F4 自动纠正为 F3（启动日志「[vodka] Kerosene（Vodka 层）的菜单键原来是 F4，已落成 F3」）；重编 dll 内含 LEIMENG_MENU_KEY 字样，宿主随游戏加载（ViceHook.log 有 script registered）。
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,961,044 B） | 465ccecd4e012836e23c053ce069527ebf9eba1529fa46d2f9a0825743a7277c |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,082,042 B） | 60e8531fcd1ad07fabb0534d4a1180424b527eef4549aad39a15f13e44395a26 |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | 99.2 MB | 103969445 | bb80349e1ae764f1662984c263e0e5a7321b8a5062d662962089232ee579491f |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | 38.2 MB | 40088790 | 938d7e1d0d11bc7a912363df40fc00753774864b363515e6aef79597a665c788 |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 

@@ -381,12 +381,12 @@ public sealed class KeroseneTool : ToolBase
 
     public override List<ToolTarget> Targets(AppConfig cfg) => new()
     {
-// v1.33.8：Kerosene 的 auto 在 Vodka 上会避开 F5-F10（模拟器自己的键），菜单键落在 F4
-        new ToolTarget { Layer = "vodka", Icon = "spark", Hotkey = "F4",
+// v1.33.8（用户 m34670）：Vodka 层的雷萌桥菜单占了 F4，Kerosene 让到 F3
+        new ToolTarget { Layer = "vodka", Icon = "spark", Hotkey = "F3",
             Dir = Path.Combine(cfg.VodkaDir, "mods"),
             Note = LeiMeng.Core.I18n.T("vodka 自己在启动时加载 vodka.exe 旁的 mods\\（不需要 xinput 转发）") },
-        // v1.33.8（用户 m34480）：larp 的 auto 落 F5，但 larp 自己那套雷萌桥菜单也吃 F5（两个菜单撞同一个键），改 F3
-        new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F3",
+        // v1.33.8（用户 m34670）：larp 的雷萌桥菜单占了 F4，Kerosene 回到 auto 的落点 F5
+        new ToolTarget { Layer = "larp", Icon = "spark", Hotkey = "F5",
             Dir = Path.Combine(cfg.LarpDir, "mods"),
             Extra = Path.Combine(cfg.LarpDir, "bin", "xinput1_4.dll"),
             Note = LeiMeng.Core.I18n.T("larp 走 bin\\xinput1_4.dll 转发手柄再加载 mods") },
@@ -415,15 +415,16 @@ public sealed class KeroseneTool : ToolBase
     /// <summary>v1.33.8（用户 m34400 / m34480）：Kerosene 的 menu_key=auto 会按层避开模拟器自己占用的键，
     /// 落点不一定是界面上写的那个。启动层之前把 auto 落成具体键；装 / 更新 Kerosene 会把 settings.ini
     /// 覆盖回 auto，所以每次启动都校一遍（手改成别的键则尊重手改，不动）。
-    /// Vodka：auto 会避开 F5-F10（F5 徒步模式 / F6 光标锁 / F8 自动回正），落点 F4。
-    /// Larp：auto 落 F5，但 larp 自己那套雷萌桥菜单也吃 F5，两个菜单撞同一个键 —— 这里落成 F3 让开。</summary>
+    /// v1.33.8（用户 m34670）：两层的雷萌桥菜单都落 F4（宿主 dll 读 LEIMENG_MENU_KEY，启动器按层设 F4）。
+    /// Vodka：Kerosene 让到 F3（auto 在 Vodka 上会避开 F5-F10）。
+    /// Larp：Kerosene 回 auto 的落点 F5。</summary>
     public static string EnsureVodkaMenuKey(AppConfig cfg) =>
-        EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.VodkaDir) ? cfg.VodkaHome : cfg.VodkaDir, "F4", "Vodka");
+        EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.VodkaDir) ? cfg.VodkaHome : cfg.VodkaDir, "F3", "Vodka", "F4");
 
     public static string EnsureLarpMenuKey(AppConfig cfg) =>
-        EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir, "F3", "Larp");
+        EnsureMenuKey(string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir, "F5", "Larp", "F3");
 
-    private static string EnsureMenuKey(string dir, string key, string layer)
+    private static string EnsureMenuKey(string dir, string key, string layer, params string[] stale)
     {
         if (string.IsNullOrWhiteSpace(dir)) return "";
         var ini = Path.Combine(dir, "mods", "Kerosene", "settings.ini");
@@ -435,7 +436,8 @@ public sealed class KeroseneTool : ToolBase
         var i = lines.FindIndex(l => l.TrimStart().StartsWith("menu_key=", StringComparison.OrdinalIgnoreCase));
         if (i < 0) return "";
         var val = lines[i].Substring(lines[i].IndexOf('=') + 1).Trim();
-        if (val.Length > 0 && !val.Equals("auto", StringComparison.OrdinalIgnoreCase)) return "";
+        // 上一版我们写进去的旧值（stale）也一并纠正；玩家手改成别的键则尊重
+        if (val.Length > 0 && !val.Equals("auto", StringComparison.OrdinalIgnoreCase) && !stale.Any(s => val.Equals(s, StringComparison.OrdinalIgnoreCase))) return "";
         lines[i] = "menu_key=" + key;
         try { File.WriteAllText(ini, string.Join(nl, lines)); } catch { return ""; }
         return "Kerosene（" + layer + " 层）的菜单键原来是 " + (val.Length == 0 ? "空" : val) + "，已落成 " + key;
