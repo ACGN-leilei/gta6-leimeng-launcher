@@ -299,13 +299,35 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 
 复查方式（可以自己复现）：界面语言切 English，六个页面和所有 tab 各点一次，关掉启动器，然后看程序目录里的 lang-missing.txt。这次的结果是这个文件根本没生成，也就是一处中文都没漏。
 
+## 第十七批：自更新安装形态分三态（版本 1.34.0 · 用户 m36139）
+
+上一版只分「整目录 / 单文件」两态，-standalone-single.exe 被当成普通单文件：用它的玩家点自更新，拿到的是 fx 包，升完级就从「免 .NET」变成「要装 .NET」。这一版按本机装法分三态取包。
+
+| 本机装法 | 判定方式 | 自更新取哪份 | 怎么替换 |
+|---|---|---|---|
+| 整目录（自带运行时） | 旁边有 启动器.dll / coreclr.dll / deps.json | -standalone.zip | 整包铺开 |
+| 框架依赖单文件（约 50 MB） | 单文件、体积 < 70 MB | -fx.zip | 只换 exe |
+| 自包含单文件（约 100 MB） | 单文件、体积 ≥ 70 MB | -standalone-single.exe | 只换 exe |
+
+三点说明：
+
+1. 体积是单文件形态唯一可靠的判据 —— 目录里没有可参照的 dll，exe 头里也不带这个信息（apphost 只有 390 KB，别拿它当整目录的信号）。
+2. 某一版没发 -single.exe（v1.34.0 之前都没有）时退回 -standalone.zip 整包铺开：装完变成整目录形态，之后自更新一路拿 standalone，不会掉回要装 .NET。
+3. 顺手修掉一个潜伏的判定 bug：旧代码把「目录里有 hostfxr.dll」当成单文件的标志，而自带运行时的整目录里同样有 hostfxr.dll —— 整目录形态一直被误判成单文件，只有这次三份拷出来对比才暴露。
+
+实测（同一台机器拷三份各跑一次，日志原文）：
+
+- 整目录：[22:59:28] 本机装法：整目录（自带运行时） · 取更新包：GTA6LeiMengLauncher-v1.34.0-win-x64-standalone.zip
+- 框架依赖单文件：[22:54:57] 本机装法：单文件 · 取更新包：GTA6LeiMengLauncher-v1.34.0-win-x64-fx.zip
+- 自包含单文件：[22:52:15] 本机装法：自包含单文件（免 .NET） · 取更新包：GTA6LeiMengLauncher-v1.34.0-win-x64-standalone-single.exe
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.0-win-x64-standalone-single.exe | 100.9 MB | 105818162 | 41503cbc052842b01094c5b939da75476e45f9bffe18c3777ad632684f7fbc24 |
-| GTA6LeiMengLauncher-v1.34.0-win-x64-standalone.zip | 99.2 MB | 103982870 | 5e4dc23fdcadcfdf65a0701df0cda3e7b24f9b34f03fa13e5331b1a09ba70048 |
-| GTA6LeiMengLauncher-v1.34.0-win-x64-fx.zip | 38.2 MB | 40103547 | 4773f4e1c99cd330dc9a40489d88bdcaab00550d85c763ee2758707cc3b6c11d |
+| GTA6LeiMengLauncher-v1.34.0-win-x64-standalone-single.exe | 100.9 MB | 105818657 | 31cbb8d745aa5cb6af5290f4ca3c63419579e21d6ac59b97f5b0f9cb80f45f3f |
+| GTA6LeiMengLauncher-v1.34.0-win-x64-standalone.zip | 99.2 MB | 103983710 | 9968e1e969bd4b81f0fbad212bcae1b6c7e5f10d83c68f9ac456b78a2c55113c |
+| GTA6LeiMengLauncher-v1.34.0-win-x64-fx.zip | 38.2 MB | 40104158 | 35c5b6014e2c3cfb17e96a2b94cb5f15e27e3a58f2199db8d1be137fdf2e7db9 |
 | GTA6LeiMengLauncher-v1.34.0-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
 三种装法怎么选：
@@ -315,7 +337,8 @@ larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（�
 - **最小体积**：`...-fx.zip` —— 单文件但依赖 .NET 8 Desktop Runtime，装过 .NET 的机器上只有 38.2 MB。
 - **校验**：`...-SHA256SUMS.txt` —— 三个包的 sha256 清单，下完可以 `certutil -hashfile 文件名 SHA256`（Windows）或 `sha256sum -c` 比对。
 
-> 自更新的限制：单文件形态（`-fx.zip` 与 `-standalone-single.exe`）在自更新里都会被当成「单文件」，拿的是 fx 包 —— 也就是说用 single.exe 的玩家升级后会变成需要 .NET 的版本。想一直免 .NET，请用 `-standalone.zip` 整目录形态；或者升级提示出现时手动下新的 single.exe 覆盖。
+> 自更新按安装形态取包（v1.34.0 起）：整目录拿 `-standalone.zip`，框架依赖单文件拿 `-fx.zip`，自包含单文件拿 `-standalone-single.exe`。
+> 升级前会把当前 exe 备份进 `updates\backup\`，出问题在关于页「版本还原」里挑回来。
 
 ## 升级注意
 

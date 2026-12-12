@@ -34,23 +34,57 @@ public static class SelfUpdate
     }
 
     /// <summary>
-    /// v1.33.5：本机是「整目录」形态吗 —— 目录里有同名 .dll（或 coreclr.dll）说明装的是自带运行时那份；
-    /// 单文件 exe 的目录里没有这些文件。
+    /// v1.34.0：本机装法三态 —— 自更新必须挑「同一形态」的包，否则升完级起来的方式就变了：
+    /// 整目录换成单文件会让自带运行时失效，单文件换成整包又得解压，自包含单文件被当成 fx 则会要求装 .NET。
     /// </summary>
-    public static bool InstalledAsFolder
+    public enum InstallForm
+    {
+        /// <summary>解压出来的一整目录，自带运行时（旁边有 启动器.dll / coreclr.dll）。</summary>
+        Folder,
+        /// <summary>框架依赖单文件（约 50 MB），要 .NET 8 Desktop Runtime。</summary>
+        SingleFile,
+        /// <summary>自包含单文件（约 100 MB），免 .NET，双击即用。</summary>
+        SelfContainedSingle,
+    }
+
+    /// <summary>
+    /// 自包含单文件与框架依赖单文件的体积差很大（100 MB vs 50 MB），按体积区分最稳：
+    /// 单文件形态的目录里没有可参照的 dll，文件头也不带这个信息。
+    /// </summary>
+    private const long SelfContainedBytes = 70L * 1024 * 1024;
+
+    /// <summary>v1.34.0：本机是哪种装法。</summary>
+    public static InstallForm Form
     {
         get
         {
             try
             {
                 var dir = AppPaths.BaseDir;
-                if (File.Exists(Path.Combine(dir, "hostfxr.dll"))) return false;
-                return File.Exists(Path.Combine(dir, "GTA6蕾萌启动器.dll"))
-                    || File.Exists(Path.Combine(dir, "coreclr.dll"));
+                // 整目录 = 旁边躺着程序集本身或运行时（apphost 只有 390 KB，体积判据对它无效）。
+                // 注意不能反过来用 hostfxr.dll 的存在否掉 —— 自带运行时的目录里也有它，会把整目录误判成单文件。
+                bool folder = File.Exists(Path.Combine(dir, "GTA6蕾萌启动器.dll"))
+                    || File.Exists(Path.Combine(dir, "coreclr.dll"))
+                    || File.Exists(Path.Combine(dir, "GTA6蕾萌启动器.deps.json"));
+                if (folder) return InstallForm.Folder;
+                var exe = ExePath;
+                if (File.Exists(exe) && new FileInfo(exe).Length >= SelfContainedBytes) return InstallForm.SelfContainedSingle;
+                return InstallForm.SingleFile;
             }
-            catch { return false; }
+            catch { return InstallForm.SingleFile; }
         }
     }
+
+    /// <summary>v1.33.5 / v1.34.0：兼容旧调用点 —— 整目录形态为真。</summary>
+    public static bool InstalledAsFolder => Form == InstallForm.Folder;
+
+    /// <summary>给人看的形态名。</summary>
+    public static string FormName(InstallForm form) => form switch
+    {
+        InstallForm.Folder => I18n.T("整目录（自带运行时）"),
+        InstallForm.SelfContainedSingle => I18n.T("自包含单文件（免 .NET）"),
+        _ => I18n.T("单文件"),
+    };
 
     /// <summary>整包替换时要一起盖过去的目录（空 = 只换 exe）。</summary>
     public static string StagedDir = "";
@@ -61,15 +95,20 @@ public static class SelfUpdate
     /// </summary>
     public static ReleaseAsset? PickAsset(ReleaseInfo info)
     {
+        var form = Form;
         var zips = info.Assets.Where(a => a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (zips.Count == 0) return null;
+        var single = info.Assets.FirstOrDefault(a => a.Name.EndsWith("-single.exe", StringComparison.OrdinalIgnoreCase))
+            ?? info.Assets.FirstOrDefault(a => a.Name.Contains("standalone-single", StringComparison.OrdinalIgnoreCase));
+        if (zips.Count == 0) return single;
         var fx = zips.FirstOrDefault(a => a.Name.Contains("win-x64-fx", StringComparison.OrdinalIgnoreCase))
             ?? zips.FirstOrDefault(a => a.Name.Contains("fx", StringComparison.OrdinalIgnoreCase));
         var sc = zips.FirstOrDefault(a => a.Name.Contains("standalone", StringComparison.OrdinalIgnoreCase));
-        var pick = InstalledAsFolder ? (sc ?? fx) : (fx ?? sc);
-        return pick
-            ?? zips.FirstOrDefault(a => a.Name.Contains("win-x64", StringComparison.OrdinalIgnoreCase))
-            ?? zips[0];
+        // v1.34.0：自包含单文件优先拿同形态的 single.exe；这一版没发它，就退回整包 standalone
+        // （整包会连运行时一起铺开，变回「整目录」形态，之后自更新就一路拿 standalone，不会掉进要装 .NET 的坑）。
+        if (form == InstallForm.SelfContainedSingle && single != null) return single;
+        if (form == InstallForm.Folder) return sc ?? fx;
+        if (form == InstallForm.SelfContainedSingle) return sc ?? fx;
+        return fx ?? sc ?? zips[0];
     }
 
     /// <summary>查最新版。newer = 上游 tag 比本机版本新（按 1.2.3 四段比）。</summary>
@@ -80,8 +119,7 @@ public static class SelfUpdate
         bool newer = GitHubService.CompareVersions(info.Tag, AppPaths.LauncherVersion) > 0;
         var asset = PickAsset(info);
         if (asset != null)
-            Logger.Info(I18n.F("本机装法：{0} · 取更新包：{1}",
-                InstalledAsFolder ? I18n.T("整目录（自带运行时）") : I18n.T("单文件"), asset.Name));
+            Logger.Info(I18n.F("本机装法：{0} · 取更新包：{1}", FormName(Form), asset.Name));
         return (true, info, asset, newer, "");
     }
 
@@ -112,6 +150,19 @@ public static class SelfUpdate
                 progress?.Report(1);
             }
 
+            // v1.34.0：附件可能是 .exe（自包含单文件）—— 它不用解压，直接摆进 new\ 等替换脚本 copy 上去。
+            if (!asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                var singleDir = Path.Combine(dir, "new");
+                if (Directory.Exists(singleDir)) Directory.Delete(singleDir, true);
+                Directory.CreateDirectory(singleDir);
+                var single = Path.Combine(singleDir, Path.GetFileName(asset.Name));
+                File.Copy(zip, single, true);
+                StagedDir = "";
+                log?.Invoke(I18n.F("已下载新版本单文件：{0}（{1}）", single, GitHubService.HumanSize(new FileInfo(single).Length)));
+                return (true, I18n.F("已准备好 {0}，可替换", info.Tag), single);
+            }
+
             if (Directory.Exists(unpack)) Directory.Delete(unpack, true);
             ZipFile.ExtractToDirectory(zip, unpack, true);
             progress?.Report(1);
@@ -123,7 +174,9 @@ public static class SelfUpdate
             if (Directory.Exists(newDir)) Directory.Delete(newDir, true);
             Directory.CreateDirectory(newDir);
             // v1.33.5：自带运行时的包只拿 exe 没用，旁边那堆 dll 要一起换；单文件包照旧只换 exe。
-            bool whole = InstalledAsFolder || asset.Name.Contains("standalone", StringComparison.OrdinalIgnoreCase);
+            // v1.34.0：只有「zip 且整目录形态 / standalone 包」才整包铺开；-single.exe 永远只换 exe。
+            bool whole = asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                && (Form == InstallForm.Folder || asset.Name.Contains("standalone", StringComparison.OrdinalIgnoreCase));
             var newExe = Path.Combine(newDir, Path.GetFileName(exe));
             if (whole)
             {

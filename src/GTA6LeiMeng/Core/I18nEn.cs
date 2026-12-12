@@ -2327,6 +2327,8 @@ namespace LeiMeng.Core
             ["本机装法：{0} · 取更新包：{1}"] = "Local install: {0} - update package: {1}",
             ["整目录（自带运行时）"] = "folder with runtime",
             ["单文件"] = "single file",
+        ["自包含单文件（免 .NET）"] = "self-contained single file (no .NET)",
+        ["已下载新版本单文件：{0}（{1}）"] = "New single-file build downloaded: {0} ({1})",
     ["\u25b6 \u70b9\u51fb\uff1a\u542f\u52a8\u6e38\u620f"] = "\u25b6 Click: start game",
     ["\u8fd8\u6ca1\u6709\u8bc6\u522b\u5230\u6e38\u620f\u76ee\u5f55\u3002\n\n\u70b9\u4e0a\u9762\u7684\u300c\u91cd\u65b0\u8bc6\u522b\u76ee\u5f55\u300d\uff0c\u6216\u8005\u5728\u300c\u5f00\u6e90\u517c\u5bb9\u5c42\u300d\u9875\u91cc\u624b\u52a8\u6307\u5b9a\u6e38\u620f\u76ee\u5f55\uff0c\u518d\u56de\u6765\u70b9\u300c\u542f\u52a8\u6e38\u620f\u300d\u3002"] = "Game folder not detected yet.\n\nClick Detect folder again above, or set the folder on the Open-source layers page, then press Start game.",
     ["\n\n\u8fd8\u6ca1\u6709\u53ef\u7528\u7684\u517c\u5bb9\u5c42\u3002\n\u53bb\u300c\u5f00\u6e90\u517c\u5bb9\u5c42\u300d\u9875\uff0c\u9009\u4e00\u4e2a\u5c42\u70b9\u300c\u7acb\u5373\u66f4\u65b0\u300d\u88c5\u4e0b\u6765\uff08\u63a8\u8350 larp\uff1a\u4f53\u79ef\u6700\u5c0f\u3001\u6700\u63a5\u8fd1\u539f\u7248\uff09\uff0c\n\u88c5\u5b8c\u56de\u5230\u8fd9\u4e00\u9875\u518d\u70b9\u300c\u542f\u52a8\u6e38\u620f\u300d\u3002"] = "\n\nNo usable layer yet.\nOpen the Open-source layers page, pick a layer and press Update now (larp is recommended: smallest, closest to the original).\nThen come back here and press Start game.",
