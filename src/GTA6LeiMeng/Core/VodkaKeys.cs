@@ -19,9 +19,14 @@ public static class VodkaKeys
         ("Sprint", new[] { "sprint" }),
         ("RT", new[] { "shoot_key" }),
         ("LT", new[] { "aim_key" }),
-        ("A", new[] { "jump", "confirm" }),
-        ("B", new[] { "cancel" }),
-        ("X", new[] { "reload" }),
+        // v1.33.8-hotfix：槽位必须按「larp 项名 = 它发的虚拟按钮」换算，不能按同名对同名。
+        // larp 的 F10 -> Controls 面板写得明明白白：Sprint(A) / Jump(X) / Reload+Cancel(B) /
+        // Crouch+Horn(LS) / Enter+CarFire(Y) / Interact(D-pad Right) / WeaponWheel(LB) / Cover(RB)。
+        // 以前按同名写，于是 A 槽拿到 jump（近战键 X）、B 槽拿到 cancel（Backspace）、
+        // X 槽拿到 reload（Ctrl）—— 玩家按空格不跳、按 Ctrl 不蹲、按 X 反而跳。
+        ("A", new[] { "sprint", "confirm" }),
+        ("B", new[] { "reload" }),
+        ("X", new[] { "jump" }),
         ("Y", new[] { "enter_vehicle", "interact" }),
         ("LB", new[] { "weapon_wheel" }),
         ("RB", new[] { "cover" }),
@@ -157,6 +162,31 @@ public static class VodkaKeys
             }
             else lines.Add(slot + " = " + text);
             mapped.Add(slot + " = " + text);
+        }
+
+        // v1.33.8-hotfix2：vodka 自己的 native 动作槽会抢走同一个键，虚拟按钮槽就收不到那一下。
+        // 实测 Dive = Ctrl 时按 Ctrl 不蹲（B 槽拿不到），SwitchShoulder = X 时按 X 不近战（X 槽拿不到）。
+        // 把这两个动作槽挪到空键，Ctrl 与 X 还给虚拟按钮（README 里 Dive 是下潜、SwitchShoulder 是换肩瞄准）。
+        foreach (var (slot, val) in new[] { ("Dive", "V"), ("SwitchShoulder", "Z") })
+        {
+            var hit = -1;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var t = lines[i].Trim();
+                if (t.Length == 0 || t[0] == '#' || t[0] == ';') continue;
+                var eq1 = t.IndexOf('=');
+                if (eq1 <= 0) continue;
+                if (!t.Substring(0, eq1).Trim().Equals(slot, StringComparison.OrdinalIgnoreCase)) continue;
+                hit = i;
+                break;
+            }
+            if (hit >= 0)
+            {
+                var t = lines[hit].Trim();
+                lines[hit] = t.Substring(0, t.IndexOf('=') + 1) + " " + val;
+            }
+            else lines.Add(slot + " = " + val);
+            mapped.Add(slot + " = " + val);
         }
 
         // 顺手清掉同一个槽的重复定义（老版本追加出来的那些），保留第一条

@@ -80,12 +80,41 @@ INFO larp_hle::modules::gameinput::mnk: mouse and keyboard: on, as bindings.ini 
 
 注意：F4 要在**进了游戏世界之后**才响应，标题/选账户界面按不出来（那时 Kerosene 的脚本还没跑）。
 
+## 第七批：Vodka 按键槽位修正（同一版本 1.33.8 · 用户 m34086）
+
+你说的：Vodka 层里空格原地不跳、按空格反而在跑，原地跳要按 X，Ctrl 按了不蹲。
+
+两处都出在 bindings.ini 的槽位换算上：
+
+1. **larp 的项名不是动作名，是它自定义的虚拟手柄按钮**（F10 → Controls 面板里写着：Sprint(A) / Jump(X) / Reload+Cancel(B) / Crouch+Horn(LS)）。旧的换算表按「同名对同名」搬，于是
+
+   - A 槽拿到 jump（近战键 X）→ 按 X 才跳；
+   - B 槽拿到 cancel（Backspace）→ 蹲下键根本没进 B；
+   - X 槽拿到 reload（Ctrl）→ 按 Ctrl 只到近战槽，蹲下无效；
+   - Sprint 槽拿到 sprint（空格）→ 空格只走 Vodka 自己的冲刺切换，不跳。
+
+   现在改成 A ← sprint + confirm、B ← reload、X ← jump；LS ← crouch（Shift 奔跑）本来是对的，没动。
+
+2. **Vodka 自带的 native 动作槽会抢同一个键。** bindings.ini 里 Dive = Ctrl、SwitchShoulder = X 是 Vodka 的内建动作，键被它们占着，虚拟按钮槽就收不到那一下 —— 只改上面那层时，实测按 Ctrl 仍然不蹲。现在生成时会把这几个动作槽挪到空键：Dive = V、SwitchShoulder = Z。
+
+实测（Vodka 层，真机进世界）：
+
+| 按键 | bindings.ini 现在写成 | 实测 |
+| --- | --- | --- |
+| 空格 | A = Space, Enter | 起跳 |
+| Ctrl | B = Ctrl | 蹲下（截图 shots/v1347_n1.png） |
+| X | X = X | 近战 |
+| Shift | LS = Shift | 奔跑 |
+| V / Z | Dive = V、SwitchShoulder = Z | Vodka 原本的下潜 / 换肩挪到这里，不再和上面三个键打架 |
+
+larp 的 controls.ini 不用动：sprint = SPACE（跳跃）、reload = CTRL（蹲下）、jump = X（近战）、crouch = SHIFT（奔跑）本来就是对的，问题只在往 Vodka 换算的那一步。
+
 ## 下载
 
 | 包 | 大小 | SHA-256 |
 | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,959,557 B） | f0a3df0d60e334160d41e4466da85e06116d61798af5422acb661d67bf1d6713 |
-| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,079,932 B） | d3445bafed26fbac4c2478fa7b28d78d0c5218ee2d0267db3898f4e267f0cdca |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-standalone.zip | **99.1 MB**（103,960,011 B） | ac5609ed364a3d395ec7469441fca445f7d3bcd6d374bf41c4edc77b4f69811b |
+| GTA6LeiMengLauncher-v1.33.8-win-x64-fx.zip | **38.2 MB**（40,080,363 B） | 406fcd7a6e352a90fd54e51023dc114d807e7e30efee5f5e2a796f0364663311 |
 
 standalone 自带 .NET 运行时，解压双击即用；fx 版需要先装 .NET 8 Desktop Runtime。
 

@@ -8,6 +8,12 @@ GTA6 蕾萌启动器  v1.33.8
 所有按钮按文字长度自动取宽（同步内边距），放不下会自动换行，不会再出现文字被裁或越界。
 
 一、六个页面
+  ★ v1.33.8 Vodka 按键槽位修正（同一版本追加）
+  · Vodka 层里现在：空格 = 跳、Ctrl = 蹲、X = 近战、Shift = 奔跑，和 larp 完全一致。
+  · 原因是 bindings.ini 的槽位要按「larp 项名 = 它发的那个虚拟手柄按钮」换算（F10 → Controls 面板
+    写的 Sprint(A) / Jump(X) / Reload+Cancel(B) / Crouch+Horn(LS)），原来按同名对同名搬，A / B / X 各错一格。
+  · 另外 Vodka 自己的内建动作 Dive 占着 Ctrl、SwitchShoulder 占着 X，键被它们抢走虚拟按钮就收不到；
+    生成时已把这两个动作槽挪到 V 与 Z（想要回 Vodka 原味可以手改 bindings.ini 这两行）。
   ★ v1.33.8 全屏 / 修改器热键 / 输入法（同一版本追加）
   · 选「全屏」现在对 Vodka 也生效了：套全屏靠的进程名单里原先没有 vodka.exe，所以永远套不上；
     现在日志会写「已切成无边框全屏」，画面铺满整屏、没有标题栏。
