@@ -9,7 +9,7 @@ public sealed class LaunchPage : PageBase
     private readonly HeroBanner _hero;
     private readonly UiButton _boot, _detect, _editKeys, _refreshHw;
     private readonly UiButton _full;          // v1.8.4 全屏开关（v1.9.0 删掉帧率开关）
-    private readonly UiButton _intro;         // v1.29.0 开场动画开关（默认关 = 跳过开场直接进游戏）
+    private readonly UiButton _diag, _clean;  // v1.34.6（用户 m37756）：诊断（电脑体检）/ 清理（下载与备份）—— 顶掉原来的「开场」按钮
     private readonly UiCombo _mode;
     private readonly TextBox _log;
     private readonly PluginManager _pluginMgr = new();
@@ -73,10 +73,15 @@ public sealed class LaunchPage : PageBase
         _full.Click += (_, _) => ToggleFull();
         Controls.Add(_full);
 
-        // v1.29.0：开场按钮 —— 默认关闭开场动画直接进游戏，点亮才保留开场
-        _intro = new UiButton { Text = "开场", Style = UiButton.Kind.Ghost, Height = 44, MinWidth = 84 };
-        _intro.Click += (_, _) => ToggleIntro();
-        Controls.Add(_intro);
+        // v1.34.6（用户 m37756）：开场按钮从这一页删掉（Vodka / LarpCity 两页各自还留着开场开关），
+        // 换成「诊断」（电脑体检 + 运行库）与「清理」（下载器留下的版本包与旧备份）
+        _diag = new UiButton { Text = "诊断", Style = UiButton.Kind.Ghost, Height = 44, MinWidth = 84 };
+        _diag.Click += (_, _) => OpenDiagnose();
+        Controls.Add(_diag);
+
+        _clean = new UiButton { Text = "清理", Style = UiButton.Kind.Ghost, Height = 44, MinWidth = 84 };
+        _clean.Click += (_, _) => OpenCleanup();
+        Controls.Add(_clean);
 
 
 
@@ -203,14 +208,36 @@ public sealed class LaunchPage : PageBase
     }
 
 
-    // v1.29.0：开场动画开关（写 LarpIntro，false = 跳过开场直接进世界）
-    private void ToggleIntro()
+    // v1.34.6（用户 m37756）：诊断按钮 —— 电脑体检 + 运行库，报告窗里可以复制全文
+    private void OpenDiagnose()
     {
-        Host.Config.LarpIntro = !Host.Config.LarpIntro;
-        Host.Config.Save();
-        Logger.Info(LeiMeng.Core.I18n.T("[启动] 开场动画 ") + (Host.Config.LarpIntro ? LeiMeng.Core.I18n.T("开 · 进游戏先播开场") : LeiMeng.Core.I18n.T("关 · 跳过开场直接进世界")));
-        Host.SetStatus(Host.Config.LarpIntro ? LeiMeng.Core.I18n.T("开场动画已开 · 下次启动会先播开场") : LeiMeng.Core.I18n.T("开场动画已关 · 下次启动直接进游戏"));
-        RefreshToggles();
+        try
+        {
+            using var dlg = new DiagnoseDialog(Host.Config);
+            dlg.ShowDialog(FindForm());
+            Logger.Info(LeiMeng.Core.I18n.T("[诊断] 体检完成"));
+            Host.SetStatus(LeiMeng.Core.I18n.T("体检完成 · 报告里标着 [!] 的就是要处理的"));
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(LeiMeng.Core.I18n.T("[诊断] 体检失败：") + ex.Message);
+            Host.SetStatus(LeiMeng.Core.I18n.T("体检没做完：") + ex.Message);
+        }
+    }
+
+    // v1.34.6（用户 m37756）：清理按钮 —— updates 目录里的已下载版本包与旧备份，勾选删除
+    private void OpenCleanup()
+    {
+        try
+        {
+            using var dlg = new CleanupDialog();
+            dlg.ShowDialog(FindForm());
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(LeiMeng.Core.I18n.T("[清理] 打开失败：") + ex.Message);
+            Host.SetStatus(LeiMeng.Core.I18n.T("清理窗没打开：") + ex.Message);
+        }
     }
 
     /// <summary>v1.33.8：手动选游戏目录 —— 选完立刻校验是不是 GTA6 的目录，不像就提示但仍保留（有人目录结构怪）。</summary>
@@ -238,7 +265,6 @@ public sealed class LaunchPage : PageBase
     private void RefreshToggles()
     {
         _full.Style = Host.Config.Fullscreen ? UiButton.Kind.Primary : UiButton.Kind.Ghost;
-        _intro.Style = Host.Config.LarpIntro ? UiButton.Kind.Primary : UiButton.Kind.Ghost;
     }
 
     private void LayoutContent()
@@ -259,11 +285,15 @@ public sealed class LaunchPage : PageBase
         _full.SyncWidth();
         _full.SetBounds(_detect.Right + 10, BtnY, _full.Width, 44);
 
-        // v1.29.0：开场按钮跟在全屏右边
-        _intro.SyncWidth();
-        // v1.33.8：窗口窄的时候「开场」可能压到右卡上 —— 让它缩到最小宽度先顶住，实在不行才藏
-        if (_full.Right + 10 + _intro.MinWidth > Pad + heroW - 4) _intro.Visible = false;
-        else { _intro.Visible = true; _intro.SetBounds(_full.Right + 10, BtnY, Math.Min(_intro.Width, Pad + heroW - 4 - _full.Right - 10), 44); }
+        // v1.34.6（用户 m37756）：诊断 / 清理 接在全屏右边（原来是「开场」）；窄窗口放不下就先藏「清理」再藏「诊断」
+        _diag.SyncWidth();
+        _clean.SyncWidth();
+        int rightLimit = Pad + heroW - 4;
+        int bx = _full.Right + 10;
+        if (bx + _diag.MinWidth > rightLimit) _diag.Visible = false;
+        else { _diag.Visible = true; _diag.SetBounds(bx, BtnY, _diag.Width, 44); bx = _diag.Right + 10; }
+        if (!_diag.Visible || bx + _clean.MinWidth > rightLimit) _clean.Visible = false;
+        else { _clean.Visible = true; _clean.SetBounds(bx, BtnY, Math.Min(_clean.Width, rightLimit - bx), 44); }
 
         _refreshHw.SyncWidth();
         _refreshHw.SetBounds(Pad + heroW - _refreshHw.Width - 16, HwY + 9, _refreshHw.Width, 28);

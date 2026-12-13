@@ -1,0 +1,295 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using System.Text;
+using Microsoft.Win32;
+
+namespace LeiMeng.Core;
+
+/// <summary>v1.34.6（用户 m37756）：「诊断」按钮的体检表。
+/// 参考 Vodka 启动器的电脑检查与运行库面板 —— 系统 / 硬件 / 驱动与运行库 / 游戏与兼容层 / 磁盘 五组，
+/// 每项给结论 + 一句怎么办。只读不写：所有修复动作仍走原来的按钮（着色器堆、重新识别目录等）。</summary>
+public static class HealthCheck
+{
+    public sealed class Item
+    {
+        public string Group = "";
+        public string Label = "";
+        public string Value = "";
+        public bool Ok = true;
+        public string Hint = "";
+    }
+
+    public sealed class Report
+    {
+        public readonly List<Item> Items = new();
+        public int Warnings;
+
+        public bool Ok => Warnings == 0;
+
+        public int Passed => Items.Count - Warnings;
+
+        public string Summary => Ok
+            ? I18n.F("{0} 项全部通过", Items.Count)
+            : I18n.F("{0} 项通过 · {1} 项要注意", Passed, Warnings);
+
+        public string Text()
+        {
+            var sb = new StringBuilder();
+            sb.Append(I18n.T("GTA6 蕾萌启动器 · 电脑体检")).Append('\n');
+            sb.Append(I18n.T("版本 ")).Append(AppPaths.LauncherVersion).Append(" · ").Append(DateTime.Now.ToString("yy/MM/dd HH:mm")).Append('\n');
+            sb.Append(Summary).Append('\n');
+            string group = "";
+            foreach (var it in Items)
+            {
+                if (!string.Equals(it.Group, group, StringComparison.Ordinal))
+                {
+                    group = it.Group;
+                    sb.Append('\n').Append("── ").Append(group).Append(" ──").Append('\n');
+                }
+                sb.Append(it.Ok ? "[OK] " : "[!] ").Append(it.Label).Append('\uFF1A').Append(it.Value).Append('\n');
+                if (!it.Ok && it.Hint.Length > 0) sb.Append("      → ").Append(it.Hint).Append('\n');
+            }
+            return sb.ToString();
+        }
+    }
+
+    private static void Add(Report r, string group, bool ok, string label, string value, string hint = "")
+    {
+        r.Items.Add(new Item { Group = group, Ok = ok, Label = label, Value = value, Hint = ok ? "" : hint });
+        if (!ok) r.Warnings++;
+    }
+
+    public static Report Run(AppConfig cfg)
+    {
+        var r = new Report();
+
+        // ══ 系统
+        var (winName, winVer) = WindowsVersion();
+        Add(r, I18n.T("系统"), winName.Length > 0, I18n.T("Windows"), winName + (winVer.Length > 0 ? " · " + winVer : ""),
+            I18n.T("读不到系统版本；不影响游戏，只是这一项没有结论"));
+        Add(r, I18n.T("系统"), Environment.Is64BitOperatingSystem, I18n.T("64 位系统"),
+            Environment.Is64BitOperatingSystem ? I18n.T("是（x64）") : I18n.T("不是 —— 这套兼容层只有 x64，跑不起来"),
+            I18n.T("必须是 64 位 Windows 10 1909 以上"));
+        // 普通用户不算不通过 —— 要管理员的那几步启动器自己走 runas 提权，这里只报当前状态
+        var admin = IsAdmin();
+        Add(r, I18n.T("系统"), true, I18n.T("管理员权限"),
+            admin ? I18n.T("当前是管理员") : I18n.T("当前是普通用户 · 装宿主 / 改着色器堆时会弹 UAC 提权"),
+            "");
+
+        // ══ 硬件（读 hardware.json 缓存；没采过就提示去点「重新检测」）
+        var hw = HardwareInfo.Load();
+        var hwCached = hw.CpuName.Length > 0 || hw.CpuBrand.Length > 0;
+        Add(r, I18n.T("硬件"), hwCached, I18n.T("CPU"),
+            hwCached ? hw.CpuLine : I18n.T("还没采集过"),
+            I18n.T("回「启动游戏吧」点硬件卡右上角「重新检测」采一次"));
+        Add(r, I18n.T("硬件"), hwCached, I18n.T("显卡"),
+            hwCached ? hw.GpuLine : I18n.T("还没采集过"),
+            I18n.T("回「启动游戏吧」点「重新检测」"));
+
+        double ramGb = Num(hw.RamSize);
+        var ramOk = ramGb <= 0 || ramGb >= 15.5;
+        Add(r, I18n.T("硬件"), ramOk, I18n.T("内存"),
+            hw.RamSize.Length > 0 ? (hw.RamLine + (ramOk ? "" : I18n.T(" · 建议 16 GB 以上"))) : I18n.T("还没采集过"),
+            I18n.T("这套兼容层在 8 GB 机器上实测只有 3–5 fps；16 GB 起步，32 GB 才舒服"));
+
+        var hzText = hw.MonitorHz.Length == 0 ? "" : (hw.MonitorHz.EndsWith("Hz", StringComparison.OrdinalIgnoreCase) ? " · " + hw.MonitorHz : " · " + hw.MonitorHz + " Hz");
+        Add(r, I18n.T("硬件"), hwCached, I18n.T("显示器"),
+            hw.MonitorRes.Length > 0 ? (hw.MonitorBrand + " " + hw.MonitorName + " · " + hw.MonitorRes + hzText) : I18n.T("还没采集过"),
+            I18n.T("回「启动游戏吧」点「重新检测」"));
+        var diskText = (hw.DiskBrand + " " + hw.DiskName).Trim();
+        if (hw.DiskSize.Length > 0) diskText += " · " + (hw.DiskSize.Contains("GB") ? hw.DiskSize : hw.DiskSize + " GB");
+        if (hw.DiskSpeed.Length > 0) diskText += " · " + hw.DiskSpeed;
+        Add(r, I18n.T("硬件"), hwCached, I18n.T("硬盘"),
+            hw.DiskSize.Length > 0 ? diskText : I18n.T("还没采集过"),
+            I18n.T("游戏本体 + 管线缓存要 100 GB 上下；回「启动游戏吧」点「重新检测」"));
+
+        // ══ 驱动与运行库
+        var (drvVer, drvDate) = GpuDriver();
+        Add(r, I18n.T("驱动与运行库"), drvVer.Length > 0, I18n.T("显卡驱动"),
+            drvVer.Length > 0 ? (drvVer + (drvDate.Length > 0 ? " · " + drvDate : "")) : I18n.T("读不到驱动版本"),
+            I18n.T("用 NVIDIA 官方驱动（Studio 或 Game Ready 都行）；老驱动会在长时段玩到一半 Device Removed"));
+
+        var net = RuntimeInformation.FrameworkDescription;
+        Add(r, I18n.T("驱动与运行库"), true, ".NET 运行时",
+            net + " · " + Environment.Version.ToString(),
+            "");
+
+        var sys32 = Environment.SystemDirectory;
+        var vc = SafeVersion(System.IO.Path.Combine(sys32, "vcruntime140.dll"));
+        var vc1 = SafeVersion(System.IO.Path.Combine(sys32, "vcruntime140_1.dll"));
+        var vcPp = SafeVersion(System.IO.Path.Combine(sys32, "msvcp140.dll"));
+        var vcOk = vc.Length > 0 && vcPp.Length > 0;
+        Add(r, I18n.T("驱动与运行库"), vcOk, "Visual C++ 运行库",
+            vcOk ? ("vcruntime140 " + vc + (vc1.Length > 0 ? " · _1 " + vc1 : "") + " · msvcp140 " + vcPp) : I18n.T("没找到 vcruntime140.dll / msvcp140.dll"),
+            I18n.T("装一次「Microsoft Visual C++ 2015-2022 可再发行组件包 (x64)」；缺了 Kerosene / ViceHook 这类 asi 会加载失败"));
+
+        var wv2 = WebView2Version();
+        Add(r, I18n.T("驱动与运行库"), wv2.Length > 0, "WebView2 运行时",
+            wv2.Length > 0 ? wv2 : I18n.T("没装（Vodka 的启动器界面用它）"),
+            I18n.T("装 Microsoft Edge WebView2 Runtime（Evergreen）；缺了 vodka-launcher.exe 只会弹一句 Could not find the WebView2 Runtime"));
+
+        var d3d12 = SafeVersion(System.IO.Path.Combine(sys32, "d3d12.dll"));
+        Add(r, I18n.T("驱动与运行库"), d3d12.Length > 0, "DirectX 12",
+            d3d12.Length > 0 ? ("d3d12.dll " + d3d12) : I18n.T("没找到 d3d12.dll"),
+            I18n.T("装 DirectX 最终用户运行时；Agility SDK 由各层自己带（缺了会报 0x887E0003）"));
+
+        // ══ 游戏与兼容层
+        var gameDir = cfg.ResolvedGameDir();
+        var gameExe = System.IO.Path.Combine(gameDir, AppPaths.GameExeName);
+        var hasGame = File.Exists(gameExe);
+        Add(r, I18n.T("游戏与兼容层"), hasGame, I18n.T("游戏目录"),
+            hasGame ? gameExe : I18n.T("没找到 ") + gameExe,
+            I18n.T("回「启动游戏吧」点「重新识别目录」指到放 ") + AppPaths.GameExeName + I18n.T(" 的文件夹"));
+
+        var installed = new List<string>();
+        foreach (var c in AutoBoot.Choices)
+        {
+            try { if (AutoBoot.Available(c.mode, cfg)) installed.Add(c.name); } catch { }
+        }
+        Add(r, I18n.T("游戏与兼容层"), installed.Count > 0, I18n.T("已装兼容层"),
+            installed.Count > 0 ? string.Join(" · ", installed) : I18n.T("一层都没装"),
+            I18n.T("去「开源兼容层」页给至少一层点「安装」"));
+
+        var heap = LarpGuard.Query(cfg);
+        Add(r, I18n.T("游戏与兼容层"), heap.ok, I18n.T("NVIDIA 着色器堆"),
+            heap.ok ? (LarpGuard.HeapMb + I18n.T(" MiB 已就位（larp + vodka）")) : I18n.T("没设上（驱动默认 512 MiB）"),
+            I18n.T("到「开源兼容层 · LarpCity」点「修复着色器堆」（会弹一次 UAC）；不设长时段必 0x887A0005"));
+
+        var (tdrDelay, tdrDdi) = ReadTdr();
+        Add(r, I18n.T("游戏与兼容层"), tdrDelay >= 60 && tdrDdi >= 60, I18n.T("TDR 超时"),
+            "TdrDelay = " + tdrDelay + I18n.T(" 秒 · TdrDdiDelay = ") + tdrDdi + I18n.T(" 秒"),
+            I18n.T("启动游戏时启动器会自动提到 120 秒；一直是 2 秒说明提权被拒绝过"));
+
+        // ══ 磁盘
+        var installDrive = DriveOf(AppPaths.BaseDir);
+        var gameDrive = hasGame ? DriveOf(gameDir) : "";
+        Add(r, I18n.T("磁盘"), installDrive.Length > 0, I18n.T("安装盘剩余"),
+            installDrive.Length > 0 ? installDrive : I18n.T("读不到"),
+            I18n.T("启动器本体和更新包要 1 GB 上下；空间不够时自更新会解压失败"));
+        if (gameDrive.Length > 0)
+        {
+            Add(r, I18n.T("磁盘"), true, I18n.T("游戏盘剩余"), gameDrive, "");
+        }
+
+        var updates = Cleanup.TotalBytes();
+        Add(r, I18n.T("磁盘"), true, I18n.T("下载与备份占用"),
+            updates > 0 ? ("updates · " + Cleanup.Human(updates)) : I18n.T("空的"),
+            "");
+
+        return r;
+    }
+
+    // ── 小工具
+
+    private static double Num(string s)
+    {
+        try { return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0; } catch { return 0; }
+    }
+
+    private static (string name, string ver) WindowsVersion()
+    {
+        try
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            if (k == null) return ("", "");
+            var name = (k.GetValue("ProductName") as string ?? "").Trim();
+            var disp = (k.GetValue("DisplayVersion") as string ?? "").Trim();
+            var build = (k.GetValue("CurrentBuild") as string ?? "").Trim();
+            var ubr = k.GetValue("UBR") is object u ? Convert.ToInt32(u) : 0;
+            var ver = new StringBuilder();
+            if (disp.Length > 0) ver.Append(disp);
+            if (build.Length > 0) ver.Append(ver.Length > 0 ? " · " : "").Append("build ").Append(build);
+            if (ubr > 0) ver.Append('.').Append(ubr);
+            return (name, ver.ToString());
+        }
+        catch { return ("", ""); }
+    }
+
+    private static bool IsAdmin()
+    {
+        try
+        {
+            using var id = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch { return false; }
+    }
+
+    private static string SafeVersion(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return "";
+            var v = FileVersionInfo.GetVersionInfo(path);
+            return v.FileVersion ?? v.ProductVersion ?? "";
+        }
+        catch { return ""; }
+    }
+
+    private static (string ver, string date) GpuDriver()
+    {
+        try
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000");
+            if (k == null) return ("", "");
+            var ver = (k.GetValue("DriverVersion") as string ?? "").Trim();
+            var date = (k.GetValue("DriverDate") as string ?? "").Trim();
+            return (ver, date);
+        }
+        catch { return ("", ""); }
+    }
+
+    private static string WebView2Version()
+    {
+        const string guid = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+        string[] paths =
+        {
+            @"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\" + guid,
+            @"SOFTWARE\Microsoft\EdgeUpdate\Clients\" + guid
+        };
+        foreach (var p in paths)
+        {
+            try
+            {
+                using var k = Registry.LocalMachine.OpenSubKey(p);
+                if (k?.GetValue("pv") is string pv && pv.Trim().Length > 0) return pv.Trim();
+            }
+            catch { }
+        }
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\EdgeUpdate\Clients\" + guid);
+            if (k?.GetValue("pv") is string pv2 && pv2.Trim().Length > 0) return pv2.Trim();
+        }
+        catch { }
+        return "";
+    }
+
+    private static (int delay, int ddi) ReadTdr()
+    {
+        try
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers");
+            int delay = k?.GetValue("TdrDelay") is object a ? Convert.ToInt32(a) : 2;
+            int ddi = k?.GetValue("TdrDdiDelay") is object b ? Convert.ToInt32(b) : 5;
+            return (delay, ddi);
+        }
+        catch { return (2, 5); }
+    }
+
+    private static string DriveOf(string dir)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return "";
+            var root = System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(dir));
+            if (string.IsNullOrEmpty(root)) return "";
+            var d = new DriveInfo(root);
+            if (!d.IsReady) return "";
+            return d.Name.TrimEnd('\\') + I18n.T(" 盘 · 剩余 ") + Cleanup.Human(d.AvailableFreeSpace) + " / " + Cleanup.Human(d.TotalSize);
+        }
+        catch { return ""; }
+    }
+}
