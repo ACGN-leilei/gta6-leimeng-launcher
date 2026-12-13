@@ -164,9 +164,11 @@ public sealed class InputMap
         return changed;
     }
 
-    /// <summary>v1.34.18：把 larp 的 controls.ini 里 enter_vehicle（= 手柄 Y，「切换人物」）从 F 换成 P。
-    /// 只在当前值确实是 F 时改（玩家自己改过的键不动），改完备份 .bak；vodka 的 bindings.ini 下次启动按它重生成。</summary>
-    public static string? MigrateLayerY(AppConfig cfg)
+    /// <summary>v1.34.18 / v1.34.19：把 larp 的 controls.ini 里和「切换人物」撞键的老默认值换掉 ——
+    /// enter_vehicle（手柄 Y）F → P；dpad_down（方向键下）P → N（P 让给 Y，否则方向键下和切人物同一个键）。
+    /// 逐项独立判断，只改「原值确实是老默认值」的那一项（玩家自己改过的键不动）；改完备份 .bak，
+    /// 再按新值重生成 vodka 的 bindings.ini，界面与游戏里立刻一致。</summary>
+    public static string? MigrateLayerKeys(AppConfig cfg)
     {
         try
         {
@@ -176,27 +178,37 @@ public sealed class InputMap
             if (!System.IO.File.Exists(path)) return null;
             var lines = System.IO.File.ReadAllLines(path);
             bool changed = false;
+            var notes = new List<string>();
             for (int i = 0; i < lines.Length; i++)
             {
                 var t = lines[i].Trim();
                 if (t.Length == 0 || t[0] == '#' || t[0] == ';') continue;
                 int eq = t.IndexOf('=');
                 if (eq <= 0) continue;
-                if (!t.Substring(0, eq).Trim().Equals("enter_vehicle", StringComparison.OrdinalIgnoreCase)) continue;
+                var name = t.Substring(0, eq).Trim();
                 var v = t.Substring(eq + 1).Trim();
-                if (!v.Equals("F", StringComparison.OrdinalIgnoreCase)) return null;
-                lines[i] = t.Substring(0, eq).TrimEnd() + " = P";
-                changed = true;
+                if (name.Equals("enter_vehicle", StringComparison.OrdinalIgnoreCase) && v.Equals("F", StringComparison.OrdinalIgnoreCase))
+                {
+                    lines[i] = name + " = P";
+                    changed = true;
+                    notes.Add("手柄 Y（切换人物）从 F 改成 P");
+                    continue;
+                }
+                if (name.Equals("dpad_down", StringComparison.OrdinalIgnoreCase) && v.Equals("P", StringComparison.OrdinalIgnoreCase))
+                {
+                    lines[i] = name + " = N";
+                    changed = true;
+                    notes.Add("方向键下从 P 改成 N（P 留给切人物）");
+                }
             }
             if (!changed) return null;
             try { System.IO.File.Copy(path, path + ".bak", true); } catch { }
             System.IO.File.WriteAllLines(path, lines);
-            Logger.Info("[keys] 手柄 Y（切换人物）从 F 改成 P 已写回：" + path);
-            // 顺手按新值重生成 vodka 的 bindings.ini，界面上的「当前键」与游戏里立刻就是 P
+            foreach (var n in notes) Logger.Info("[keys] " + n + " 已写回：" + path);
             try { VodkaKeys.SyncFromLarp(cfg); } catch (Exception ex) { Logger.Warn("[keys] 同步 vodka 键位失败：" + ex.Message); }
             return path;
         }
-        catch (Exception ex) { Logger.Warn("[keys] 改 Y 键失败：" + ex.Message); return null; }
+        catch (Exception ex) { Logger.Warn("[keys] 改层键位失败：" + ex.Message); return null; }
     }
 
     public void Save()
@@ -481,8 +493,9 @@ public sealed class InputMap
         // v1.34.18：enter_vehicle 就是手柄 Y（游戏里「切换人物」）的键，默认从 F 换成 P
         ("cancel", "BACKSPACE"), ("enter_vehicle", "P"), ("interact", "E"), ("weapon_wheel", "MOUSE4"),
         ("cover", "Q"), ("crouch", "CTRL"), ("look_behind", "C"), ("view", "V"),
-        ("menu", "ESC"), ("pause", "P"), ("map", "M"), ("aim_key", "Z"), ("shoot_key", "X"),
-        ("dpad_up", "UP"), ("dpad_down", "P"), ("dpad_left", "LEFT"), ("dpad_right", "RIGHT"),
+        // v1.34.19：P 让给手柄 Y（切换人物）—— 暂停用 F11（与真实层一致），方向键下从 P 挪到 N，避免同键
+        ("menu", "ESC"), ("pause", "F11"), ("map", "M"), ("aim_key", "Z"), ("shoot_key", "X"),
+        ("dpad_up", "UP"), ("dpad_down", "N"), ("dpad_left", "LEFT"), ("dpad_right", "RIGHT"),
         // v1.33.7-hotfix7：撬锁到底是左摇杆还是右摇杆说不准，两条都备好 —— 左 = 撬锁键（鼠标中键），
         // 右 = 鼠标侧键 1，按着不动就试另一个；larp 的示例里这两个拖动项本来就分别占 Mouse4 / Mouse5。
         ("right_stick_drag", "MOUSE5"),

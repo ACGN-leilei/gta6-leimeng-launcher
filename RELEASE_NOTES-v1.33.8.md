@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.18（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.19（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -1002,14 +1002,51 @@ F 在游戏里是奔跑 / 离开载具，按下去先跑起来，根本切不了
 · 新玩家不用管，默认就是 P。
 · 老玩家升级后启动一次启动器即可，键位自动换好；已经在游戏里的，重启游戏生效。
 · 注意：larp 的方向键下本来就是 P，所以 Y = P 会和「方向键下」同键。想去掉这层重合，在按键设置里把方向键下换成别的键。
+## 第三十七批：方向键下从 P 挪到 N，P 独占「切换人物」（版本 1.34.19）
+
+上一批把「切换人物」（手柄 Y）从 F 换成了 P。这次的问题出在更细的地方：`P` 在层里有三个主人。
+
+| 占着 P 的项 | 位置 | 后果 |
+| --- | --- | --- |
+| `enter_vehicle`（手柄 Y） | larp `controls.ini:16` | 这次要的就是它拿 P |
+| `pause` | larp `controls.ini:25` 默认表 | 按 P 切人物的同时把游戏暂停 |
+| `dpad_down`（方向键下） | larp `controls.ini:32` | 按 P 同时压住方向键下，视角/菜单往下跳 |
+
+本机 `E:\Larp\controls.ini` 原本 `pause` 已经是 `F11`（历史上改过），所以实际撞车的只有 `dpad_down = P`。
+
+### 这一版改了什么
+
+1. **默认表**：`dpad_down` 默认从 `P` 改成 `N`，`pause` 默认从 `P` 改成 `F11`（与真实层一致）。新玩家生成的 `controls.ini` 不再有同键。
+2. **老玩家迁移**：`InputMap.MigrateLayerY` 改名为 `MigrateLayerKeys`，逐项独立判断 ——
+   - `enter_vehicle` 原值还是 `F` → 改成 `P`；
+   - `dpad_down` 原值还是 `P` → 改成 `N`；
+   - 自己改过键的那一项不动；改完备份一份 `.bak`，并按新值重生成 Vodka 的 `bindings.ini`。
+3. 日志各留一行，便于玩家核对：
+
+```
+[06:33:45] · [keys] 方向键下从 P 改成 N（P 留给切人物） 已写回：E:\Larp\controls.ini
+```
+
+### 实测
+
+| 检查点 | 结果 |
+| --- | --- |
+| `E:\Larp\controls.ini:32` | `dpad_down = N` |
+| `E:\Vodka\bindings.ini:42` | `DpadDown = N`（`Y = P, E` 保持） |
+| 按键设置窗「手柄按钮」列 | 互动 `P, E` / ↓ `N` / ↑ `Up` / ← `Left` / → `Right` |
+| 启动器版本 | 1.34.19，下次启动只改一次，再启动不再重复写 |
+
+### 玩家侧
+
+更新到 1.34.19 后启动一次启动器即可自动完成（不需要手动改文件）。如果之前自己动过 `dpad_down`，那一项保持你的值，不会被覆盖。
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.18-win-x64-standalone-single.exe | 101.0 MB | 105,877,420 | af8f09a1d481e3bc8e1c6442b31fc2f9756adee9d90a722dac635097853eec24 |
-| GTA6LeiMengLauncher-v1.34.18-win-x64-standalone.zip | 99.2 MB | 104,047,681 | a9cfd0ae4da971bf3daa7de8d90459dbedb9294afa0f6dc6dedab484878a817d |
-| GTA6LeiMengLauncher-v1.34.18-win-x64-fx.zip | 38.3 MB | 40,166,233 | 5b9bf7d8459858b8b43a2093025ef0e73bbdefb9969a07129d64c864ec176af0 |
-| GTA6LeiMengLauncher-v1.34.18-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.19-win-x64-standalone-single.exe | 101.0 MB | 105,877,690 | e2943ed9cf5e608654347de9fdfc00a9290a19b1df34652eb26e2b9cb79f8f18 |
+| GTA6LeiMengLauncher-v1.34.19-win-x64-standalone.zip | 99.2 MB | 104,048,272 | 11b401ac751548d22551550029dcad793c15de886c024dd3fa3f18373cf949bf |
+| GTA6LeiMengLauncher-v1.34.19-win-x64-fx.zip | 38.3 MB | 40,166,648 | 4893195199b8583c3e559b3349cb7d606483c93f73eb9cf50af74ae7a93a7904 |
+| GTA6LeiMengLauncher-v1.34.19-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
 
 三种装法怎么选：
 
