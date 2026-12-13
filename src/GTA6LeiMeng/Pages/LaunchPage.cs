@@ -458,6 +458,7 @@ public sealed class LaunchPage : PageBase
         {
             Logger.Ok(res.message);
             Host.SetStatus(res.message);
+            WatchEarlyExit(res.process);   // v1.34.11：进程秒退也要让玩家看见原因
             AfterLaunched();
         }
         else
@@ -481,6 +482,69 @@ public sealed class LaunchPage : PageBase
         }
         Logger.Info(LeiMeng.Core.I18n.T("启动器已缩到任务栏"));
         form.WindowState = FormWindowState.Minimized;
+    }
+
+    /// <summary>v1.34.11（玩家反馈「运行库全部装完，启动游戏没反应、也没弹窗」）：
+    /// Start 成功只代表进程起来了 —— 被原生 DLL 顶掉、参数不对时会秒退，而界面已经缩到任务栏，
+    /// 看起来就是「点了没反应」。这里盯住进程，一分钟内退出就把窗口亮回来，报退出码 + 日志末尾。</summary>
+    private void WatchEarlyExit(System.Diagnostics.Process? p)
+    {
+        if (p == null) return;
+        var layer = _pick.Mode ?? "";
+        var self = this;
+        var started = DateTime.UtcNow;
+        var timer = new System.Windows.Forms.Timer { Interval = 1500 };
+        void StopTimer() { try { timer.Stop(); timer.Dispose(); } catch { } }
+
+        timer.Tick += (_, _) =>
+        {
+            int span = (int)(DateTime.UtcNow - started).TotalSeconds;
+            if (span > 60) { StopTimer(); return; }
+
+            bool gone;
+            int code = 0;
+            try { gone = p.HasExited; if (gone) code = p.ExitCode; }
+            catch { gone = true; }
+            if (!gone) return;
+            StopTimer();
+            if (!self.IsHandleCreated || self.IsDisposed) return;
+
+            try
+            {
+                self.BeginInvoke((Action)(() =>
+                {
+                    var form = self.FindForm();
+                    if (form != null && !form.IsDisposed)
+                    {
+                        if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
+                        form.Show();
+                        form.Activate();
+                    }
+                    var logFile = layer == "vodka" ? LauncherActions.VodkaLogPath(self.Host.Config)
+                        : layer == "larp" ? LauncherActions.LarpLogPath(self.Host.Config)
+                        : AppPaths.LogFile;
+                    Logger.Error(I18n.F("层在启动后 {0} 秒退出了（退出码 {1}）· 日志 {2}", span, code, logFile));
+                    Host.SetStatus(I18n.T("游戏启动几秒就退出了"));
+                    var tail = Tail(logFile, 16);
+                    Host.Alert(I18n.F("游戏启动后 {0} 秒就退出了（退出码 {1}）。\n\n", span, code)
+                        + I18n.T("最常见的两个原因：装运行库时把层根目录里的原生 DLL 换掉了（SDL3.dll 这类，出问题可改回同名的 .bak-runtime 备份），或者这一层的安装目录不对。\n\n")
+                        + (tail.Length > 0 ? I18n.T("日志末尾：\n") + tail : I18n.T("日志：") + logFile));
+                }));
+            }
+            catch { }
+        };
+        timer.Start();
+    }
+
+    /// <summary>读文本文件末尾几行（读不出来就返回空串）。</summary>
+    private static string Tail(string path, int lines)
+    {
+        try
+        {
+            if (!File.Exists(path)) return "";
+            return string.Join("\n", File.ReadLines(path).TakeLast(lines));
+        }
+        catch { return ""; }
     }
 
     protected override void OnPaint(PaintEventArgs e)

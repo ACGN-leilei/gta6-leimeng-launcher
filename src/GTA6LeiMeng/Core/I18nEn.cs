@@ -2594,6 +2594,15 @@ namespace LeiMeng.Core
         [" 卡住了（这次收到 {0}）"] = " stalled (received {0})",
         ["下载没走完（已收到 {0}）：再点一次「下载安装」会接着下，不用重来 · {1}"] = "Download unfinished ({0} received): click Install again to resume, it will not start over · {1}",
         ["{0} 已收到 {1}（再点一次接着下）"] = "{0}: {1} received (click again to resume)",
+        // v1.34.11（玩家反馈 m39104）：运行库装完点启动没反应 —— 早退看门狗 + 目录无 exe 警告
+        ["游戏启动几秒就退出了"] = "The game quit a few seconds after launch",
+        ["层在启动后 {0} 秒退出了（退出码 {1}）· 日志 {2}"] = "Layer exited {0}s after launch (exit code {1}) · log {2}",
+        ["游戏启动后 {0} 秒就退出了（退出码 {1}）。\n\n"] = "The game exited {0}s after launch (exit code {1}).\n\n",
+        ["最常见的两个原因：装运行库时把层根目录里的原生 DLL 换掉了（SDL3.dll 这类，出问题可改回同名的 .bak-runtime 备份），或者这一层的安装目录不对。\n\n"] = "Two most common causes: a native DLL in the layer root was replaced while installing runtimes (SDL3.dll and the like — restore the same-named .bak-runtime backup to undo it), or this layer's install folder is wrong.\n\n",
+        ["日志末尾：\n"] = "End of log:\n",
+        ["日志："] = "Log: ",
+        ["（换掉的原生 DLL 已备份成 .bak-runtime）"] = " (the replaced native DLL was backed up as .bak-runtime)",
+        ["⚠ 这个目录里没有 exe —— 装到这儿的运行库游戏多半用不上，先在上面换一层。"] = "⚠ No exe in this folder — runtimes installed here are probably not used by the game; pick another layer above.",
 };
     }
 }

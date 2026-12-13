@@ -112,6 +112,7 @@ public sealed class RuntimeDialog : Form
             _state = I18n.F("正在装 {0} …", rt.Title);
             Invalidate();
             var (ok, msg) = await Task.Run(() => RuntimeInstaller.InstallAsync(_cfg, _layer, rt, s => note = s, prog));
+            if (ok && rt.Dir == ".") msg += I18n.T("（换掉的原生 DLL 已备份成 .bak-runtime）");
             _state = I18n.F("{0}：{1}", rt.Title, msg);
             _list.Reload(_cfg, _layer);
             Relayout();
@@ -186,7 +187,19 @@ public sealed class RuntimeDialog : Form
                 LabelOf(_layer), okN, Runtimes.All.Count, root.Length > 0 ? root : I18n.T("（这一层还没装）"));
         Theme.DrawText(g, sub, Theme.Font(8.6f), _state.Length > 0 ? Theme.Accent3 : Theme.Dim,
             new RectangleF(24, 52, Width - 48, 20));
+        // v1.34.11：目录里没有 exe 说明选错层了（玩家把 Vodka 的运行库装到 D:\GTA6LeiMengLauncher\Vodka 这种空壳目录里）
+        if (root.Length > 0 && !HasExe(root))
+            Theme.DrawText(g, I18n.T("⚠ 这个目录里没有 exe —— 装到这儿的运行库游戏多半用不上，先在上面换一层。"),
+                Theme.Font(8.6f), Theme.Accent3, new RectangleF(24, 74, Width - 48, 18));
+
         Theme.DrawText(g, I18n.T("选层："), Theme.Font(8.6f), Theme.Mute, new RectangleF(24, 100, 60, 20));
+    }
+
+    /// <summary>这一层的目录里有没有可执行文件（没有就是选错目录了）。</summary>
+    private static bool HasExe(string dir)
+    {
+        try { return Directory.Exists(dir) && Directory.GetFiles(dir, "*.exe").Length > 0; }
+        catch { return true; }
     }
 
     private string LabelOf(string key)

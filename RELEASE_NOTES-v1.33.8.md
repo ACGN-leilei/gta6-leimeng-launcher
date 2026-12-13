@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.10（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.11（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -655,14 +655,35 @@ Vodka 没能启动：
 
 - 本机镜像实测 `ghfast.top 216 KB/s`、`gh-proxy.com 148 KB/s`，拿 Intel XeSS 3.0.2（76.8 MB）当靶子跑完整的 `DownloadAsync`：进度 0% → 5% → 10% 持续前进，**跨过 90 秒仍在继续**（旧代码到 90 秒必然中断），939 秒后 76,839,749 B 整包落盘、无报错。
 - 侧栏实测：本机五层都装过 Kerosene，块里依次是 `Vodka F4` / `LarpCity F5` / `Darner F6` / `Foxhound F7` / `ReVIctory F7`，层名用的是显示名（不是内部键 `larp` / `vodka`）。
+## 第二十九批：运行库装完之后点启动没反应（版本 1.34.11 · 玩家反馈 m39104）
+
+**反馈**：玩家把 9 项运行库全部装完（装到 `D:\GTA6LeiMengLauncher\Vodka`），回启动页点「启动游戏」没反应，也没有任何弹窗。
+
+**为什么之前一声不响**
+| 环节 | 之前的行为 | 结果 |
+| --- | --- | --- |
+| `LauncherActions.StartVodka` | 只要 `Process.Start` 成功就返回「已启动 vodka（Series S/X）」 | 进程秒退也算成功 |
+| `LaunchPage.AfterLaunched` | 没开「启动后关闭」时把启动器缩到任务栏 | 界面上什么都看不到 |
+| `RuntimeInstaller` 落盘 | `File.Copy(..., true)` 直接覆盖层根目录里的 DLL，不备份 | SDL3.dll 这类被换掉后，游戏一声不响地起不来 |
+
+**这一批做了什么**
+
+1. **启动早退看门狗**：点「启动游戏」后盯住层进程一分钟，一旦提前退出就把启动器亮回前台，弹窗写明「启动后 N 秒退出 + 退出码」，附两种最常见原因与该层 `play.log` 末尾 16 行。
+   - 实测：把 Vodka 目录指到一个「3 秒后以退出码 7 结束」的假 `vodka.exe`，点启动 → 日志 `[01:05:07] × 层在启动后 4 秒退出了（退出码 7）· 日志 E:\Vodka\logs\play.log`，弹窗正文「游戏启动后 4 秒就退出了（退出码 7）。… 日志：E:\Vodka\logs\play.log」。
+2. **覆盖前先备份**：9 项里只有 SDL3 落在层根目录（目标 `.`），会盖掉游戏自己加载的原生 DLL —— 现在复制前先存成同名的 `.bak-runtime`（只留最早那份原始版本，不反复覆盖），装完提示「换掉的原生 DLL 已备份成 .bak-runtime」。
+3. **装错目录会提醒**：运行库下载器标题行下面，如果当前层目录里一个 exe 都没有，直接橙色警告「⚠ 这个目录里没有 exe —— 装到这儿的运行库游戏多半用不上，先在上面换一层」。
+   - 实测：切到 LarpCity（`E:\Larp` 顶层没有 exe）→ 标题行「LarpCity 已就位 0/9 · 装到 E:\Larp」，下一行就是这条警告。
+
+**玩家的自救顺序**：先看弹窗里的退出码与日志末尾 → 若层根目录里有 `SDL3.dll.bak-runtime`，把 `SDL3.dll` 换回备份再启动 → 还不行就「诊断 → 运行库下载器」确认装到的确实是装着 exe 的那一层。
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.10-win-x64-standalone-single.exe | 101.0 MB | 105,857,350 | 09261730c35aefd3fae6b067afbeb49ca0f89e6f0930d475c1e9dd34faea078f |
-| GTA6LeiMengLauncher-v1.34.10-win-x64-standalone.zip | 99.2 MB | 104,025,435 | f93cf1b87fec104d3cc54cafe5f432ffbaecfbbaf8bc804367d4b26efcf014c6 |
-| GTA6LeiMengLauncher-v1.34.10-win-x64-fx.zip | 38.3 MB | 40,144,408 | dc8236ec51f67a5aa31a9a9ad78505ef1a70796246a932d5320f1e3a0252fcc1 |
-| GTA6LeiMengLauncher-v1.34.10-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.11-win-x64-standalone-single.exe | 101.0 MB | 105,859,593 | f6e0f004cd0573e8656270bdc1054648379a8ce5f35b26a6e94b98052d8d9842 |
+| GTA6LeiMengLauncher-v1.34.11-win-x64-standalone.zip | 99.2 MB | 104,028,022 | 5fe5f16ed47b6500f9248785e25a04a43328af0108188a83b7dd1cf5e13efae5 |
+| GTA6LeiMengLauncher-v1.34.11-win-x64-fx.zip | 38.3 MB | 40,146,802 | cfa6c3b0d64c0c2c3c5784d9c0c2725c6e586d793b232ea36193122f0c59acdd |
+| GTA6LeiMengLauncher-v1.34.11-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

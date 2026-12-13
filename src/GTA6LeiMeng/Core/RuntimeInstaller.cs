@@ -23,14 +23,17 @@ public static class RuntimeInstaller
         catch (Exception ex) { return (false, I18n.T("建不了目标目录：") + ex.Message); }
 
         try { Directory.CreateDirectory(CacheDir); } catch { }
+        // v1.34.11（玩家反馈「运行库全部装完，启动游戏没反应」）：层根目录放的是游戏自己会加载的原生 DLL
+        //（SDL3.dll 这类），被换掉后游戏可能一声不响地起不来；覆盖之前先留一份 .bak-runtime，随时能还原。
+        bool backup = rt.Dir == ".";
         return rt.IsZip
-            ? await InstallZipAsync(rt, dir, note, progress, ct)
-            : await InstallFilesAsync(rt, dir, note, progress, ct);
+            ? await InstallZipAsync(rt, dir, backup, note, progress, ct)
+            : await InstallFilesAsync(rt, dir, backup, note, progress, ct);
     }
 
     /// <summary>zip / nupkg：先看缓存，没有就下载（带 SHA-256 校验），解压后按 Pick 挑文件复制。</summary>
     private static async Task<(bool ok, string message)> InstallZipAsync(
-        Runtimes.Rt rt, string dir, Action<string>? note, IProgress<double>? progress, CancellationToken ct)
+        Runtimes.Rt rt, string dir, bool backup, Action<string>? note, IProgress<double>? progress, CancellationToken ct)
     {
         var zip = Path.Combine(CacheDir, rt.File);
         if (!File.Exists(zip) || new FileInfo(zip).Length < 4096)
@@ -89,6 +92,7 @@ public static class RuntimeInstaller
                 try
                 {
                     var dest = Path.Combine(dir, Path.GetFileName(f));
+                    if (backup) KeepBackup(dest);
                     File.Copy(f, dest, true);
                     n++;
                     bytes += new FileInfo(dest).Length;
@@ -109,7 +113,7 @@ public static class RuntimeInstaller
 
     /// <summary>raw 目录型：远端是一个目录，按名字逐个下到目标目录。</summary>
     private static async Task<(bool ok, string message)> InstallFilesAsync(
-        Runtimes.Rt rt, string dir, Action<string>? note, IProgress<double>? progress, CancellationToken ct)
+        Runtimes.Rt rt, string dir, bool backup, Action<string>? note, IProgress<double>? progress, CancellationToken ct)
     {
         int n = 0;
         long bytes = 0;
@@ -119,6 +123,7 @@ public static class RuntimeInstaller
             ct.ThrowIfCancellationRequested();
             var dest = Path.Combine(dir, name);
             if (File.Exists(dest) && new FileInfo(dest).Length > 4096) { n++; bytes += new FileInfo(dest).Length; continue; }
+            if (backup) KeepBackup(dest);
             note?.Invoke(I18n.F("正在下载 {0} · {1} …", rt.Title, name));
             var (okDl, err) = await GitHubService.DownloadAsync(rt.Url + "/" + name, dest, progress, ct);
             if (!okDl)
@@ -140,6 +145,18 @@ public static class RuntimeInstaller
         }
         Logger.Info(I18n.F("运行库 {0} 已装到 {1}：{2} 个文件 · {3}", rt.Title, dir, n, Cleanup.Human(bytes)));
         return (true, I18n.F("已装 {0} 个文件 · {1}", n, Cleanup.Human(bytes)));
+    }
+
+    /// <summary>v1.34.11：覆盖层根目录里的原生 DLL 之前留一份（只留最早那份原始版本，不反复覆盖）。</summary>
+    private static void KeepBackup(string dest)
+    {
+        try
+        {
+            if (!File.Exists(dest)) return;
+            var bak = dest + ".bak-runtime";
+            if (!File.Exists(bak)) File.Copy(dest, bak, false);
+        }
+        catch { }
     }
 
     /// <summary>断点文件有多大（DownloadAsync 下不完会把数据留在 .part 里，下次带 Range 续传）。</summary>
