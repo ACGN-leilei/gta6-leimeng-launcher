@@ -1,4 +1,4 @@
-﻿# GTA6 蕾萌启动器 v1.34.5（含 v1.33.8 起的全部批次）
+﻿# GTA6 蕾萌启动器 v1.34.6（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -451,14 +451,53 @@ larp.exe 的官方帮助写着：Inspect or set NVIDIA's shader heap (driver set
 - vodka 自己的日志：mouse and keyboard: on, as bindings.ini binds them, buttons=18 —— 鼠标按钮全部经 bindings.ini 映射，这一条正是「右键必须先有槽」的证据。
 - 当场没能目视开镜：本机当前存档是任务开场（角色空手、Kerosene 菜单在该场景唤不出），没有武器可举。拿枪后按右键即可确认。
 
+## 第二十四批：启动页的诊断与清理（版本 1.34.6 · 用户 m37756）
+
+「启动游戏吧」这一页不再有「开场」按钮（开场动画在「开源兼容层 · Vodka」页里仍然可选「跳过 / 保留」），换成两个新按钮：**诊断** 与 **清理**。
+
+### 诊断：20 项电脑体检
+
+参考 Vodka 启动器的电脑检查与运行库，逐项给结论，分五组：
+
+| 组 | 项 |
+| --- | --- |
+| 系统 | Windows 版本与 build、是否 64 位、管理员权限 |
+| 硬件 | CPU、显卡与显存、内存与通道、显示器与刷新率、硬盘与读写 |
+| 驱动与运行库 | 显卡驱动版本与日期、.NET 运行时、Visual C++ 运行库、WebView2 运行时、DirectX 12 |
+| 游戏与兼容层 | 游戏目录、已装层、NVIDIA 着色器堆（2048 MiB）、TDR 超时 |
+| 磁盘 | 安装盘剩余、游戏盘剩余、updates 里下载与备份的占用 |
+
+不通过的项会多一行橙字告诉你「怎么修」（例如装一次 Microsoft Visual C++ 2015-2022 可再发行组件包 (x64)），底部三个按钮：重新检测 / 复制报告 / 关闭 —— 复制出来是纯文本，直接能贴给别人看。
+
+本机实测 20 项全部通过：Windows 10 Home China · 26H2 · build 26300.10075、i9-14900HX、RTX 5070 Laptop（8 GB）、32 GB 双通道 5600 MHz、BOE 2560x1600 300 Hz、显卡驱动 32.0.101.7082、.NET 8.0.34、VC++ 14.51.36247.0、WebView2 158.0.4370.61、d3d12.dll 10.0.26100.10068、着色器堆 2048 MiB、TdrDelay 60 秒。
+
+### 清理：updates 里的旧包与旧备份
+
+扫的是启动器自己的更新目录，四类东西：
+
+- **已下载的版本包** —— updates\<tag>\ 里下载完的 zip 与解压出来的 unpack；
+- **更新时备份的旧安装** —— updates\backup-<时间戳>\，每次自更新留下的整份旧安装；
+- **备份的旧启动器** —— updates\backup\*.exe；
+- **替换脚本与残留** —— updates\swap-*.cmd、*.previous.exe。
+
+列表里每行给出名字、组别、大小、时间、文件数与完整路径；勾选（或全选）后点「删除选中」才会动手，动手前弹一句确认。删掉的全是启动器自己的下载与旧备份，不碰游戏、兼容层和存档；正在使用中的文件会跳过，并如实告诉你几项没删掉。
+
+本机实测：扫出 26 项、合计 2.99 GB（全部是 12-06 到 12-13 的自更新旧安装备份，最大一份 463.5 MB）；体检报告里的「下载与备份占用」是 4.67 GB，差额是 updates 里还在用的那份与不在清理范围内的东西。
+
+### 顺带
+
+- 两个新窗与新增的 86 条文案都补了英文词条（界面语言切 English 时不再是中文）。
+- 修了两处显示细节：显示器刷新率重复写了一次 Hz、硬盘容量漏了 GB。
+
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.5-win-x64-standalone-single.exe | 100.9 MB | 105,827,621 | c0649b1cc054ec1d53e87121c07e8f01bb196a6cdb5a1e1d2b966fe651de9b3e |
-| GTA6LeiMengLauncher-v1.34.5-win-x64-standalone.zip | 99.2 MB | 103,993,911 | 4e417aaac17184e044fcbee44168a4d67ce02a9230f9c1a433930a710ee3cc23 |
-| GTA6LeiMengLauncher-v1.34.5-win-x64-fx.zip | 38.3 MB | 40,113,905 | 8cbf2110076cca8d2d01d819641b1806b4f619046ebf3f5a3a6add468288632d |
-| GTA6LeiMengLauncher-v1.34.5-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.6-win-x64-standalone-single.exe | 100.9 MB | 105,842,252 | b366a81c5ac3a471837b4f2d9a10af94d2e916ebe371451d50faf9869ccabc29 |
+| GTA6LeiMengLauncher-v1.34.6-win-x64-standalone.zip | 99.2 MB | 104,008,710 | 4c3524b3c8525a8cd7554158d9ea8c376169bc964d98d0c6879b10018e5c012c |
+| GTA6LeiMengLauncher-v1.34.6-win-x64-fx.zip | 38.3 MB | 40,129,428 | 8bfff41f1d8704cf6e4099a788d6fb0dae24a7581e922cc29b8756d10e09ee50 |
+| GTA6LeiMengLauncher-v1.34.6-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
 三种装法怎么选：
 
