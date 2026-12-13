@@ -8,6 +8,9 @@ public sealed class ReleaseAsset
 {
     public string Name { get; set; } = "";
     public string Url { get; set; } = "";
+    /// <summary>v1.34.14（玩家 m39674）：api.github.com 的资产直链（带 Accept: application/octet-stream 才给二进制）。
+    /// github.com 被墙而 api.github.com 还通的环境里，这是唯一不靠镜像也能下的路。</summary>
+    public string ApiUrl { get; set; } = "";
     public long Size { get; set; }
 }
 
@@ -35,7 +38,10 @@ public static class GitHubService
     // v1.34.7（玩家反馈 m38022）：v1.33.6 只留了两家，玩家那边两家全不通就彻底下不动。
     // 2026-12 复测：ghfast.top 与 gh-proxy.com 仍能下且支持 Range，ghproxy.net 能下但慢；
     // hub.gitmirror.com / gh.llkk.cc / ghp.ci 已挂（连接即断），别再放进来。顺序由 ProbeChannelsAsync 按实测快慢重排。
-    private static readonly string[] DefaultMirrors = { "https://ghfast.top/", "https://gh-proxy.com/", "https://ghproxy.net/" };
+    // v1.34.14（玩家 m39674「解压后立即更新 Vodka 和 LarpCity 都下载失败」）：2026-12-14 复测，
+    // gh-proxy.org 是新可用的一家（206 + Range，128 KB / 1.2 s）；ghfast.top 当时连接即断但别的地区还通，
+    // 保留在队尾，实际顺序由 ProbeChannelsAsync 按实测快慢重排。已在「下载通道」实测里排后面的没人会先试。
+    private static readonly string[] DefaultMirrors = { "https://gh-proxy.org/", "https://gh-proxy.com/", "https://ghproxy.net/", "https://ghfast.top/" };
 
     /// <summary>v1.34.7：探测通道用的样例链接（仓库源码包，任何版本都在，且镜像都代理它）。</summary>
     public static string ProbeUrl => "https://github.com/" + SelfUpdate.Repo + "/archive/HEAD.zip";
@@ -182,6 +188,8 @@ public static class GitHubService
         var dlh = new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate };
         Dl = new HttpClient(dlh) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
         Dl.DefaultRequestHeaders.UserAgent.ParseAdd("GTA6-LeiMeng-Launcher/1.0");
+        // v1.34.14：走 api.github.com/repos/<o>/<r>/releases/assets/<id> 时不带这个头会返回 1 KB 的 JSON
+        Dl.DefaultRequestHeaders.Accept.ParseAdd("application/octet-stream");
     }
 
     /// <summary>v1.33.2：现在是否处在 API 限流冷却期。</summary>
@@ -343,7 +351,22 @@ public static class GitHubService
     /// 下载候选源（去重，按优先级）：调用方指定镜像 → 全局 GitHubMirror → 传入链接原样（若已带镜像）
     /// → 直连 GitHub → 内置镜像 ghfast.top / gh-proxy.com。任何一处传的是镜像链接也能补齐其余源。
     /// </summary>
-    public static List<(string Url, string Who)> BuildSources(string url, string preferMirror = "")
+    /// <summary>
+    /// v1.34.14（玩家 m39674）：源码包换成 codeload 的等价地址 —— github.com 连不上时
+    /// codeload.github.com 往往还通（2026-12-14 实测 200，1.5 秒吐 80 KB）。
+    /// </summary>
+    public static string CodeloadOf(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "";
+        var m = System.Text.RegularExpressions.Regex.Match(url.Trim(),
+            @"^https://github.com/([^/]+)/([^/]+)/archive/(?:refs/)?(tags|heads)/(.+)\.zip$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!m.Success) return "";
+        return "https://codeload.github.com/" + m.Groups[1].Value + "/" + m.Groups[2].Value
+               + "/zip/refs/" + m.Groups[3].Value.ToLowerInvariant() + "/" + m.Groups[4].Value;
+    }
+
+    public static List<(string Url, string Who)> BuildSources(string url, string preferMirror = "", string altUrl = "")
     {
         var origin = UnwrapMirror(url);
         var gh = origin.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase);
@@ -366,10 +389,12 @@ public static class GitHubService
             Add(mm + origin);
         }
 
+        Add(altUrl);                        // v1.34.14：api.github.com 的资产直链（不依赖任何镜像）
         AddMirror(preferMirror);
         AddMirror(DownloadMirror);
         if (!string.Equals(url.Trim(), origin, StringComparison.OrdinalIgnoreCase)) Add(url);
         Add(origin);
+        Add(CodeloadOf(origin));            // v1.34.14：源码包走 codeload
         if (gh) foreach (var m in DefaultMirrors) AddMirror(m);
         return list;
     }
@@ -573,6 +598,7 @@ public static class GitHubService
                 {
                     Name = a.TryGetProperty("name", out var an) ? an.GetString() ?? "" : "",
                     Url = a.TryGetProperty("browser_download_url", out var au) ? au.GetString() ?? "" : "",
+                    ApiUrl = a.TryGetProperty("url", out var apu) ? apu.GetString() ?? "" : "",
                     Size = a.TryGetProperty("size", out var sz) && sz.TryGetInt64(out var s) ? s : 0
                 });
             }
@@ -588,7 +614,7 @@ public static class GitHubService
     /// v1.33.5：先用直连 GitHub 试 20 秒（网络好的环境最快、也最省镜像），下不动再换镜像 ——
     /// 镜像阶段带断点续传（.part + Range）+ 单源 45 秒时间片 + 最多 3 轮。
     /// </summary>
-    public static async Task<(bool ok, string error)> DownloadAsync(string url, string dest, IProgress<double>? progress, CancellationToken ct = default, string preferMirror = "")
+    public static async Task<(bool ok, string error)> DownloadAsync(string url, string dest, IProgress<double>? progress, CancellationToken ct = default, string preferMirror = "", string altUrl = "")
     {
         if (string.IsNullOrWhiteSpace(url)) return (false, I18n.T("链接为空"));
         try { Directory.CreateDirectory(Path.GetDirectoryName(dest)!); } catch { }
@@ -610,7 +636,7 @@ public static class GitHubService
         }
 
         // 阶段二：镜像（用户配的 → 全局配的 → 内置 ghfast.top / gh-proxy.com / ghproxy.net），断点续传
-        var all = BuildSources(url, preferMirror);
+        var all = BuildSources(url, preferMirror, altUrl);
         var mirrors = all.Where(s => !string.Equals(s.Url, origin, StringComparison.OrdinalIgnoreCase)).ToList();
         if (mirrors.Count == 0) mirrors = all;
 

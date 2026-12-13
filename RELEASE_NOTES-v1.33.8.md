@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.13（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.14（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -786,14 +786,58 @@ Vodka 没能启动：
 | 日志末尾 | ANSI 已剥掉，只剩 http_upload 参数正文 |
 | 体检「上次启动」 | 游戏本体崩溃上报（Breakpad） · TitleID 7952987a · Xbox Series S · Xbox OS 10.0.2… |
 
+## 第三十二批：解压版一上手就「立即更新下载失败」（版本 1.34.14 · 玩家反馈 m39674）
+
+**玩家的原话**：「解压 GTA6LeiMengLauncher-v1.34.13-win-x64-standalone 后打开启动器，立即更新 Vodka 和 LarpCity 都会下载失败」，三种安装形态都复现，只能手动下包放进安装目录。
+
+### 本机还原现场
+
+把 standalone 包解到一个空目录（E:\TmpLM），手写一份只含四个路径字段的 launcher.config.json，启动器就把两层识别成「当前 本地构建 · 发现新版本」，界面出粉色「立即更新」。走一遍确认：**这条路上启动器只取 Release 附件**（Vodka / LarpCity / 自定义层都是 PreferReleaseAsset），下载目录是可写的，失败文案就是 ContainerPage 里那句「下载失败 · 手动下载后放进安装目录」。
+
+### 真因：能下包的通道太少，而且有一家已经失效
+
+2026-12-14 用 Range 请求把手上认识的通道逐个实测（每个取前 128 KB）：
+
+| 通道 | 结果 |
+| --- | --- |
+| gh-proxy.org | 206 · 128 KB / 1.2 s（新发现，之前不在池子里） |
+| gh-proxy.com | 206 · 128 KB / 1.0 s |
+| ghproxy.net | 206 · 128 KB / 3.3 s（慢但通） |
+| ghfast.top | 连接即断（当时的前排通道，一直在先试） |
+| hub.gitmirror.com / gh.llkk.cc / ghp.ci / ghproxy.cc / cf.ghproxy.cc / kkgithub.com / bgithub.xyz 等 | 全部 getaddrinfo 失败或超时 |
+| codeload.github.com（源码包） | 200 · 80 KB / 1.5 s |
+| api.github.com → release-assets.githubusercontent.com | 206 能通，但只有 34 KB/s，4 MB 要 120 秒 |
+
+也就是说：池子里三家，一家当时已经挂了、一家只有 30 多 KB/s，玩家那边只要 gh-proxy.com 也不通，就彻底没有路 —— 而界面上只留一句「下载失败」。
+
+### 这一批改了什么
+
+1. **镜像池补一家、修顺序**：gh-proxy.org 实测可用，提到最前；ghfast.top 降到最后（别的地方还通，留着当备胎）。谁先谁后仍由「下载通道实测」按当次速度重排。
+2. **源码包改走 codeload**：github.com 被墙时 codeload.github.com 往往还通。源码包地址会自动换算成 codeload 的等价地址，作为一条独立通道一起试（实测 larp v1.3.1 的源码包走这条 65 秒下完 10 MB）。
+3. **新增 api.github.com 资产直链通道**：GitHub 的 Release 附件可以从 https://api.github.com/repos/&lt;owner&gt;/&lt;repo&gt;/releases/assets/&lt;id&gt; 下（要带 Accept: application/octet-stream，否则返回 1 KB 的 JSON）。这条不依赖任何第三方镜像，直连 GitHub 打不开、但 api 域名还能通的环境里就是唯一活路 —— 现在它会和镜像一起进候选队列。
+4. **下载失败不再只有「自己找包」一条路**：弹窗改成三选 —— 「是」= 打开浏览器直链 + 打开下载目录；「取消」= 弹出一个输入框，把你手上的任意下载链接贴进来（别的镜像、网盘直链、朋友传的地址都行），启动器直接用这个地址下，下好照样自动改名安装。新增窗口「粘贴下载链接」。
+5. 英文界面同步补 10 条词条。
+
+### 实测
+
+- 坏链接（不存在的仓库）：6 秒内返回，错误里逐个列出试过的通道 —— 「github.com HTTP 404；gh-proxy.com HTTP 404；ghfast.top HTTP 404；gh-proxy.org HTTP 404」。
+- 贴一条镜像链接（gh-proxy.org 前缀的 vodka 包）：11 秒下完 18,128,079 B，落盘大小与上游一致。
+- codeload 通道：larp v1.3.1 源码包 65 秒拿到 10,076,560 B。
+- 正常路径（不贴链接）：vodka-win64.zip 20 秒下完 18,128,079 B，四家镜像当次全部可用（gh-proxy.com 242 KB/s、ghfast.top 182 KB/s、gh-proxy.org 178 KB/s、ghproxy.net 93 KB/s），直连 GitHub 仍不通。
+
+### 遇到下载失败怎么办
+
+1. 先点「立即更新」重试一次 —— 下载是断点续传的，上次留下的 .part 会接着下。
+2. 弹窗点「取消」，把你手上能打开的任意下载链接贴进去（浏览器能下、能复制的直链都行）。
+3. 或者弹窗点「是」，浏览器会打开官方直链、资源管理器会打开下载目录；把包下好放进那个目录（文件名别改），再点「重试下载」，启动器就直接装这个包，不再走网络。
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.13-win-x64-standalone-single.exe | 101.0 MB | 105,867,630 | 526da4a6dcfe3079f24da4f47b5f5adc98c8ae70b694a1c7c80ce93707640464 |
-| GTA6LeiMengLauncher-v1.34.13-win-x64-standalone.zip | 99.2 MB | 104,036,543 | d455446d5b288a80a6f7f170e79fc36b45e9db007d351dfa5e8a96542ecc065c |
-| GTA6LeiMengLauncher-v1.34.13-win-x64-fx.zip | 38.3 MB | 40,156,892 | cf09b5c223894afb967d97cdb5cfce03cccd266e5bff04519c409f10517d0261 |
-| GTA6LeiMengLauncher-v1.34.13-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.14-win-x64-standalone-single.exe | 101.0 MB | 105,869,022 | d947501d81022d73d70464171359a05faa79c6371a18d3f1f9d301312fc40268 |
+| GTA6LeiMengLauncher-v1.34.14-win-x64-standalone.zip | 99.2 MB | 104,038,168 | 2024dfc81f79171fec8fab6886799415128e317e2f526beea5ede86ad4baf680 |
+| GTA6LeiMengLauncher-v1.34.14-win-x64-fx.zip | 38.3 MB | 40,158,266 | fa433fd380955748f91f41b78932552234de81b69c0b6f7e6cfae4e9f05d711f |
+| GTA6LeiMengLauncher-v1.34.14-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

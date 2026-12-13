@@ -1033,7 +1033,7 @@ public sealed class ContainerPage : PageBase
 
         // v1.34.7：安装目录只读时改下到 %TEMP%，否则玩家只会看到「下载失败」
         var dest = Path.Combine(AppPaths.DownloadDir(), asset.Name);
-        if (await FetchAndInstall(tab, asset.Url, dest, "Release 附件"))
+        if (await FetchAndInstall(tab, asset.Url, dest, "Release 附件", asset.ApiUrl))
         {
             EnsureRunner(tab);
             FinishUpdate(tab, "Release 附件");
@@ -1284,7 +1284,7 @@ public sealed class ContainerPage : PageBase
         }
     }
 
-    private async Task<bool> FetchAndInstall(TabDef tab, string url, string dest, string kind)
+    private async Task<bool> FetchAndInstall(TabDef tab, string url, string dest, string kind, string altUrl = "")
     {
         var name = Path.GetFileName(dest);
         _progress = 0.02;
@@ -1322,7 +1322,7 @@ public sealed class ContainerPage : PageBase
         else
         {
             // v1.33.4-hotfix：传原始链接 + 优先镜像，镜像 / 直连 / 各镜像站由 DownloadAsync 统一排队重试
-            var (ok2, err2) = await GitHubService.DownloadAsync(url, dest, dl, Host.Config.Mirror);
+            var (ok2, err2) = await GitHubService.DownloadAsync(url, dest, dl, preferMirror: Host.Config.Mirror, altUrl: altUrl);
             ok = ok2;
             error = err2;
         }
@@ -1346,21 +1346,44 @@ public sealed class ContainerPage : PageBase
             {
                 var dlDir = Path.GetDirectoryName(dest) ?? AppPaths.BaseDir;
                 var raw = GitHubService.UnwrapMirror(url);
+                // v1.34.14（玩家 m39674）：三条出路都给 —— 自己下（我开浏览器 + 目录）、或者干脆把
+                // 一个能用的链接贴进来（别的镜像、网盘直链、朋友传的地址都行），不用离开界面
                 var ans = MessageBoxOwned(
-                    I18n.F("下载{0}失败。\n\n试过的通道：{1}\n\n点「是」我打开两样东西：\n· 浏览器里的下载链接\n· 下载目录 {2}\n\n包放进去、文件名保持 {3}，再点「重试下载」就直接装这个包，不再走网络。",
+                    I18n.F("下载{0}失败。\n\n试过的通道：{1}\n\n「是」我打开两样东西：\n· 浏览器里的下载链接\n· 下载目录 {2}\n包放进去、文件名保持 {3}，再点「重试下载」就直接装，不再走网络。\n\n「取消」= 我给你一个输入框，把手上的任意下载链接贴进来，我直接用它下。",
                         kind, error, dlDir, name),
-                    tab.Name + I18n.T(" · 下载失败"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    tab.Name + I18n.T(" · 下载失败"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
                 if (ans == DialogResult.Yes)
                 {
                     try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(raw) { UseShellExecute = true }); } catch { }
                     try { Directory.CreateDirectory(dlDir); System.Diagnostics.Process.Start("explorer.exe", "\"" + dlDir + "\""); } catch { }
                 }
+                else if (ans == DialogResult.Cancel)
+                {
+                    using var linkDlg = new LinkDialog(name);
+                    if (linkDlg.ShowDialog(this) == DialogResult.OK && linkDlg.Url.Length > 0)
+                    {
+                        Logger.Info(tab.Name + I18n.T(" 换用你给的链接：") + linkDlg.Url);
+                        _updateText = I18n.T("用你给的链接下载…");
+                        Invalidate();
+                        var (ok3, err3) = await GitHubService.DownloadAsync(linkDlg.Url, dest, dl, preferMirror: Host.Config.Mirror);
+                        if (ok3) { ok = true; Logger.Ok(tab.Name + I18n.T(" 用你给的链接下好了：") + dest); }
+                        else
+                        {
+                            Logger.Error(tab.Name + I18n.T(" 你给的链接也没下成：") + err3);
+                            MessageBoxOwned(I18n.F("这个链接也没下成：{0}\n\n换一个地址再试，或者先把包下到 {1} 再点「重试下载」。", err3, dlDir),
+                                tab.Name + I18n.T(" · 下载失败"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        }
+                    }
+                }
             }
             catch { }
 
-            _progress = -1;
-            Invalidate();
-            return false;
+            if (!ok)
+            {
+                _progress = -1;
+                Invalidate();
+                return false;
+            }
         }
 
         long size = 0;

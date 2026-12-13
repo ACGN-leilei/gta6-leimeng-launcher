@@ -2654,6 +2654,16 @@ namespace LeiMeng.Core
         ["崩的是游戏自己的代码 —— 先在这层的「运行库下载器」里点「还原运行库」再试；还崩就是这份游戏与这一层不配套"] = "The game's own code crashed - click Restore runtimes in this layer's runtime downloader and try again; if it still crashes, this game build does not match this layer",
         ["崩溃栈里有运行库组件："] = "Runtime components in the crash stack: ",
         ["在「运行库下载器」里点「还原运行库」把这些组件换回游戏自带的那套"] = "Click Restore runtimes in the runtime downloader to put the game's own copies back",
+        ["下载{0}失败。\n\n试过的通道：{1}\n\n「是」我打开两样东西：\n· 浏览器里的下载链接\n· 下载目录 {2}\n包放进去、文件名保持 {3}，再点「重试下载」就直接装，不再走网络。\n\n「取消」= 我给你一个输入框，把手上的任意下载链接贴进来，我直接用它下。"] = "Downloading {0} failed.\n\nChannels tried: {1}\n\n[Yes] opens two things for me:\n- the download link in your browser\n- the download folder {2}\nPut the file there keeping the name {3}, then click Retry download - it installs that file without touching the network.\n\n[Cancel] opens a box where you paste any working download link and I use it directly.",
+        ["用你给的链接下载…"] = "Downloading with your link...",
+        [" 换用你给的链接："] = " switching to your link: ",
+        [" 用你给的链接下好了："] = " downloaded with your link: ",
+        [" 你给的链接也没下成："] = " your link failed too: ",
+        ["这个链接也没下成：{0}\n\n换一个地址再试，或者先把包下到 {1} 再点「重试下载」。"] = "That link failed too: {0}\n\nTry another address, or download the file into {1} and click Retry download.",
+        ["粘贴下载链接"] = "Paste a download link",
+        ["要下的文件：{0}"] = "File to download: {0}",
+        ["把任意一个能用的下载链接贴进来 —— 别的镜像、网盘直链、别人传给你的地址都行；\n下好的文件名会自动改成上面这个，装完能直接用。"] = "Paste any working download link - another mirror, a direct link from a cloud drive, or an address someone sent you.\nThe file is saved under the name above and installs straight away.",
+        ["用这个链接下载"] = "Download with this link",
 };
     }
 }
