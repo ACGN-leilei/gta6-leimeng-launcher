@@ -32,7 +32,121 @@ public static class GitHubService
     // （Kerosene 2.6 MB 的包就是这么卡死的）。下载单独用一个不设总时长的客户端，
     // 只在「一直没有新数据」时放弃，并且直连 8 秒不吐数据就自动换镜像前缀重试。
     private static readonly HttpClient Dl;
-    private static readonly string[] DefaultMirrors = { "https://ghfast.top/", "https://gh-proxy.com/" };   // v1.33.6 实测：这两个有 440/163 KB/s 且支持 Range，ghproxy.net 与其余几家已不通
+    // v1.34.7（玩家反馈 m38022）：v1.33.6 只留了两家，玩家那边两家全不通就彻底下不动。
+    // 2026-12 复测：ghfast.top 与 gh-proxy.com 仍能下且支持 Range，ghproxy.net 能下但慢；
+    // hub.gitmirror.com / gh.llkk.cc / ghp.ci 已挂（连接即断），别再放进来。顺序由 ProbeChannelsAsync 按实测快慢重排。
+    private static readonly string[] DefaultMirrors = { "https://ghfast.top/", "https://gh-proxy.com/", "https://ghproxy.net/" };
+
+    /// <summary>v1.34.7：探测通道用的样例链接（仓库源码包，任何版本都在，且镜像都代理它）。</summary>
+    public static string ProbeUrl => "https://github.com/" + SelfUpdate.Repo + "/archive/HEAD.zip";
+
+    /// <summary>v1.34.7：一条下载通道的实测结果，给「诊断」页与下载排序共用。</summary>
+    public sealed class Channel
+    {
+        public string Who = "";
+        public string Url = "";
+        public bool Ok;
+        public int Ms;
+        public long Bytes;
+        public string Note = "";
+
+        /// <summary>速度（KB/s），拿不到数据时为 0。</summary>
+        public int KbPerSec => Ms <= 0 ? 0 : (int)(Bytes / 1024.0 / (Ms / 1000.0));
+
+        public string SpeedText => Ok
+            ? (KbPerSec > 0 ? KbPerSec + " KB/s · " + Ms + " ms" : I18n.T("可用 · ") + Ms + " ms")
+            : I18n.T("不通");
+    }
+
+    private static List<Channel> _channels = new();
+    private static DateTimeOffset _channelsAt = DateTimeOffset.MinValue;
+
+    /// <summary>v1.34.7：最近一次通道实测结果（可用的排前面、快的在前）。</summary>
+    public static IReadOnlyList<Channel> Channels => _channels;
+
+    /// <summary>v1.34.7：最近一次通道实测的时间。</summary>
+    public static DateTimeOffset ChannelsAt => _channelsAt;
+
+    /// <summary>
+    /// v1.34.7：最近实测的最佳通道速度（KB/s），没测过或全不通时是 0。
+    /// 层更新靠它决定「几十 MB 的源码整包还要不要试」—— 只剩几十 KB/s 的通道时，
+    /// 整包必然在时间片里被切断，白等三四分钟才回退，不如直接取小的 Release 附件。
+    /// </summary>
+    public static int BestKbps => _channels.Where(c => c.Ok).Select(c => c.KbPerSec).DefaultIfEmpty(0).Max();
+
+    /// <summary>
+    /// v1.34.7：并发实测「直连 + 各镜像」哪条通道真能下 —— 每源 5 秒、整体 5.6 秒到点收工。
+    /// 结果两用：诊断页直接给玩家看哪个通；下载时按快慢把能用的源排到前面，少让玩家干等。
+    /// </summary>
+    public static async Task<List<Channel>> ProbeChannelsAsync(string sampleUrl = "", bool force = false)
+    {
+        if (!force && _channels.Count > 0 && DateTimeOffset.Now - _channelsAt < TimeSpan.FromMinutes(10))
+            return _channels.ToList();
+
+        var origin = UnwrapMirror(string.IsNullOrWhiteSpace(sampleUrl) ? ProbeUrl : sampleUrl);
+        var cands = new List<Channel>();
+        if (origin.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
+        {
+            cands.Add(new Channel { Who = I18n.T("直连 GitHub"), Url = origin });
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { origin };
+            void AddM(string m)
+            {
+                if (string.IsNullOrWhiteSpace(m)) return;
+                var mm = m.Trim().TrimEnd('/') + "/";
+                if (!mm.StartsWith("http", StringComparison.OrdinalIgnoreCase)) mm = "https://" + mm;
+                var full = mm + origin;
+                if (seen.Add(full)) cands.Add(new Channel { Who = HostOf(full), Url = full });
+            }
+            AddM(DownloadMirror);
+            foreach (var m in DefaultMirrors) AddM(m);
+        }
+        else cands.Add(new Channel { Who = HostOf(origin), Url = origin });
+
+        var tasks = cands.Select(async c =>
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var (ok, bytes) = await ProbeAsync(c.Url, TimeSpan.FromSeconds(5));
+            c.Ms = (int)sw.ElapsedMilliseconds;
+            c.Ok = ok;
+            c.Bytes = bytes;
+            c.Note = ok ? "" : I18n.T("不通");
+        }).ToList();
+        var all = Task.WhenAll(tasks);
+        await Task.WhenAny(all, Task.Delay(TimeSpan.FromMilliseconds(5600)));
+
+        // 没来得及返回的源按「未测」处理（Ms=0、Ok=false），不参与排序也不报错
+        _channels = cands.OrderByDescending(c => c.Ok).ThenBy(c => c.Ms <= 0 ? int.MaxValue : c.Ms).ToList();
+        _channelsAt = DateTimeOffset.Now;
+        var okList = _channels.Where(c => c.Ok).Select(c => c.Who + " " + c.SpeedText).ToList();
+        Logger.Info(okList.Count > 0
+            ? I18n.F("下载通道实测：{0}", string.Join(" · ", okList))
+            : I18n.T("下载通道实测：直连与内置镜像都不通"));
+        return _channels.ToList();
+    }
+
+    /// <summary>v1.34.7：对单条通道取 256 KB（Range 请求）看能不能真拿到数据，返回是否成功与字节数。</summary>
+    private static async Task<(bool ok, long bytes)> ProbeAsync(string url, TimeSpan limit)
+    {
+        try
+        {
+            using var slot = new CancellationTokenSource(limit);
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 262143);
+            using var res = await Dl.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, slot.Token);
+            if (!res.IsSuccessStatusCode) return (false, 0);
+            await using var s = await res.Content.ReadAsStreamAsync(slot.Token);
+            var buf = new byte[32768];
+            long got = 0;
+            while (got < 262144)
+            {
+                var n = await s.ReadAsync(buf, slot.Token);
+                if (n <= 0) break;
+                got += n;
+            }
+            return (got > 0, got);
+        }
+        catch { return (false, 0); }
+    }
 
     /// <summary>v1.33.5：自定义下载镜像前缀（空 = 自动用内置的几个）。</summary>
     public static string DownloadMirror { get; set; } = "";
@@ -486,18 +600,31 @@ public static class GitHubService
         DlBytes = 0;
         DlTotal = 0;
 
-        // 阶段一：直连 GitHub，20 秒总超时，只试一次（不续传、不轮询）
+        // 阶段一：直连 GitHub。v1.34.7：20 秒缩到 8 秒 —— 直连不通时每颗按钮都要白等 20 秒，
+        // 玩家以为卡死；8 秒拿不到数据就直接交镜像，.part 留着让镜像续传
         if (gh)
         {
-            if (await RunAsync(new List<(string, string)> { (origin, HostOf(origin)) }, 1, TimeSpan.FromSeconds(20), part, dest, progress, errs, ct))
+            if (await RunAsync(new List<(string, string)> { (origin, HostOf(origin)) }, 1, TimeSpan.FromSeconds(8), part, dest, progress, errs, ct))
                 return (true, "");
-            Logger.Info(I18n.T("直连 GitHub 20 秒没下完，换镜像续传"));
+            Logger.Info(I18n.T("直连 GitHub 8 秒没下完，换镜像续传"));
         }
 
-        // 阶段二：镜像（用户配的 → 全局配的 → 内置 ghfast.top / gh-proxy.com），断点续传 + 45 秒时间片
+        // 阶段二：镜像（用户配的 → 全局配的 → 内置 ghfast.top / gh-proxy.com / ghproxy.net），断点续传
         var all = BuildSources(url, preferMirror);
         var mirrors = all.Where(s => !string.Equals(s.Url, origin, StringComparison.OrdinalIgnoreCase)).ToList();
         if (mirrors.Count == 0) mirrors = all;
+
+        // v1.34.7：先并发实测各通道（5.6 秒封顶），把真能下的源按快慢排前面 ——
+        // 原来按固定顺序死试，第一个源不通就要等满一个时间片才开始试下一个
+        try { await ProbeChannelsAsync(url); } catch { }
+        if (_channels.Count > 0)
+        {
+            var rank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < _channels.Count; i++) rank[_channels[i].Url] = _channels[i].Ok ? i : 100 + i;
+            mirrors = mirrors.OrderBy(s => rank.TryGetValue(s.Url, out var i) ? i : 50).ToList();
+            Logger.Info(I18n.T("镜像试序：") + string.Join(" → ", mirrors.Select(s => s.Who)));
+        }
+
         if (await RunAsync(mirrors, 3, TimeSpan.Zero, part, dest, progress, errs, ct))
             return (true, "");
 
@@ -555,7 +682,7 @@ public static class GitHubService
                         await b.WriteAsync(buffer.AsMemory(0, n), idle.Token);
                         read += n;
                         DlBytes = have + read;
-                        if (hardLimit <= TimeSpan.Zero && ++hits == 1) idle.CancelAfter(TimeSpan.FromSeconds(45));
+                        if (hardLimit <= TimeSpan.Zero && ++hits == 1) idle.CancelAfter(TimeSpan.FromSeconds(90));   // v1.34.7：45 秒常把大包切在半路，放宽到 90 秒
                         if (total > 0) progress?.Report((double)(have + read) / total);
                     }
                     await b.FlushAsync(ct);

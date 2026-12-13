@@ -39,7 +39,7 @@ public sealed class DiagnoseDialog : Form
         Controls.Add(_scroll);
 
         _again = new UiButton { Text = "重新检测", Style = UiButton.Kind.Ghost, Height = 42, MinWidth = 120 };
-        _again.Click += (_, _) => { _report = HealthCheck.Run(_cfg); _body.Report = _report; _body.Build(); _state = ""; Invalidate(); };
+        _again.Click += (_, _) => { _report = HealthCheck.Run(_cfg); _body.Report = _report; _body.Build(); _state = ""; Invalidate(); KickChannels(); };
         _copy = new UiButton { Text = "复制报告", Style = UiButton.Kind.Ghost, Height = 42, MinWidth = 120 };
         _copy.Click += (_, _) => CopyReport();
         _close = new UiButton { Text = "关闭", Style = UiButton.Kind.Primary, Height = 42, MinWidth = 110 };
@@ -48,7 +48,7 @@ public sealed class DiagnoseDialog : Form
         Controls.Add(_copy);
         Controls.Add(_close);
 
-        Load += (_, _) => Relayout();
+        Load += (_, _) => { Relayout(); KickChannels(); };
         Resize += (_, _) => Relayout();
 
         void Relayout()
@@ -62,6 +62,27 @@ public sealed class DiagnoseDialog : Form
             _copy.SetBounds(_close.Left - 10 - 120, by, 120, 42);
             _again.SetBounds(_copy.Left - 10 - 120, by, 120, 42);
         }
+    }
+
+    /// <summary>v1.34.7：下载通道要真连一次网才知道，不能卡着窗口打开 —— 先按缓存画，后台测完再刷新这一组。</summary>
+    private void KickChannels()
+    {
+        System.Threading.Tasks.Task.Run(async () =>
+        {
+            try { await GitHubService.ProbeChannelsAsync(GitHubService.ProbeUrl, true); } catch { }
+            try
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    _report = HealthCheck.Run(_cfg);
+                    _body.Report = _report;
+                    _body.Build();
+                    _body.Invalidate();
+                    Invalidate();
+                }));
+            }
+            catch { }
+        });
     }
 
     private void CopyReport()

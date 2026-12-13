@@ -1,4 +1,4 @@
-﻿# GTA6 蕾萌启动器 v1.34.6（含 v1.33.8 起的全部批次）
+﻿# GTA6 蕾萌启动器 v1.34.7（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -490,14 +490,43 @@ larp.exe 的官方帮助写着：Inspect or set NVIDIA's shader heap (driver set
 - 修了两处显示细节：显示器刷新率重复写了一次 Hz、硬盘容量漏了 GB。
 
 
+## 第二十五批：层更新的下载失败（版本 1.34.7 · 用户 m38022）
+
+### 玩家报的现象
+从 Releases 下三个包（两个压缩包 + 自包含单文件 exe）分别装好，打开客户端 → 开源兼容层 → 「立即更新」→ 走到最后报「下载失败 · 手动下载后放进安装目录」，只能自己去 GitHub 下载再手工覆盖。
+
+### 真因（三条，都有本机取证）
+1. **只有 2 个镜像，直连先硬等 20 秒**：DefaultMirrors 只有 ghfast.top 与 gh-proxy.com，直连 GitHub 那一段固定等 20 秒才放弃 —— 小带宽下光这一步就吃掉三分之一的时间片。
+2. **先下几十 MB 的「源码整包」**：层更新默认取 `archive/refs/tags/<tag>.zip`，larp / ReVIctory 这类上百 MB 的包在小带宽下会被时间片反复切断，三轮下来玩家干等三四分钟才看到失败。
+3. **安装目录写不进去也报「下载失败」**：包被写到 `<安装目录>\updates`，装在 Program Files、OneDrive 桌面或解压出来的只读目录时这里写不进去，错误被统一成一句「下载失败」。
+
+实测（2026-12-13 本机）：直连 github.com 12 秒超时；ghfast.top 1.30 秒通、gh-proxy.com 0.98 秒通、ghproxy.net 4.77 秒通；几分钟后再测 gh-proxy.com 已不通 —— 镜像本身也在飘。
+
+### 改法
+- **下载通道实测**：更新前先并发测一遍（直连 + 每个镜像各取 256 KB，5 秒封顶），按实测速度排序再下载，10 分钟内复用结果，失败自动重测。
+- **直连只给 8 秒**（原来 20 秒），拿不到就直接换镜像续传。
+- **时间片 45 秒 → 90 秒**，慢链路多给一轮机会。
+- **镜像补到三个**（ghfast.top / gh-proxy.com / ghproxy.net），按实测速度排。
+- **慢链路跳过源码整包**：实测最快通道 < 150 KB/s 时不再试几十 MB 的源码包，直接取小的 Release 附件。
+- **包放可写目录**：`<安装目录>\updates` 写不进去就退到 `%TEMP%\GTA6LeiMeng\updates`。
+- **已有包直接用**：同名包已存在且大于 256 KB 时跳过网络直接安装 —— 手动放进来的包现在也认，不用再覆盖安装目录。
+- **失败时给出口**：弹窗点「是」就打开浏览器里的直链、同时打开下载目录，包放进去保持同名，点「重试下载」直接装。
+- **诊断窗新增「更新与下载通道」**：可用通道与实测速度、不通的通道、更新包存放目录。
+- **清理窗补一处漏项**：直接落在 updates 根下的包（那二十来个 zip / exe）以前算进了占用却一条都列不出来，现在能勾选删掉。
+
+### 实测
+- 诊断窗：`更新与下载通道 · 下载通道 2 条可用 · ghfast.top 216 KB/s · 1196 ms · gh-proxy.com 148 KB/s · 1729 ms`、`不通的通道 ghproxy.net · 直连 GitHub`、`更新包存放目录 E:\GTA6LeiMengLauncher\updates`，25 项全通过。
+- 清理窗：`可清理 23 项 · 合计 1.68 GB`（含 larp-v1.2.3-windows-FULL.zip、ReTerryDavis-ReVIctory-v0.10.0.zip、vodka-win64.zip、victory.exe 等）。
+- 下载链路：ProbeChannelsAsync + DownloadAsync 在本机 8.77 秒下完 SHA256SUMS（350 B），内容与 release 附件逐字一致。
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.6-win-x64-standalone-single.exe | 100.9 MB | 105,842,252 | b366a81c5ac3a471837b4f2d9a10af94d2e916ebe371451d50faf9869ccabc29 |
-| GTA6LeiMengLauncher-v1.34.6-win-x64-standalone.zip | 99.2 MB | 104,008,710 | 4c3524b3c8525a8cd7554158d9ea8c376169bc964d98d0c6879b10018e5c012c |
-| GTA6LeiMengLauncher-v1.34.6-win-x64-fx.zip | 38.3 MB | 40,129,428 | 8bfff41f1d8704cf6e4099a788d6fb0dae24a7581e922cc29b8756d10e09ee50 |
-| GTA6LeiMengLauncher-v1.34.6-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.7-win-x64-standalone-single.exe | 100.9 MB | 105,844,549 | caed1ce262083c1cc8ebac79a7e77076f298960a35320b261c5339292daa9dcc |
+| GTA6LeiMengLauncher-v1.34.7-win-x64-standalone.zip | 99.2 MB | 104,011,185 | 224a1280eed15a69da1cf0f190d5fbe06f3a45d9084dd303b3c4aa85b68a508e |
+| GTA6LeiMengLauncher-v1.34.7-win-x64-fx.zip | 38.3 MB | 40,133,248 | 57c8f6a2d794b8aa2c7c226d68450c8720dbc390f780af914d3e9d592fca54c6 |
+| GTA6LeiMengLauncher-v1.34.7-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

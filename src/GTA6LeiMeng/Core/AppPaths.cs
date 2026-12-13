@@ -24,6 +24,31 @@ public static class AppPaths
 
     public static string GameExeName => "game_scarlett_master.exe";
 
+    /// <summary>
+    /// v1.34.7（玩家反馈 m38022：层更新报「下载失败」）：更新包下到哪。
+    /// 安装目录可能写不进去 —— 放在 Program Files、OneDrive 同步的桌面、或压缩包解出来的只读目录，
+    /// 这时下载会在建文件那一步失败，界面却只报一句「下载失败」，玩家只能自己去下。
+    /// 先试 &lt;安装目录&gt;\updates，写测试文件失败就退到 %TEMP%\GTA6LeiMeng\updates。
+    /// </summary>
+    public static string DownloadDir()
+    {
+        var local = Path.Combine(BaseDir, "updates");
+        var temp = Path.Combine(Path.GetTempPath(), "GTA6LeiMeng", "updates");
+        foreach (var d in new[] { local, temp })
+        {
+            try
+            {
+                Directory.CreateDirectory(d);
+                var probe = Path.Combine(d, ".writable");
+                File.WriteAllText(probe, "1");
+                File.Delete(probe);
+                return d;
+            }
+            catch { }
+        }
+        return local;
+    }
+
     public static string LauncherVersion
     {
         get

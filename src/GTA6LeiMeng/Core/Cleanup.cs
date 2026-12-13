@@ -101,6 +101,32 @@ public static class Cleanup
             });
         }
 
+        // ── 1b. 直接落在 updates 根下的包（v1.34.7 修）：层更新把 Release 附件原样放这里
+        //     （larp-v1.2.3-windows-FULL.zip、vodka-win64.zip、victory.exe …）。
+        //     之前只扫子目录，根下这二十来个包算进了「占用 1.7 GB」却一条都列不出来。
+        foreach (var f in Files(root, "*"))
+        {
+            var ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
+            if (ext != ".zip" && ext != ".7z" && ext != ".rar" && ext != ".exe") continue;
+            if (f.EndsWith(".previous.exe", StringComparison.OrdinalIgnoreCase)) continue;
+            if (staged.Length > 0 && f.StartsWith(staged, StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                var fi = new FileInfo(f);
+                list.Add(new Item
+                {
+                    Group = I18n.T("已下载的版本包"),
+                    Name = System.IO.Path.GetFileName(f),
+                    Path = f,
+                    IsDir = false,
+                    Bytes = fi.Length,
+                    Files = 1,
+                    Time = fi.LastWriteTime
+                });
+            }
+            catch { }
+        }
+
         // ── 2. 备份的旧启动器：updates/backup/*.exe
         var backup = SelfUpdate.BackupDir;
         if (Directory.Exists(backup))

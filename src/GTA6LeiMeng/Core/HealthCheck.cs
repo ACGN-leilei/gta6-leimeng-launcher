@@ -178,6 +178,34 @@ public static class HealthCheck
             updates > 0 ? ("updates · " + Cleanup.Human(updates)) : I18n.T("空的"),
             "");
 
+        // ══ 更新与下载通道（v1.34.7：玩家反馈「开源兼容层里更新报下载失败」——
+        //    这一组直接把「哪条通道现在真能下」摊开，省得玩家只能一遍遍点重试）
+        var chs = GitHubService.Channels;
+        if (chs.Count == 0)
+        {
+            Add(r, I18n.T("更新与下载通道"), true, I18n.T("下载通道"), I18n.T("还没测（马上会测一次，稍等填上来）"), "");
+        }
+        else
+        {
+            var good = chs.Where(c => c.Ok).ToList();
+            var bad = chs.Where(c => !c.Ok).ToList();
+            Add(r, I18n.T("更新与下载通道"), good.Count > 0, I18n.T("下载通道"),
+                good.Count > 0
+                    ? I18n.F("{0} 条可用 · {1}", good.Count, string.Join(" · ", good.Select(c => c.Who + " " + c.SpeedText)))
+                    : I18n.T("直连与内置镜像都不通"),
+                I18n.T("换网络 / 开代理，或在「关于」里填自己的镜像前缀（形如 https://ghfast.top/）；下载时会按这一组实测结果排优先顺序"));
+            if (bad.Count > 0)
+            {
+                Add(r, I18n.T("更新与下载通道"), true, I18n.T("不通的通道"), string.Join(" · ", bad.Select(c => c.Who)), "");
+            }
+        }
+
+        var dlDir = AppPaths.DownloadDir();
+        var inTemp = dlDir.StartsWith(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "GTA6LeiMeng"), StringComparison.OrdinalIgnoreCase);
+        Add(r, I18n.T("更新与下载通道"), !inTemp, I18n.T("更新包存放目录"),
+            dlDir + (inTemp ? I18n.T(" · 安装目录写不进去，已改到临时目录") : ""),
+            I18n.T("别把启动器放在 Program Files 或只读的压缩包目录里；那种位置下载与自更新都会失败"));
+
         return r;
     }
 

@@ -971,11 +971,19 @@ public sealed class ContainerPage : PageBase
 
         // 源码包优先（PreferReleaseAsset 的层跳过这步：源码里没有 bin\exe）
         var tag = release.Tag ?? "";
-        if (tag.Length > 0 && !tab.PreferReleaseAsset)
+        // v1.34.7：先探一次下载通道 —— 只有几十 KB/s 时，几十 MB 的源码整包会连着几轮被时间片切断，
+        // 玩家干等三四分钟才看到「下载失败」；这种情况直接取小的 Release 附件
+        if (tag.Length > 0 && !tab.PreferReleaseAsset && (GitHubService.Channels.Count == 0 || DateTimeOffset.Now - GitHubService.ChannelsAt > TimeSpan.FromMinutes(10)))
+        {
+            try { await GitHubService.ProbeChannelsAsync(GitHubService.ProbeUrl); } catch { }
+        }
+        var slowLink = GitHubService.BestKbps > 0 && GitHubService.BestKbps < 150;
+        if (slowLink) Logger.Warn(I18n.F("下载通道最快只有 {0} KB/s，跳过源码整包，改取 Release 附件", GitHubService.BestKbps));
+        if (tag.Length > 0 && !tab.PreferReleaseAsset && !slowLink)
         {
             Host.SetStatus(LeiMeng.Core.I18n.F("{0} 正在获取 {1} 的完整源码包…", (tab.Name), (tag)));
             var zipName = tab.Repo.Replace('/', '-') + "-" + tag.Replace('/', '_') + ".zip";
-            var zipPath = Path.Combine(AppPaths.BaseDir, "updates", zipName);
+            var zipPath = Path.Combine(AppPaths.DownloadDir(), zipName);
             if (await FetchAndInstall(tab, GitHubService.SourceZipUrl(tab.Repo, tag), zipPath, "源码包"))
             {
                 EnsureRunner(tab);
@@ -1020,7 +1028,8 @@ public sealed class ContainerPage : PageBase
             return false;
         }
 
-        var dest = Path.Combine(AppPaths.BaseDir, "updates", asset.Name);
+        // v1.34.7：安装目录只读时改下到 %TEMP%，否则玩家只会看到「下载失败」
+        var dest = Path.Combine(AppPaths.DownloadDir(), asset.Name);
         if (await FetchAndInstall(tab, asset.Url, dest, "Release 附件"))
         {
             EnsureRunner(tab);
@@ -1289,8 +1298,31 @@ public sealed class ContainerPage : PageBase
             _download.Text = LeiMeng.Core.I18n.F("下载 {0:F0}%", (p * 100));
             Invalidate();
         });
-        // v1.33.4-hotfix：传原始链接 + 优先镜像，镜像 / 直连 / ghfast.top / gh-proxy.com 由 DownloadAsync 统一排队重试
-        var (ok, error) = await GitHubService.DownloadAsync(url, dest, dl, Host.Config.Mirror);
+        // v1.34.7（玩家 m38022）：这个包已经在下载目录里了 —— 玩家按提示手动下好放进来，
+        // 或者上一次下完没装上。直接拿来装，不再走网络。
+        long have = 0;
+        try { var fi = new FileInfo(dest); if (fi.Exists) have = fi.Length; } catch { }
+        bool ok;
+        string error;
+        if (have > 256 * 1024)
+        {
+            ok = true;
+            error = "";
+            _progress = 0.7;
+            _updateText = I18n.F("用已经下载好的{0} · {1}", kind, GitHubService.HumanSize(have));
+            _download.Text = "开始安装";
+            _download.SyncWidth();
+            LayoutContent();
+            Invalidate();
+            Logger.Ok(I18n.F("{0} 直接用已有的包：{1}（{2}）", tab.Name, dest, GitHubService.HumanSize(have)));
+        }
+        else
+        {
+            // v1.33.4-hotfix：传原始链接 + 优先镜像，镜像 / 直连 / 各镜像站由 DownloadAsync 统一排队重试
+            var (ok2, err2) = await GitHubService.DownloadAsync(url, dest, dl, Host.Config.Mirror);
+            ok = ok2;
+            error = err2;
+        }
         if (!ok)
         {
             Logger.Error($"{tab.Name} {kind}下载失败：{error}");
@@ -1305,6 +1337,24 @@ public sealed class ContainerPage : PageBase
                 Invalidate();
                 return true;
             }
+            // v1.34.7：失败不再只留一句文案 —— 直接给出路：打开下载链接 + 打开下载目录，
+            // 放进去再点「重试下载」就会走上面那条「用已有的包」分支
+            try
+            {
+                var dlDir = Path.GetDirectoryName(dest) ?? AppPaths.BaseDir;
+                var raw = GitHubService.UnwrapMirror(url);
+                var ans = MessageBoxOwned(
+                    I18n.F("下载{0}失败。\n\n试过的通道：{1}\n\n点「是」我打开两样东西：\n· 浏览器里的下载链接\n· 下载目录 {2}\n\n包放进去、文件名保持 {3}，再点「重试下载」就直接装这个包，不再走网络。",
+                        kind, error, dlDir, name),
+                    tab.Name + I18n.T(" · 下载失败"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (ans == DialogResult.Yes)
+                {
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(raw) { UseShellExecute = true }); } catch { }
+                    try { Directory.CreateDirectory(dlDir); System.Diagnostics.Process.Start("explorer.exe", "\"" + dlDir + "\""); } catch { }
+                }
+            }
+            catch { }
+
             _progress = -1;
             Invalidate();
             return false;
