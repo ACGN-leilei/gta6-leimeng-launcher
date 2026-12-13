@@ -94,6 +94,10 @@ public abstract class ToolBase
     private string _homeOverride = "";
 
     /// <summary>实际生效的包目录：改过安装位置就用新的。</summary>
+    /// <summary>v1.34.17：工具的默认包目录。老玩家机器上原来的位置（E:\Kerosene 这种）还在就沿用，
+    /// 没有、或者本机根本没有 E 盘，就用 启动器目录\tools\名字 —— 以前写死 E 盘，单盘机器一装就失败。</summary>
+    protected static string LegacyHome(string legacy, string folder) => AppPaths.FallbackDir(legacy, folder);
+
     public string HomePath => _homeOverride.Length > 0 ? _homeOverride : Home;
 
     /// <summary>用之前先调一次，把配置里保存的安装位置装进来。</summary>
@@ -373,7 +377,7 @@ public sealed class KeroseneTool : ToolBase
     public override string Id => "kerosene";
     public override string Title => LeiMeng.Core.I18n.T("Kerosene 修改器");
     public override string Repo => "ACDevkit/Kerosene";
-    public override string Home => @"E:\Kerosene";
+    public override string Home => LegacyHome(@"E:\Kerosene", "Kerosene");
     public override string[] Variants => new[] { "victory-darner", "larp" };
     // v1.33.12：vodka 是 larp 的同源分支，同样用 larp 那份包（带 xinput 转发的那套）
     public override string VariantOf(ToolTarget t) =>
@@ -493,7 +497,7 @@ public sealed class MenyooTool : ToolBase
     public override string Id => "menyoo";
     public override string Title => LeiMeng.Core.I18n.T("Menyoo 联机修改器");
     public override string Repo => "joeplenty/menyoo-dx12";
-    public override string Home => @"E:\Menyoo-DX12";
+    public override string Home => LegacyHome(@"E:\Menyoo-DX12", "Menyoo-DX12");
     public override string[] Variants => new[] { "" };
     public override string VariantOf(ToolTarget t) => "";
 

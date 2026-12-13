@@ -58,6 +58,32 @@ public static class AppPaths
         }
     }
 
+    /// <summary>v1.34.17（玩家反馈：本机没有 E 盘）：层的默认安装目录。
+    /// 以前默认写死 E:\Vodka / E:\Larp，单盘机器上「立即更新」和「用本地包」全都写成失败。
+    /// 现在跟 InstallGuard 的改装目标一致：启动器目录\layers\名字。</summary>
+    public static string LayerDir(string name) => Path.Combine(BaseDir, "layers", name);
+
+    /// <summary>v1.34.17：旧默认目录还在就用旧目录（老玩家 E:\Kerosene 这种），否则用 启动器目录\layers\名字。
+    /// 以前默认写死 E 盘，单盘机器一装/一更新就写不进去。</summary>
+    public static string FallbackDir(string legacy, string folder)
+    {
+        try { if (DriveOk(legacy) && Directory.Exists(legacy)) return legacy; } catch { }
+        return LayerDir(folder);
+    }
+
+    /// <summary>v1.34.17：路径所在的盘还在不在。取不到盘符（相对路径）时当可用，交给 FixDrivePaths 处理。</summary>
+    public static bool DriveOk(string? path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            var root = Path.GetPathRoot(path);
+            if (string.IsNullOrEmpty(root) || root.Length < 2) return true;
+            return Directory.Exists(root);
+        }
+        catch { return true; }
+    }
+
     public static void EnsureDirs()
     {
         Directory.CreateDirectory(LogDir);

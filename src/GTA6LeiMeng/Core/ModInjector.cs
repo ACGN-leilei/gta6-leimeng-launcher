@@ -25,7 +25,7 @@ public static class ModInjector
     /// 这时 load_mods() 读 %DARNER_HOME%\mods，不是 %LOCALAPPDATA%\darner\mods。
     /// 所以两个目录都要部署：手工启动（没设 DARNER_HOME）与启动器启动都能加载。
     /// </summary>
-    public static string DarnerHome { get; set; } = @"E:\Darner-Data";
+    public static string DarnerHome { get; set; } = AppPaths.FallbackDir(@"E:\Darner-Data", "Darner-Data");
 
     public static void Configure(string darnerHome)
     {

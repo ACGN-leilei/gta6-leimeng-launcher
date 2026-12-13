@@ -6,22 +6,22 @@ namespace LeiMeng.Core;
 public sealed class AppConfig
 {
     public string GameDir { get; set; } = "";
-    public string FoxhoundDir { get; set; } = @"E:\Foxhound";
-    public string VictoryDir { get; set; } = @"E:\VIctory-NVIDIA";
-    public string VictoryHome { get; set; } = @"E:\VIctory-Data";
-    public string DarnerDir { get; set; } = @"E:\Darner";
-    public string DarnerHome { get; set; } = @"E:\Darner-Data";
+    public string FoxhoundDir { get; set; } = AppPaths.LayerDir("Foxhound");
+    public string VictoryDir { get; set; } = AppPaths.LayerDir("VIctory-NVIDIA");
+    public string VictoryHome { get; set; } = AppPaths.LayerDir("VIctory-Data");
+    public string DarnerDir { get; set; } = AppPaths.LayerDir("Darner");
+    public string DarnerHome { get; set; } = AppPaths.LayerDir("Darner-Data");
     public string DarnerArgs { get; set; } = "--series-s --res 1080to1440 --dlss balanced";
-    public string RevictoryDir { get; set; } = @"E:\ReVIctory";
-    public string RevictoryHome { get; set; } = @"E:\ReVIctory-Data";
+    public string RevictoryDir { get; set; } = AppPaths.LayerDir("ReVIctory");
+    public string RevictoryHome { get; set; } = AppPaths.LayerDir("ReVIctory-Data");
     public string RevictoryArgs { get; set; } = "";
 
     // ---- v1.27.0：larp 层（gamingwithhomie/larp，VIctory 的社区增强 fork，Series S/X 双档）----
     /// <summary>larp 的程序目录：bin\larp.exe、bin\launch.ps1、options.ini、series-s.cmd 都在这一层。</summary>
-    public string LarpDir { get; set; } = @"E:\Larp";
+    public string LarpDir { get; set; } = AppPaths.LayerDir("Larp");
     /// <summary>larp 的数据目录：data\ 存档、cache\ 着色器缓存、logs\play.log、controls.ini。
     /// 默认跟程序目录同一层（larp 的 launch.ps1 把 cache/data 放在自己目录下）。</summary>
-    public string LarpHome { get; set; } = @"E:\Larp";
+    public string LarpHome { get; set; } = AppPaths.LayerDir("Larp");
     /// <summary>true = 按 Xbox Series S 跑（--console series-s，显存预算 3977 MB 那一档，8 GB 卡更稳）；false = Series X。</summary>
     public bool LarpSeriesS { get; set; } = true;
     /// <summary>true = 保留开场动画（启动参数不加 -skipToIIS）。</summary>
@@ -37,13 +37,13 @@ public sealed class AppConfig
     // ---------------- v1.33.12：vodka（第五层，skuza-oss/vodka —— larp 的 skuza 分支）----------------
 
     /// <summary>vodka 的程序目录：vodka.exe（runner）、vodka-launcher.exe、D3D12/dlss/fsr/xess 等运行时目录、bindings.ini 都在这一层。</summary>
-    public string VodkaDir { get; set; } = @"E:\Vodka";
+    public string VodkaDir { get; set; } = AppPaths.LayerDir("Vodka");
     /// <summary>vodka 的数据目录：data\（存档与 settings.ini）、cache\（管线缓存）、logs\play.log。默认与程序目录同一层。</summary>
-    public string VodkaHome { get; set; } = @"E:\Vodka";
+    public string VodkaHome { get; set; } = AppPaths.LayerDir("Vodka");
     /// <summary>true = 按 Xbox Series S 跑（--console series-s，显存预算小的那一档，8 GB 卡更稳）；false = Series X。</summary>
     public bool VodkaSeriesS { get; set; } = true;
     /// <summary>v1.24.0：Foxhound 层的数据目录（存档、缓存都在这）。跟 FoxhoundDir 是两回事：那是程序目录。</summary>
-    public string FoxhoundHome { get; set; } = @"E:\Foxhound-Data";
+    public string FoxhoundHome { get; set; } = AppPaths.LayerDir("Foxhound-Data");
     /// <summary>v1.24.0：启动器「通用存档库」目录（各层共用的那一份）。空 = 用 启动器目录\saves-universal。</summary>
     /// <summary>v1.33.8：修改器 / 联机工具的包目录覆盖（键 = 工具 Id，如 kerosene / menyoo），用户在「安装位置」里改。</summary>
     public Dictionary<string, string> ToolHomes { get; set; } = new();
@@ -144,6 +144,8 @@ public sealed class AppConfig
                     // 那是「E 盘当前目录 relativ」→ File.Exists=false → 侧栏显示「缺失」、
                     // 点启动只弹一句「没找到 vodka.exe」就退出。读配置时统一补回来。
                     cfg.FixDrivePaths();
+                    // v1.34.17：配置里的盘不在了（典型：默认的 E 盘）就改到 启动器目录\layers\名字 并写回
+                    if (cfg.HealMissingDrives()) { try { cfg.Save(); } catch { } }
                     return cfg;
                 }
             }
@@ -185,8 +187,61 @@ public sealed class AppConfig
             foreach (var k in ToolHomes.Keys.ToList()) ToolHomes[k] = F(ToolHomes[k]);
     }
 
-    public void Save()
+    /// <summary>v1.34.17（玩家反馈：本机没有 E 盘）：以前所有层的默认目录写死 E:\Vodka、E:\Larp……，
+    /// 单盘机器上一装/一更新就写不进去。现在默认是 启动器目录\layers\名字，
+    /// 老配置里指向的盘不在了（或值是空的）也在这里改过来 —— 只判断「盘还在不在」，
+    /// 玩家手选的、盘存在的目录一律不动。</summary>
+    public bool HealMissingDrives()
     {
+        bool changed = false;
+
+        string H(string? p, string folder)
+        {
+            var alt = AppPaths.LayerDir(folder);
+            if (string.IsNullOrWhiteSpace(p)) { changed = true; return alt; }
+            if (AppPaths.DriveOk(p)) return p;
+            Logger.Warn(LeiMeng.Core.I18n.F("{0} 的盘不在了，改用 {1}", p, alt));
+            changed = true;
+            return alt;
+        }
+
+        VodkaDir = H(VodkaDir, "Vodka");
+        VodkaHome = H(VodkaHome, "Vodka");
+        LarpDir = H(LarpDir, "Larp");
+        LarpHome = H(LarpHome, "Larp");
+        DarnerDir = H(DarnerDir, "Darner");
+        DarnerHome = H(DarnerHome, "Darner-Data");
+        FoxhoundDir = H(FoxhoundDir, "Foxhound");
+        FoxhoundHome = H(FoxhoundHome, "Foxhound-Data");
+        VictoryDir = H(VictoryDir, "VIctory-NVIDIA");
+        VictoryHome = H(VictoryHome, "VIctory-Data");
+        RevictoryDir = H(RevictoryDir, "ReVIctory");
+        RevictoryHome = H(RevictoryHome, "ReVIctory-Data");
+
+        if (!string.IsNullOrWhiteSpace(GameDir) && !AppPaths.DriveOk(GameDir))
+        {
+            Logger.Warn(LeiMeng.Core.I18n.F("游戏目录 {0} 的盘也不在了 —— 到「启动游戏吧」重新识别一下", GameDir));
+            GameDir = "";
+            changed = true;
+        }
+
+        if (ToolHomes != null)
+        {
+            var dead = ToolHomes.Keys.Where(k => !string.IsNullOrWhiteSpace(ToolHomes[k]) && !AppPaths.DriveOk(ToolHomes[k])).ToList();
+            foreach (var k in dead)
+            {
+                Logger.Warn(LeiMeng.Core.I18n.F("工具 {0} 的目录 {1} 的盘不在了，改回默认位置", k, ToolHomes[k]));
+                ToolHomes.Remove(k);
+                changed = true;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(SaveUniversalDir) && !AppPaths.DriveOk(SaveUniversalDir)) { SaveUniversalDir = ""; changed = true; }
+        if (!string.IsNullOrWhiteSpace(SaveBackupDir) && !AppPaths.DriveOk(SaveBackupDir)) { SaveBackupDir = ""; changed = true; }
+        return changed;
+    }
+
+    public void Save()    {
         try
         {
             File.WriteAllText(AppPaths.ConfigFile, JsonSerializer.Serialize(this, JsonOpts));

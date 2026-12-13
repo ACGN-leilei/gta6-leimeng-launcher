@@ -2721,6 +2721,11 @@ namespace LeiMeng.Core
         [" · 没有写权限"] = " - not writable",
         ["[{0}] 安装目录改到 {1}"] = "[{0}] install folder changed to {1}",
         ["[{0}] 预检没过（{1}）：{2}"] = "[{0}] precheck failed ({1}): {2}",
+        // v1.34.17：默认目录改成启动器目录（玩家机器不一定有 E 盘）
+        ["{0} 的盘不在了，改用 {1}"] = "The drive holding {0} is gone, switching to {1}",
+        ["游戏目录 {0} 的盘也不在了 —— 到「启动游戏吧」重新识别一下"] = "The game folder {0} is also on a missing drive - detect it again on the Launch page",
+        ["工具 {0} 的目录 {1} 的盘不在了，改回默认位置"] = "Folder {1} of tool {0} is on a missing drive - back to the default location",
+        ["安装目录（点输入框或「选目录…」选本机目录；留空 = 启动器目录\\layers\\<仓库名>）"] = "Install folder (click the box or \"Select folder...\" to pick a local folder; empty = <launcher folder>\\layers\\<repo name>)",
 };
     }
 }

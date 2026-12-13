@@ -307,7 +307,7 @@ public static class LauncherActions
     /// <summary>v1.34.8：数据目录（data\ cache\ logs\）所在的家目录。</summary>
     private static string LarpHome(AppConfig cfg)
     {
-        var h = ResolveHome(cfg.LarpHome, cfg.LarpDir, @"E:\Larp");
+        var h = ResolveHome(cfg.LarpHome, cfg.LarpDir, AppPaths.LayerDir("Larp"));
         if (h.Length > 0 && !string.Equals(h, cfg.LarpHome, StringComparison.OrdinalIgnoreCase))
         {
             Logger.Warn(LeiMeng.Core.I18n.F("[larp] 数据目录 {0} 的盘不在了，改用 {1}", cfg.LarpHome ?? "", h));
@@ -381,7 +381,7 @@ public static class LauncherActions
 
     private static string VodkaHome(AppConfig cfg)
     {
-        var h = ResolveHome(cfg.VodkaHome, cfg.VodkaDir, @"E:\Vodka");
+        var h = ResolveHome(cfg.VodkaHome, cfg.VodkaDir, AppPaths.LayerDir("Vodka"));
         if (h.Length > 0 && !string.Equals(h, cfg.VodkaHome, StringComparison.OrdinalIgnoreCase))
         {
             // v1.34.8：老配置指着一块不存在的盘 —— 落成实际能用的目录，存档页 / 数据目录按钮都跟着对
@@ -462,7 +462,7 @@ public static class LauncherActions
         // 找到就写回配置再启动 —— 否则只会弹一句「没找到 vodka.exe」然后什么都没有。
         if (!File.Exists(exe))
         {
-            foreach (var d in new[] { cfg.VodkaHome, cfg.VodkaDir, @"E:\Vodka", @"D:\Vodka", @"C:\Vodka" })
+            foreach (var d in new[] { cfg.VodkaHome, cfg.VodkaDir, AppPaths.LayerDir("Vodka"), @"D:\Vodka", @"C:\Vodka" })
             {
                 if (string.IsNullOrWhiteSpace(d)) continue;
                 var cand = Path.Combine(d, "vodka.exe");

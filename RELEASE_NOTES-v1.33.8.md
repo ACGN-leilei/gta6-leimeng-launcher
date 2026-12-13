@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.16（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.17（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -912,14 +912,71 @@ Vodka 没能启动：
 真机截图（v1.34.16 · 本机版）：把 Vodka 指到 Z:\Vodka，点「用本地包」→ 列表里只有 vodka-real.zip → 「用这个安装」→ 弹出「没有写权限」说明 + 改装提议 → 点「是」→ **177 个文件覆盖完成，层版本变 v0.7.0，按钮变「已安装」**。
 
 > 玩家的自救顺序：先看弹窗第一句（包坏了就重下、目录写不进就点「是」改装、游戏开着就关掉再点）→ 还不行就把 updates\install-*.log 发过来。
+## 第三十五批：默认目录跟着启动器走，不再指望 E 盘（版本 1.34.17 · 玩家 m40714）
+
+玩家反馈：Vodka 和 LarpCity 点「立即更新」和「用本地包」都弹「安装失败 / 写入失败」，界面里显示的默认目录是 E 盘，但那台机器根本没有 E 盘。
+
+### 真因：默认目录写死在 E 盘
+
+启动器早期的默认目录全是硬编码的 `E:\\Vodka`、`E:\\Larp`、`E:\\Darner` 这一类字符串（`AppConfig` 里 12 个字段，另有修改器、缓存、输入映射、注入器、添加层对话框里 6 处）。本机恰好有 E 盘所以一直没暴露；玩家的机器只有 C 盘（或 E 盘是光驱/移动盘占位），于是：
+
+1. 建目录直接失败 → 安装第一步就报错；
+2. 即使绕过，写入同样落在不存在的盘上 → 「写入失败」；
+3. 界面还把这个不存在的路径原样显示出来，玩家以为是自己的问题。
+
+### 1. 默认目录改成「启动器目录\layers\<层名>」
+
+| 层 | 默认安装目录 | 默认数据目录 |
+| --- | --- | --- |
+| Vodka | `<启动器目录>\layers\Vodka` | 同左 |
+| LarpCity | `<启动器目录>\layers\Larp` | 同左 |
+| Darner | `<启动器目录>\layers\Darner` | `…\layers\Darner-Data` |
+| Foxhound | `<启动器目录>\layers\Foxhound` | `…\layers\Foxhound-Data` |
+| ReVIctory | `<启动器目录>\layers\ReVIctory` | `…\layers\ReVIctory-Data` |
+| VIctory-NVIDIA | `<启动器目录>\layers\VIctory-NVIDIA` | `…\layers\VIctory-Data` |
+
+启动器装在哪，层就装在哪 —— 解压到 D 盘、移动硬盘、桌面文件夹都能直接用，不需要额外盘符。
+
+### 2. 老配置能自愈，不用手动去改
+
+升级后第一次启动，会逐个检查配置里的目录（`AppConfig.HealMissingDrives`）：
+
+- 盘还在、目录也在 → **原样保留**（E 盘玩家什么都不变）；
+- 盘不在了 → 换成 `<启动器目录>\layers\<层名>`，日志里写一行「Z:\Vodka 的盘不在了，改用 E:\GTA6LeiMengLauncher\layers\Vodka」，并**立刻把新路径写回配置**；
+- 游戏目录的盘不在了 → 清空并提示重新识别，不再拿一个死路径去启动；
+- 修改器目录（Kerosene / Menyoo）盘不在 → 从工具目录里移除对应项，改用启动器目录下的 tools。
+
+同一份配置只会自愈一次：第二次启动路径已经有效，不会再改动，也不会反复刷日志。
+
+### 3. 修改器目录：老玩家不丢、新玩家不报错
+
+修改器默认装在 `E:\Kerosene`。考虑到已经装到 E 盘的玩家升级后不该「修改器忽然消失」，这里用的是一个折中规则（`AppPaths.FallbackDir`）：**E 盘还在且目录存在就继续用 E 盘，否则才落到 `<启动器目录>\tools\Kerosene`**。
+
+### 4. 界面文案同步
+
+「添加层」对话框里安装目录的提示从示例 E 盘路径改成「留空 = 启动器目录\layers\<仓库名>」，玩家不会再被示例带偏。
+
+### 实测（本机把目录指到不存在的 Z 盘）
+
+| 动作 | 结果 |
+| --- | --- |
+| 配置 Vodka / VodkaHome / LarpDir / LarpHome 全指到 `Z:\…`（本机无 Z 盘） | 启动后日志 4 条「Z:\Vodka 的盘不在了，改用 E:\GTA6LeiMengLauncher\layers\Vodka」/「Z:\Larp … layers\Larp」 |
+| 看「关于启动器」页 | Vodka = `…\layers\Vodka`、LarpCity = `…\layers\Larp\bin`；Darner/Foxhound/ReVIctory 仍在 E 盘（盘在 → 不动）；Kerosene 回到 `E:\Kerosene` |
+| 再启动一次 | 不再改写、不再刷同样的日志（幂等） |
+| 兼容层页点 Vodka「立即更新」 | 对比窗确认 → `[03:20:10] 取包：vodka-win64.zip` → `[03:20:23] 下载完成：gh-proxy.com · 17.3 MB` → `[03:20:24] ✓ 覆盖安装到 …\layers\Vodka：177 个文件（失败 0）` → `✓ 已更新到 v0.7.0` |
+
+也就是说：**以前「目录不存在」导致的安装失败，现在从默认值这一层就不存在了**，老配置也会在启动时自动被修正。
+
+> 玩家侧：升级到 v1.34.17 后重开启动器即可，失效的目录会自动换成启动器目录下的 layers；想放到别的盘就点这一层的「安装位置」自己选。
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.16-win-x64-standalone-single.exe | 101.0 MB | 105,874,504 | c883baa0ba22d543cb62595db8613e9213aff9ebcf4701e90f58e72be5f4eddc |
-| GTA6LeiMengLauncher-v1.34.16-win-x64-standalone.zip | 99.2 MB | 104,044,212 | 9012a6edc9bd01ce0a7425139d229e019cf59443704065f0d75162a2151bea19 |
-| GTA6LeiMengLauncher-v1.34.16-win-x64-fx.zip | 38.3 MB | 40,164,958 | 14140ea89646b625ee9929f50e0f29309ee28ba2539ee13e4499c305c34c5977 |
-| GTA6LeiMengLauncher-v1.34.16-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.17-win-x64-standalone-single.exe | 101.0 MB | 105,875,039 | 5b61ba8e0375fcac2b65d6875b7fbe53aefef6111d9332d741d9d41a1dcf3858 |
+| GTA6LeiMengLauncher-v1.34.17-win-x64-standalone.zip | 99.2 MB | 104,045,043 | 1eecb54fe804237e5cc92a94ceabc54e921bad85dbac036c82d3f0af56d5d231 |
+| GTA6LeiMengLauncher-v1.34.17-win-x64-fx.zip | 38.3 MB | 40,165,741 | a831ebdc3808604214b922787c6909d33106e341f784ebacc0fe3bc1242de32a |
+| GTA6LeiMengLauncher-v1.34.17-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

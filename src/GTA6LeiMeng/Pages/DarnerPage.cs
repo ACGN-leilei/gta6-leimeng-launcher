@@ -226,7 +226,7 @@ public sealed class DarnerPage : PageBase
         SaveArgs();
         // v1.28.6：走 Darner 自己的 Start-Darner.cmd —— 它自己设 DARNER_HOME / DARNER_GAME_DIR /
         // STREAMLINE 目录并拼 darner.exe play，启动器只把这页的选项翻成它的原生开关。
-        var dir = string.IsNullOrWhiteSpace(cfg.DarnerDir) ? @"E:\Darner" : cfg.DarnerDir;
+        var dir = string.IsNullOrWhiteSpace(cfg.DarnerDir) ? AppPaths.LayerDir("Darner") : cfg.DarnerDir;
         var script = System.IO.Path.Combine(dir, "Start-Darner.cmd");
         // --set NAME=VALUE 不能走 .cmd 的传参（cmd 会把等号吃掉，变成 --set NAME VALUE），
         // 改写成临时 .cmd 里的 set "NAME=VALUE" —— darner 读环境变量的优先级最高，与 --set 等价。

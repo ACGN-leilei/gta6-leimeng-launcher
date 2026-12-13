@@ -12,7 +12,7 @@ public static class DarnerCache
     public static string DirOf(AppConfig cfg)
     {
         var home = (cfg.DarnerHome ?? "").Trim();
-        if (home.Length == 0 || home.IndexOf('\\') < 0) home = @"E:\Darner-Data";
+        if (home.Length == 0 || home.IndexOf('\\') < 0) home = AppPaths.FallbackDir(@"E:\Darner-Data", "Darner-Data");
         return Path.Combine(home, "cache");
     }
 

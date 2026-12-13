@@ -34,8 +34,8 @@ public sealed class AddLayerDialog : Form
         _url = new UiTextBox { Placeholder = "https://github.com/owner/repo" };
         _url.SetBounds(24, 42, 612, 40);
 
-        var l2 = new Label { Text = "安装目录（点输入框或「选目录…」选本机目录；留空 = E:\\<仓库名>）", ForeColor = Theme.Dim, Font = Theme.Font(8.8f), AutoSize = true, Location = new Point(24, 94) };
-        _dir = new UiTextBox { Placeholder = @"E:\<仓库名>" };
+        var l2 = new Label { Text = "安装目录（点输入框或「选目录…」选本机目录；留空 = 启动器目录\\layers\\<仓库名>）", ForeColor = Theme.Dim, Font = Theme.Font(8.8f), AutoSize = true, Location = new Point(24, 94) };
+        _dir = new UiTextBox { Placeholder = @"<启动器目录>\layers\<仓库名>" };
         _dir.SetBounds(24, 118, 494, 40);
         _dir.Inner.ReadOnly = true;
         _dir.Inner.Cursor = Cursors.Hand;
@@ -143,7 +143,7 @@ public sealed class AddLayerDialog : Form
         }
         var name = repo.Split('/').Last();
         var dir = _dir.Text.Trim();
-        if (dir.Length == 0) dir = @"E:\" + name;
+        if (dir.Length == 0) dir = AppPaths.LayerDir(name);
 
         _ok.Enabled = false;
         _cancel.Enabled = false;

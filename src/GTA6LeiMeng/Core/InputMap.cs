@@ -384,13 +384,13 @@ public sealed class InputMap
     // 和 victory 的「name VK 00」完全不同，也和 Darner 的「按钮 = 键1, 键2」不同，所以单独一套读写。
 
     /// <summary>larp 的程序目录；对话框读到 AppConfig.LarpDir 后同步过来（默认 E:\Larp）。</summary>
-    public static string LarpDir { get; set; } = @"E:\Larp";
+    public static string LarpDir { get; set; } = AppPaths.FallbackDir(@"E:\Larp", "Larp");
 
     public static string LarpControlsPath => Path.Combine(LarpDir, "controls.ini");
 
     // v1.33.12：vodka 的按键文件 —— 与 larp 不同构（PascalCase 虚拟手柄按钮 → 键/鼠标），
     // 由 Core/VodkaKeys.cs 从 larp 的 controls.ini 生成，以 larp 为准。
-    public static string VodkaDir { get; set; } = @"E:\Vodka";
+    public static string VodkaDir { get; set; } = AppPaths.FallbackDir(@"E:\Vodka", "Vodka");
     public static string VodkaBindingsPath => Path.Combine(VodkaDir, "bindings.ini");
 
     /// <summary>v1.28.4：larp 的语义项 → 本表键名。只保留语义真的对得上的几项 ——
@@ -663,7 +663,7 @@ public sealed class InputMap
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "revictory", "controls.txt");
 
     /// <summary>Darner 的数据目录；启动器读到 DarnerHome 后同步过来（默认 E:\Darner-Data）。</summary>
-    public static string DarnerHome { get; set; } = @"E:\Darner-Data";
+    public static string DarnerHome { get; set; } = AppPaths.FallbackDir(@"E:\Darner-Data", "Darner-Data");
 
     /// <summary>Darner 的键位文件：每行「按钮 = 键1, 键2」，另有 Sensitivity 一行。</summary>
     public static string DarnerBindingsPath => Path.Combine(DarnerHome, "bindings.ini");
