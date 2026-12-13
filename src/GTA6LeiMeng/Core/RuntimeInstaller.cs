@@ -40,7 +40,12 @@ public static class RuntimeInstaller
             if (!okDl)
             {
                 Logger.Warn(I18n.F("运行库 {0} 下载失败：{1}", rt.Title, err));
-                return (false, I18n.F("下载失败：{0}", err));
+                // v1.34.10（用户 m38816）：大包（Streamline 276 MB）一次下不完是常态，.part 留着续传；
+                // 这里把「已经下了多少」说出来，玩家知道再点一次能接着下，不会以为要从头再来
+                long part = PartSize(zip);
+                return (false, part > 4096
+                    ? I18n.F("下载没走完（已收到 {0}）：再点一次「下载安装」会接着下，不用重来 · {1}", Cleanup.Human(part), err)
+                    : I18n.F("下载失败：{0}", err));
             }
         }
         else
@@ -116,7 +121,14 @@ public static class RuntimeInstaller
             if (File.Exists(dest) && new FileInfo(dest).Length > 4096) { n++; bytes += new FileInfo(dest).Length; continue; }
             note?.Invoke(I18n.F("正在下载 {0} · {1} …", rt.Title, name));
             var (okDl, err) = await GitHubService.DownloadAsync(rt.Url + "/" + name, dest, progress, ct);
-            if (!okDl) { errs.Add(name + " " + err); continue; }
+            if (!okDl)
+            {
+                long part = PartSize(dest);
+                errs.Add(part > 4096
+                    ? I18n.F("{0} 已收到 {1}（再点一次接着下）", name, Cleanup.Human(part))
+                    : name + " " + err);
+                continue;
+            }
             n++;
             try { bytes += new FileInfo(dest).Length; } catch { }
         }
@@ -128,6 +140,13 @@ public static class RuntimeInstaller
         }
         Logger.Info(I18n.F("运行库 {0} 已装到 {1}：{2} 个文件 · {3}", rt.Title, dir, n, Cleanup.Human(bytes)));
         return (true, I18n.F("已装 {0} 个文件 · {1}", n, Cleanup.Human(bytes)));
+    }
+
+    /// <summary>断点文件有多大（DownloadAsync 下不完会把数据留在 .part 里，下次带 Range 续传）。</summary>
+    private static long PartSize(string dest)
+    {
+        try { var f = dest + ".part"; return File.Exists(f) ? new FileInfo(f).Length : 0; }
+        catch { return 0; }
     }
 
     private static string Sha256(string path)

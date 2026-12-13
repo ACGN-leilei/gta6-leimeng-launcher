@@ -411,9 +411,28 @@ internal sealed class Sidebar : Control
 
         Theme.DrawText(g, "导航", Theme.Font(8f, true), Theme.Mute, new RectangleF(26, 128, 120, 18));
 
-        // v1.33.8：块高按层数算，块底固定留出 30 给版本号（原来写死 112 高、行距 15，5 层时最后一行压住版本号）
-        int layerRows = AutoBoot.Choices.Length;
-        int blockH = 50 + layerRows * 14 + 8;
+        // v1.34.10（用户 m38816）：这块原来是「每层一行：已连接 / 缺失」，玩家看着一堆缺失像没装好。
+        // 改成「内置修改器已连接」—— 只列真的装了内置修改器（Kerosene / Menyoo）的层，没装的不显示。
+        var cfg = _form.Config;
+        var ker = new KeroseneTool();
+        var men = new MenyooTool();
+        var kerT = ker.Targets(cfg);
+        var menT = men.Targets(cfg);
+        var onRows = new List<string>();
+        foreach (var t in kerT)
+        {
+            var mt = menT.FirstOrDefault(x => x.Layer == t.Layer);
+            bool k = false, m = false;
+            try { k = ker.IsOn(t); } catch { }
+            try { m = mt != null && men.IsOn(mt); } catch { }
+            if (!k && !m) continue;
+            var key = k ? ker.HotkeyOf(t) : (mt != null ? men.HotkeyOf(mt) : "");
+            onRows.Add(AutoBoot.Label(t.Layer) + (key.Length > 0 ? "  " + key : ""));
+        }
+
+        // v1.33.8：块高按行数算，块底固定留出 30 给版本号（原来写死 112 高、行距 15，5 层时最后一行压住版本号）
+        int layerRows = 1 + Math.Max(1, onRows.Count);
+        int blockH = 76 + layerRows * 14 + 8;
         int by = Height - 30 - blockH;
         Theme.FillRound(g, new RectangleF(16, by, Width - 32, blockH), 12, Color.FromArgb(120, 26, 18, 38));
         Theme.StrokeRound(g, new RectangleF(16.5f, by + 0.5f, Width - 33, blockH - 1), 12, Color.FromArgb(80, Theme.Line));
@@ -427,14 +446,20 @@ internal sealed class Sidebar : Control
         Theme.DrawText(g, Path.GetFileName(game.TrimEnd('\\')) is { Length: > 0 } n ? n : "—",
             Theme.Font(8f), Theme.Dim, new RectangleF(28, by + 32, Width - 50, 18));
 
-        // v1.28.3：四行按「启动游戏吧」的启动方式顺序（larp / Darner / Foxhound / ReVIctory）
-        var cfg = _form.Config;
-        // v1.31.0：改成读层表 —— 用户自己加的层也会出现在「已连接」里
-        var lines = AutoBoot.Choices
-            .Select(c => c.name.PadRight(10) + (AutoBoot.Available(c.mode, cfg) ? I18n.T("已连接") : I18n.T("缺失")))
-            .ToArray();
-        for (int i = 0; i < lines.Length; i++)
-            Theme.DrawText(g, lines[i], Theme.Font(7.8f), Theme.Mute, new RectangleF(28, by + 46 + i * 14, Width - 50, 14));
+        // v1.34.10：标题 + 只列已连接的层（层名 + 菜单键），未连接的层整行不画
+        Theme.DrawText(g, I18n.T("内置修改器已连接"), Theme.Font(7.8f, true), Theme.Mute,
+            new RectangleF(28, by + 64, Width - 50, 14));
+        if (onRows.Count == 0)
+        {
+            Theme.DrawText(g, I18n.T("还没有层装内置修改器"), Theme.Font(7.8f), Theme.Mute,
+                new RectangleF(28, by + 80, Width - 50, 14));
+        }
+        else
+        {
+            for (int i = 0; i < onRows.Count; i++)
+                Theme.DrawText(g, onRows[i], Theme.Font(7.8f), Theme.Dim,
+                    new RectangleF(28, by + 80 + i * 14, Width - 50, 14));
+        }
 
         Theme.DrawText(g, $"v{AppPaths.LauncherVersion} · " + I18n.T("本机版"), Theme.Font(7.5f), Color.FromArgb(120, Theme.Mute),
             new RectangleF(0, Height - 24, Width - 20, 16), StringAlignment.Far);

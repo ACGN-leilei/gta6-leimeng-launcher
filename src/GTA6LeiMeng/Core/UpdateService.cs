@@ -625,7 +625,8 @@ public static class GitHubService
             Logger.Info(I18n.T("镜像试序：") + string.Join(" → ", mirrors.Select(s => s.Who)));
         }
 
-        if (await RunAsync(mirrors, 3, TimeSpan.Zero, part, dest, progress, errs, ct))
+        // v1.34.10（用户 m38816）：3 轮 -> 5 轮。每一轮都是 .part 续传，失败成本只是重连一次
+        if (await RunAsync(mirrors, 5, TimeSpan.Zero, part, dest, progress, errs, ct))
             return (true, "");
 
         try { if (File.Exists(part) && new FileInfo(part).Length == 0) File.Delete(part); } catch { }
@@ -634,7 +635,8 @@ public static class GitHubService
 
     /// <summary>
     /// v1.33.5：把「多源 × 多轮 × 断点续传」抽出来，直连阶段与镜像阶段共用。
-    /// hardLimit 为零时用默认节流（首块续传 20 秒 / 全新 12 秒，拿到数据后单源 45 秒）。
+    /// hardLimit 为零时用空闲超时：首块续传 30 秒 / 全新 12 秒，之后每收到一块重置 30 秒，
+    /// 单源另有 45 分钟硬上限（v1.34.10：原来是拿到首块后只给 90 秒总时长，大包永远下不完）。
     /// </summary>
     private static async Task<bool> RunAsync(List<(string Url, string Who)> sources, int rounds, TimeSpan hardLimit,
         string part, string dest, IProgress<double>? progress, List<string> errs, CancellationToken ct)
@@ -646,6 +648,9 @@ public static class GitHubService
                 ct.ThrowIfCancellationRequested();
                 long have = 0;
                 try { if (File.Exists(part)) have = new FileInfo(part).Length; } catch { have = 0; }
+                long got = 0;
+                using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                if (hardLimit <= TimeSpan.Zero) budget.CancelAfter(TimeSpan.FromMinutes(45));
                 try
                 {
                     using var req = new HttpRequestMessage(HttpMethod.Get, full);
@@ -672,17 +677,21 @@ public static class GitHubService
                     await using var b = new FileStream(part, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 81920, true);
                     var buffer = new byte[81920];
                     long read = 0;
-                    int n, hits = 0;
-                    using var idle = CancellationTokenSource.CreateLinkedTokenSource(hardLimit > TimeSpan.Zero ? slot.Token : ct);
-                    if (hardLimit <= TimeSpan.Zero) idle.CancelAfter(TimeSpan.FromSeconds(have > 0 ? 20 : 12));
+                    int n;
+                    // v1.34.10（用户 m38816）：原来是「拿到第一块后再给 90 秒总时长」—— Streamline 276 MB
+                    // 在 150 KB/s 的镜像上要下半小时，每个时间片只到 13 MB，怎么试都失败。
+                    // 改成空闲超时：只要还在来数据就不掐，30 秒没有新数据才换源；单源另有 45 分钟硬上限。
+                    using var idle = CancellationTokenSource.CreateLinkedTokenSource(hardLimit > TimeSpan.Zero ? slot.Token : budget.Token);
+                    if (hardLimit <= TimeSpan.Zero) idle.CancelAfter(TimeSpan.FromSeconds(have > 0 ? 30 : 12));
                     while (true)
                     {
                         n = await a.ReadAsync(buffer, idle.Token);
                         if (n <= 0) break;
                         await b.WriteAsync(buffer.AsMemory(0, n), idle.Token);
                         read += n;
+                        got = read;
                         DlBytes = have + read;
-                        if (hardLimit <= TimeSpan.Zero && ++hits == 1) idle.CancelAfter(TimeSpan.FromSeconds(90));   // v1.34.7：45 秒常把大包切在半路，放宽到 90 秒
+                        if (hardLimit <= TimeSpan.Zero) idle.CancelAfter(TimeSpan.FromSeconds(30));   // 每收到一块就重置空闲计时
                         if (total > 0) progress?.Report((double)(have + read) / total);
                     }
                     await b.FlushAsync(ct);
@@ -699,7 +708,11 @@ public static class GitHubService
                 }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    errs.Add(who + I18n.T(" 超时（一直没有数据）"));
+                    // v1.34.10：文案写清「这次收到多少」—— 原来的「超时（一直没有数据）」在已经下了
+                    // 十几兆的情况下是错的，玩家会以为是网络完全不通
+                    errs.Add(budget.IsCancellationRequested
+                        ? who + I18n.F(" 45 分钟没下完（这次收到 {0}）", HumanSize(got))
+                        : who + I18n.F(" 卡住了（这次收到 {0}）", HumanSize(got)));
                 }
                 catch (Exception ex)
                 {

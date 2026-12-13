@@ -2587,6 +2587,13 @@ namespace LeiMeng.Core
         ["XeSS 超分辨率和帧生成。"] = "XeSS super resolution and frame generation.",
         ["DLSS 帧生成和 NVIDIA Reflex。"] = "DLSS frame generation and NVIDIA Reflex.",
         ["在 RTX 20、30 和 40 系列显卡上启用 DLSS 帧生成。"] = "Enables DLSS frame generation on RTX 20, 30 and 40 series cards.",
+        // v1.34.10（用户 m38816）：侧栏「内置修改器已连接」+ 大包断点续传的提示
+        ["内置修改器已连接"] = "Mod menu connected",
+        ["还没有层装内置修改器"] = "No layer has a mod menu yet",
+        [" 45 分钟没下完（这次收到 {0}）"] = " gave up after 45 minutes (received {0})",
+        [" 卡住了（这次收到 {0}）"] = " stalled (received {0})",
+        ["下载没走完（已收到 {0}）：再点一次「下载安装」会接着下，不用重来 · {1}"] = "Download unfinished ({0} received): click Install again to resume, it will not start over · {1}",
+        ["{0} 已收到 {1}（再点一次接着下）"] = "{0}: {1} received (click again to resume)",
 };
     }
 }
