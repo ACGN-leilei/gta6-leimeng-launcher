@@ -13,7 +13,7 @@ public sealed class RuntimeDialog : Form
     private readonly AppConfig _cfg;
     private readonly RtList _list;
     private readonly Panel _scroll;
-    private readonly UiButton _all, _rec, _refresh, _open, _close;
+    private readonly UiButton _all, _rec, _restore, _refresh, _open, _close;
     private readonly List<(string key, string name, UiButton btn)> _layerBtns = new();
     private string _layer;
     private string _state = "";
@@ -52,6 +52,9 @@ public sealed class RuntimeDialog : Form
         _all.Click += (_, _) => _ = InstallAll(false);
         _rec = new UiButton { Text = "补齐推荐项", Style = UiButton.Kind.Ghost, Height = 42, MinWidth = 130 };
         _rec.Click += (_, _) => _ = InstallAll(true);
+        // v1.34.12（玩家 m39104）：装完运行库游戏起不来时，用这一键退回游戏自带的那套
+        _restore = new UiButton { Text = "还原运行库", Style = UiButton.Kind.Ghost, Height = 42, MinWidth = 130 };
+        _restore.Click += (_, _) => RestoreRuntime();
         _refresh = new UiButton { Text = "重新检测", Style = UiButton.Kind.Ghost, Height = 42, MinWidth = 110 };
         _refresh.Click += (_, _) => { _list.Reload(_cfg, _layer); _state = ""; Relayout(); Invalidate(); };
         _open = new UiButton { Text = "打开层目录", Style = UiButton.Kind.Ghost, Height = 42, MinWidth = 120 };
@@ -60,6 +63,7 @@ public sealed class RuntimeDialog : Form
         _close.Click += (_, _) => Close();
         Controls.Add(_all);
         Controls.Add(_rec);
+        Controls.Add(_restore);
         Controls.Add(_refresh);
         Controls.Add(_open);
         Controls.Add(_close);
@@ -95,6 +99,31 @@ public sealed class RuntimeDialog : Form
         _refresh.SetBounds(_open.Left - 10 - 110, by, 110, 42);
         _all.SetBounds(_refresh.Left - 10 - 130, by, 130, 42);
         _rec.SetBounds(_all.Left - 10 - 130, by, 130, 42);
+        _restore.SetBounds(_rec.Left - 10 - 130, by, 130, 42);
+    }
+
+
+    /// <summary>v1.34.12：把这层装过的运行库还原回装之前的样子（有备份改回来、其余删掉）。</summary>
+    private void RestoreRuntime()
+    {
+        if (_busy) return;
+        var root = Runtimes.LayerDir(_cfg, _layer);
+        int cnt = root.Length > 0 ? RuntimeInstaller.InstalledCount(root) : 0;
+        var text = cnt > 0
+            ? I18n.F("把这一层装的运行库（记录里 {0} 项）还原回装之前的样子？\n\n" +
+                     "有备份的原生 DLL 会改回来，其余装进来的文件会删掉。\n" +
+                     "游戏本体、存档、层本身都不动。", cnt)
+            : I18n.T("这一层没有安装记录。\n\n会按清单把 D3D12、dlss、xess 等目录清掉，层根目录的原生 DLL 用 .bak-runtime 还原。\n继续吗？");
+        if (MessageBox.Show(this, text, I18n.T("还原运行库"), MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+
+        var (n, msg) = RuntimeInstaller.Restore(_cfg, _layer);
+        Logger.Ok(I18n.T("运行库还原：") + msg);
+        _state = msg;
+        _list.Reload(_cfg, _layer);
+        Relayout();
+        Invalidate();
+        MessageBox.Show(this, msg, I18n.T("还原运行库"), MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private async Task<bool> InstallOne(Runtimes.Rt rt)

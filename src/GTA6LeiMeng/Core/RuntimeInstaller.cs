@@ -26,14 +26,16 @@ public static class RuntimeInstaller
         // v1.34.11（玩家反馈「运行库全部装完，启动游戏没反应」）：层根目录放的是游戏自己会加载的原生 DLL
         //（SDL3.dll 这类），被换掉后游戏可能一声不响地起不来；覆盖之前先留一份 .bak-runtime，随时能还原。
         bool backup = rt.Dir == ".";
+        // v1.34.12：把「装了哪些文件」记到层根目录，崩溃时才能一键还原回装之前的样子
+        var root = Runtimes.LayerDir(cfg, layer);
         return rt.IsZip
-            ? await InstallZipAsync(rt, dir, backup, note, progress, ct)
-            : await InstallFilesAsync(rt, dir, backup, note, progress, ct);
+            ? await InstallZipAsync(rt, root, dir, backup, note, progress, ct)
+            : await InstallFilesAsync(rt, root, dir, backup, note, progress, ct);
     }
 
     /// <summary>zip / nupkg：先看缓存，没有就下载（带 SHA-256 校验），解压后按 Pick 挑文件复制。</summary>
     private static async Task<(bool ok, string message)> InstallZipAsync(
-        Runtimes.Rt rt, string dir, bool backup, Action<string>? note, IProgress<double>? progress, CancellationToken ct)
+        Runtimes.Rt rt, string root, string dir, bool backup, Action<string>? note, IProgress<double>? progress, CancellationToken ct)
     {
         var zip = Path.Combine(CacheDir, rt.File);
         if (!File.Exists(zip) || new FileInfo(zip).Length < 4096)
@@ -94,6 +96,7 @@ public static class RuntimeInstaller
                     var dest = Path.Combine(dir, Path.GetFileName(f));
                     if (backup) KeepBackup(dest);
                     File.Copy(f, dest, true);
+                    Record(root, rt.Id, dest);
                     n++;
                     bytes += new FileInfo(dest).Length;
                 }
@@ -113,7 +116,7 @@ public static class RuntimeInstaller
 
     /// <summary>raw 目录型：远端是一个目录，按名字逐个下到目标目录。</summary>
     private static async Task<(bool ok, string message)> InstallFilesAsync(
-        Runtimes.Rt rt, string dir, bool backup, Action<string>? note, IProgress<double>? progress, CancellationToken ct)
+        Runtimes.Rt rt, string root, string dir, bool backup, Action<string>? note, IProgress<double>? progress, CancellationToken ct)
     {
         int n = 0;
         long bytes = 0;
@@ -122,7 +125,11 @@ public static class RuntimeInstaller
         {
             ct.ThrowIfCancellationRequested();
             var dest = Path.Combine(dir, name);
-            if (File.Exists(dest) && new FileInfo(dest).Length > 4096) { n++; bytes += new FileInfo(dest).Length; continue; }
+            if (File.Exists(dest) && new FileInfo(dest).Length > 4096)
+            {
+                Record(root, rt.Id, dest);
+                n++; bytes += new FileInfo(dest).Length; continue;
+            }
             if (backup) KeepBackup(dest);
             note?.Invoke(I18n.F("正在下载 {0} · {1} …", rt.Title, name));
             var (okDl, err) = await GitHubService.DownloadAsync(rt.Url + "/" + name, dest, progress, ct);
@@ -134,6 +141,7 @@ public static class RuntimeInstaller
                     : name + " " + err);
                 continue;
             }
+            Record(root, rt.Id, dest);
             n++;
             try { bytes += new FileInfo(dest).Length; } catch { }
         }
@@ -157,6 +165,124 @@ public static class RuntimeInstaller
             if (!File.Exists(bak)) File.Copy(dest, bak, false);
         }
         catch { }
+    }
+
+    /// <summary>安装记录：层根目录下的隐藏文本，一行「项 Id + TAB + 相对路径」（v1.34.12）。</summary>
+    public static string ManifestPath(string root) => Path.Combine(root, ".leimeng-runtime.txt");
+
+    /// <summary>记一条安装记录（写不进去也不影响安装本身）。</summary>
+    private static void Record(string root, string id, string full)
+    {
+        try
+        {
+            if (root.Length == 0) return;
+            var rel = Path.GetRelativePath(root, full);
+            if (rel.StartsWith("..") || Path.IsPathRooted(rel)) return;
+            var man = ManifestPath(root);
+            var lines = File.Exists(man) ? new List<string>(File.ReadAllLines(man)) : new List<string>();
+            var line = id + "\t" + rel;
+            if (lines.Contains(line)) return;
+            lines.Add(line);
+            File.WriteAllLines(man, lines);
+        }
+        catch { }
+    }
+
+    /// <summary>这层装过几项运行库（读安装记录，没记录就是 0）。</summary>
+    public static int InstalledCount(string root)
+    {
+        try
+        {
+            var man = ManifestPath(root);
+            if (!File.Exists(man)) return 0;
+            var ids = new List<string>();
+            foreach (var line in File.ReadAllLines(man))
+            {
+                var tab = line.IndexOf('\t');
+                if (tab <= 0) continue;
+                var id = line.Substring(0, tab);
+                if (!ids.Contains(id)) ids.Add(id);
+            }
+            return ids.Count;
+        }
+        catch { return 0; }
+    }
+
+    /// <summary>v1.34.12（玩家 m39104）：把这层装过的运行库还原回装之前的样子。
+    /// 有安装记录：逐个文件处理 —— 有 .bak-runtime 的改回来，没有的删掉；
+    /// 没记录（v1.34.9~v1.34.11 装的）：按清单里的已知目录与文件名清，根目录的原生 DLL 优先用 .bak-runtime 还原。</summary>
+    public static (int files, string message) Restore(AppConfig cfg, string layer)
+    {
+        var root = Runtimes.LayerDir(cfg, layer);
+        if (root.Length == 0 || !Directory.Exists(root))
+            return (0, I18n.T("这一层还没有程序目录 —— 先在「开源兼容层」里把它装好"));
+
+        int n = 0;
+        var dirs = new List<string>();
+        var man = ManifestPath(root);
+
+        if (File.Exists(man))
+        {
+            foreach (var line in File.ReadAllLines(man))
+            {
+                var tab = line.IndexOf('\t');
+                if (tab <= 0) continue;
+                var rel = line.Substring(tab + 1).Trim();
+                if (rel.Length == 0) continue;
+                var full = Path.Combine(root, rel);
+                var d = Path.GetDirectoryName(full);
+                if (d != null && !dirs.Contains(d)) dirs.Add(d);
+                n += RestoreOne(full);
+            }
+            try { File.Delete(man); } catch { }
+        }
+        else
+        {
+            foreach (var rt in Runtimes.All)
+            {
+                var dir = Runtimes.DirOf(cfg, layer, rt);
+                if (dir.Length == 0) continue;
+                if (rt.Dir == ".")
+                {
+                    foreach (var name in rt.Pick)
+                        if (name.IndexOf('*') < 0) n += RestoreOne(Path.Combine(root, name));
+                    foreach (var name in rt.Files)
+                        n += RestoreOne(Path.Combine(root, name));
+                    continue;
+                }
+                if (!Directory.Exists(dir)) continue;
+                try { Directory.Delete(dir, true); dirs.Add(dir); n++; } catch { }
+            }
+        }
+
+        // 清掉因此变空的子目录（层根目录本身不动）
+        foreach (var d in dirs)
+        {
+            try
+            {
+                if (d.Length > root.Length && Directory.Exists(d)
+                    && Directory.GetFiles(d).Length == 0 && Directory.GetDirectories(d).Length == 0)
+                    Directory.Delete(d, true);
+            }
+            catch { }
+        }
+
+        if (n == 0) return (0, I18n.T("这层没有装过运行库，没东西可还原"));
+        Logger.Info(I18n.F("运行库已还原：{0}（{1} 个文件）", root, n));
+        return (n, I18n.F("已还原 {0} 个文件，这层的运行库回到装之前的样子", n));
+    }
+
+    /// <summary>一个文件：有备份就改回来，没备份就删。返回动过的文件数。</summary>
+    private static int RestoreOne(string full)
+    {
+        try
+        {
+            var bak = full + ".bak-runtime";
+            if (File.Exists(bak)) { File.Copy(bak, full, true); File.Delete(bak); return 1; }
+            if (File.Exists(full)) { File.Delete(full); return 1; }
+        }
+        catch (Exception ex) { Logger.Warn(I18n.T("还原失败：") + ex.Message); }
+        return 0;
     }
 
     /// <summary>断点文件有多大（DownloadAsync 下不完会把数据留在 .part 里，下次带 Range 续传）。</summary>

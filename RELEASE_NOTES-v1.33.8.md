@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.11（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.12（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -676,14 +676,73 @@ Vodka 没能启动：
 
 **玩家的自救顺序**：先看弹窗里的退出码与日志末尾 → 若层根目录里有 `SDL3.dll.bak-runtime`，把 `SDL3.dll` 换回备份再启动 → 还不行就「诊断 → 运行库下载器」确认装到的确实是装着 exe 的那一层。
 
+## 第三十批：启动崩溃时说清是哪一层 DLL 崩的，并给一键还原（版本 1.34.12 · 玩家反馈 m39287）
+
+玩家的截图上，弹窗只说了两件事：游戏启动后 8 秒退出，退出码 -1073741819，末尾贴一段日志。可日志里密密麻麻是
+#3 nvngx_dlss.dll+0x1d6a9 这种十六进制栈，没人能一眼看出问题出在哪。玩家只能猜，猜完再来回问。
+
+这一批把「猜」变成「直接告诉你是哪一块崩的，并且当场帮你还原」。
+
+### 崩溃位置翻译（新建 Core/CrashHint.cs）
+
+弹窗先把日志末尾 20 行里的 「模块名+0x偏移」 全部抓出来，按首次出现去重，再对照一张表翻成中文：
+
+| 崩溃模块 | 给玩家的说法 | 提示 |
+| --- | --- | --- |
+| nvngx_dlss.dll | DLSS 超分辨率组件 | 层目录 dlss 子目录里的 DLL 与显卡驱动/游戏期望的版本不配套（310.x 属于 DLSS 4，驱动太旧会直接报访问冲突） |
+| nvngx_dlssd.dll | DLSS 光线重建组件 | 同上，属于光线重建那一份 |
+| nvngx_dlssg.dll | DLSS 帧生成组件 | 多半是 Streamline 与游戏版本配套问题 |
+| _nvngx.dll / nvngx.dll | NVIDIA NGX 分发器 | 由显卡驱动提供，先更新驱动再还原运行库 |
+| sl.interposer / sl.common / sl.reflex / sl.dlss_g | NVIDIA Streamline | 帧生成与 Reflex 的中间层 |
+| mfgUnlocker.dll | MFG 解锁器 | 只给 RTX 20/30/40 用，超范围会崩 |
+| libxess / libxell | Intel XeSS | 同上 |
+| sdl3.dll | SDL3 窗口与输入库 | 层根目录里同名 DLL 顶掉了游戏自带的那份 |
+| d3d12core / d3d12sdklayers | Direct3D 12 核心组件 | 层里的 D3D12 子目录与系统运行库冲突 |
+
+退出码也翻成人话：0xC0000005 访问冲突、0xC000001D 非法指令、0xC0000135 找不到所需的 DLL、0xC0000142 DLL 初始化失败、
+0xC000007B 32/64 位混用、0xC0000409 栈溢出、0xE0434352 .NET 未处理异常。
+
+弹窗现在的正文是四段：退出码 + 代码含义 → 崩溃位置（最多两个模块）→ 这一块的处置建议 → 日志末尾。
+玩家截图里那一例，弹窗会直接写「崩溃位置：DLSS 超分辨率组件（nvngx_dlss.dll） → NVIDIA NGX 分发器（_nvngx.dll）」。
+
+### 一键还原（Core/RuntimeInstaller.cs）
+
+以前装运行库是直接覆盖，装了哪几个文件、原来那份是什么，事后无从查起 —— 玩家想退回去只能重装整层。
+现在每写进一个文件都记一行到层目录的 .leimeng-runtime.txt（运行库 Id + 相对路径），覆盖层根目录里的原生 DLL 之前
+还会先存一份 同名 + .bak-runtime。
+
+于是崩溃弹窗多了一句：要现在把这层装的运行库还原回去（改回游戏自带的那套）吗？
+选「是」之后逐个文件还原：有 .bak-runtime 的拷回去并删掉备份，没有的直接删；最后清空安装记录。
+实测还原 1 个文件后弹「已还原 1 个文件，这层的运行库回到装之前的样子 · 现在重新点「启动游戏」试试。」
+
+运行库下载器底部也多了一个「还原运行库」按钮，不用等崩了才想起来。
+
+### 体检补两项（Core/HealthCheck.cs）
+
+- 启动器装过的运行库：显示这层有没有安装记录，没装过就写「没装过（用游戏自带的那套）」。
+- DLSS 组件配套：读 dlss 目录里 nvngx_dlss.dll 与 nvngx_dlssd.dll 的版本号，两份必须一致；混版本正是
+  「在 dlss 里报访问冲突」的经典成因。本机实测显示「超分 310.9.16 · 光线重建 310.9.16」。
+
+### 实测
+
+| 场景 | 做法 | 结果 |
+| --- | --- | --- |
+| 崩溃定位 | 假层 E:\TmpVodka 里放一个 3 秒后以 -1073741819 退出的假 vodka.exe，并向 stdout 打印玩家那 19 行崩溃栈 | 弹窗给出「访问冲突（读写非法内存）」与「崩溃位置：DLSS 超分辨率组件（nvngx_dlss.dll） → NVIDIA NGX 分发器（_nvngx.dll）」，日志尾行同步写「崩溃模块：…」 |
+| 一键还原 | 同一场景里 dlss\nvngx_dlss.dll 是覆盖后的 22 字节假文件，旁边有 18 字节的 .bak-runtime，安装记录写着 dlss 一项 | 点「是」后弹「已还原 1 个文件，这层的运行库回到装之前的样子」；磁盘上 dll 变回原来的 18 字节，.bak-runtime 与安装记录都被清掉 |
+| 体检新增两项 | 打开诊断 | 「启动器装过的运行库 没装过（用游戏自带的那套）」「DLSS 组件配套 超分 310.9.16 · 光线重建 310.9.16」，34 项通过 |
+
+### 顺带说清一个坑
+
+启动器启动层的时候会用自己的一份日志重定向把 play.log 截断重建，所以崩溃栈要由游戏自己往标准输出/标准错误里打印，
+启动器才收得到、写进 play.log、弹窗才读得到。自己往 play.log 里塞文本是没用的 —— 一启动就被冲掉。
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.11-win-x64-standalone-single.exe | 101.0 MB | 105,859,593 | f6e0f004cd0573e8656270bdc1054648379a8ce5f35b26a6e94b98052d8d9842 |
-| GTA6LeiMengLauncher-v1.34.11-win-x64-standalone.zip | 99.2 MB | 104,028,022 | 5fe5f16ed47b6500f9248785e25a04a43328af0108188a83b7dd1cf5e13efae5 |
-| GTA6LeiMengLauncher-v1.34.11-win-x64-fx.zip | 38.3 MB | 40,146,802 | cfa6c3b0d64c0c2c3c5784d9c0c2725c6e586d793b232ea36193122f0c59acdd |
-| GTA6LeiMengLauncher-v1.34.11-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.12-win-x64-standalone-single.exe | 101.0 MB | 105,866,159 | 07ad801979bba0476b6da65ab5c62be9a4eaded7d364dc9f428f9590635330fd |
+| GTA6LeiMengLauncher-v1.34.12-win-x64-standalone.zip | 99.2 MB | 104,034,783 | 05c63a9932cf71bec5edd8296c845f796346557bfb2874eb3ed8e7d89fa4a8fa |
+| GTA6LeiMengLauncher-v1.34.12-win-x64-fx.zip | 38.3 MB | 40,154,476 | da2baff5173eb2b40fbeb48c919b5ccd1611cce549012b8c8faacce2f0aa8533 |
+| GTA6LeiMengLauncher-v1.34.12-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

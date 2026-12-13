@@ -525,15 +525,60 @@ public sealed class LaunchPage : PageBase
                         : AppPaths.LogFile;
                     Logger.Error(I18n.F("层在启动后 {0} 秒退出了（退出码 {1}）· 日志 {2}", span, code, logFile));
                     Host.SetStatus(I18n.T("游戏启动几秒就退出了"));
-                    var tail = Tail(logFile, 16);
-                    Host.Alert(I18n.F("游戏启动后 {0} 秒就退出了（退出码 {1}）。\n\n", span, code)
-                        + I18n.T("最常见的两个原因：装运行库时把层根目录里的原生 DLL 换掉了（SDL3.dll 这类，出问题可改回同名的 .bak-runtime 备份），或者这一层的安装目录不对。\n\n")
-                        + (tail.Length > 0 ? I18n.T("日志末尾：\n") + tail : I18n.T("日志：") + logFile));
+                    var tail = Tail(logFile, 20);
+                    // v1.34.12（玩家 m39104 截图：退出码 0xC0000005，栈全在 nvngx_dlss.dll）：
+                    // 把崩溃栈翻成人话，崩在运行库组件上时直接给「一键还原运行库」的选项
+                    var hits = LeiMeng.Core.CrashHint.Analyze(tail);
+                    var where = LeiMeng.Core.CrashHint.Summary(hits);
+                    var advice = LeiMeng.Core.CrashHint.Advice(hits);
+                    var ids = LeiMeng.Core.CrashHint.RtIds(hits);
+                    var codeText = LeiMeng.Core.CrashHint.CodeText(code);
+                    var root = LeiMeng.Core.Runtimes.LayerDir(self.Host.Config, layer);
+                    Logger.Info(I18n.T("崩溃模块：") + (where.Length > 0 ? where : I18n.T("没认出来")));
+
+                    var sb = new System.Text.StringBuilder();
+                    sb.Append(I18n.F("游戏启动后 {0} 秒就退出了（退出码 {1}）。\n\n", span, code));
+                    if (codeText.Length > 0) sb.Append(codeText).Append("\n\n");
+                    if (where.Length > 0) sb.Append(I18n.T("崩溃位置：")).Append(where).Append("\n\n");
+                    if (advice.Length > 0) sb.Append(advice).Append("\n\n");
+                    else sb.Append(I18n.T("最常见的原因：这一层的安装目录不对、显卡驱动太旧，或者装运行库时换掉了层根目录里的原生 DLL。\n\n"));
+                    sb.Append(tail.Length > 0 ? I18n.T("日志末尾：\n") + tail : I18n.T("日志：") + logFile);
+
+                    bool canRestore = root.Length > 0 && Directory.Exists(root)
+                        && (ids.Count > 0
+                            || File.Exists(LeiMeng.Core.RuntimeInstaller.ManifestPath(root))
+                            || Directory.GetFiles(root, "*.bak-runtime").Length > 0);
+                    if (canRestore)
+                    {
+                        sb.Append("\n\n").Append(I18n.T("要现在把这层装的运行库还原回去（改回游戏自带的那套）吗？"));
+                        var ans = MessageBoxOwned(sb.ToString(), I18n.T("游戏没能启动"),
+                            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                        if (ans == DialogResult.Yes)
+                        {
+                            var (cnt, msg) = LeiMeng.Core.RuntimeInstaller.Restore(self.Host.Config, layer);
+                            Logger.Ok(I18n.T("运行库还原：") + msg);
+                            self.Host.SetStatus(msg);
+                            MessageBoxOwned(msg + "\n\n" + I18n.T("现在重新点「启动游戏」试试。"), I18n.T("运行库还原"));
+                        }
+                        return;
+                    }
+                    Host.Alert(sb.ToString());
                 }));
             }
             catch { }
         };
         timer.Start();
+    }
+
+
+    /// <summary>v1.34.12：带 owner 的弹窗，居中在启动器窗口里（不带 owner 会居中屏幕，右侧可能被裁掉）。</summary>
+    private DialogResult MessageBoxOwned(string text, string caption,
+        MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.Information,
+        MessageBoxDefaultButton def = MessageBoxDefaultButton.Button1)
+    {
+        var owner = FindForm();
+        if (owner != null) return MessageBox.Show(owner, text, caption, buttons, icon, def);
+        return MessageBox.Show(text, caption, buttons, icon, def);
     }
 
     /// <summary>读文本文件末尾几行（读不出来就返回空串）。</summary>

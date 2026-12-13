@@ -183,6 +183,28 @@ public static class HealthCheck
                     I18n.T("点「运行库下载器」一键装；也可以用 Vodka 启动器「运行库」页的「导入」"));
             }
             Add(r, I18n.T("运行库环境"), true, I18n.T("目标目录"), layerDir, "");
+
+            // v1.34.12（玩家 m39104）：装过哪些运行库、出问题能不能退回去
+            int manCnt = RuntimeInstaller.InstalledCount(layerDir);
+            Add(r, I18n.T("运行库环境"), true, I18n.T("启动器装过的运行库"),
+                manCnt > 0 ? I18n.F("{0} 项 · 有安装记录", manCnt) : I18n.T("没装过（用游戏自带的那套）"),
+                manCnt > 0 ? I18n.T("崩在 nvngx_dlss.dll 这类组件上时，在「运行库下载器」里点「还原运行库」退回去") : "");
+
+            // DLSS 超分与光线重建必须同版本，混版本就是 0xC0000005 的常见来源
+            var dlssDir = System.IO.Path.Combine(layerDir, "dlss");
+            var srPath = System.IO.Path.Combine(dlssDir, "nvngx_dlss.dll");
+            var rrPath = System.IO.Path.Combine(dlssDir, "nvngx_dlssd.dll");
+            if (File.Exists(srPath) || File.Exists(rrPath))
+            {
+                var vSr = File.Exists(srPath) ? SafeVersion(srPath) : "";
+                var vRr = File.Exists(rrPath) ? SafeVersion(rrPath) : "";
+                bool paired = vSr.Length == 0 || vRr.Length == 0 || vSr == vRr;
+                Add(r, I18n.T("运行库环境"), paired, I18n.T("DLSS 组件配套"),
+                    I18n.F("超分 {0} · 光线重建 {1}",
+                        vSr.Length > 0 ? vSr : I18n.T("（无）"),
+                        vRr.Length > 0 ? vRr : I18n.T("（无）")),
+                    I18n.T("两份要同一版本；混版本会让游戏在 dlss 里报访问冲突（退出码 0xC0000005）"));
+            }
         }
 
         // ══ 磁盘
