@@ -207,6 +207,38 @@ public static class HealthCheck
             }
         }
 
+        // v1.34.13（玩家 m39527：驱动更到最新仍然崩）：上一次启动到底是哪一边崩的
+        // —— Breakpad 上报 = 游戏本体自己抛异常；崩溃栈里有 Dlss/SDL3 这类 = 启动器装的运行库
+        var playLog = layerKey == "larp" ? LauncherActions.LarpLogPath(cfg) : LauncherActions.VodkaLogPath(cfg);
+        string crashTail = "";
+        try
+        {
+            if (File.Exists(playLog))
+                crashTail = GameCrashHint.StripAnsi(string.Join("\n", File.ReadLines(playLog).TakeLast(120)));
+        }
+        catch { }
+        if (crashTail.Length > 0)
+        {
+            var gc = GameCrashHint.Analyze(crashTail);
+            if (gc.Found)
+            {
+                Add(r, I18n.T("运行库环境"), false, I18n.T("上次启动"),
+                    I18n.T("游戏本体崩溃上报（Breakpad）") + (gc.Line().Length > 0 ? " · " + gc.Line() : ""),
+                    I18n.T("崩的是游戏自己的代码 —— 先在这层的「运行库下载器」里点「还原运行库」再试；还崩就是这份游戏与这一层不配套"));
+            }
+            else
+            {
+                var crashHits = CrashHint.Analyze(crashTail);
+                var crashSum = CrashHint.Summary(crashHits);
+                if (crashSum.Length > 0)
+                {
+                    Add(r, I18n.T("运行库环境"), false, I18n.T("上次启动"),
+                        I18n.T("崩溃栈里有运行库组件：") + crashSum,
+                        I18n.T("在「运行库下载器」里点「还原运行库」把这些组件换回游戏自带的那套"));
+                }
+            }
+        }
+
         // ══ 磁盘
         var installDrive = DriveOf(AppPaths.BaseDir);
         var gameDrive = hasGame ? DriveOf(gameDir) : "";

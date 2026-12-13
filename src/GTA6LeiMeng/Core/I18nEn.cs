@@ -2636,6 +2636,24 @@ namespace LeiMeng.Core
         ["（无）"] = "(none)",
         ["两份要同一版本；混版本会让游戏在 dlss 里报访问冲突（退出码 0xC0000005）"] = "Both must be the same version; mixing versions makes the game hit an access violation inside dlss (exit code 0xC0000005)",
 
+        ["游戏本体抛出的 C++ 异常（不是运行库崩的）"] = "A C++ exception thrown by the game itself (not the runtime libraries)",
+        ["堆被写坏了"] = "Heap corruption",
+        ["栈溢出（递归太深）"] = "Stack overflow (recursion too deep)",
+        ["没有权限访问文件或内存"] = "No permission to access the file or memory",
+        ["崩溃时内存占用 {0}%"] = "Memory in use at crash: {0}%",
+        ["日志末尾是 Breakpad 的崩溃上报（http_upload.cc），说明这次是游戏本体自己抛异常退出的，"] = "The log ends with a Breakpad crash upload (http_upload.cc), so this time the game itself threw an exception and exited,",
+        ["不是启动器装进去的那套运行库崩的 —— 换驱动、换 DLSS 版本都改不动它。"] = "not the runtime libraries the launcher installed - changing drivers or DLSS versions will not affect it.",
+        ["它留下的两份文件："] = "The two files it left behind:",
+        ["游戏已经把这个 {0} 的 minidump 传到发行方的收集点（{1}），所以这份崩溃发行方自己也能看到。"] = "The game already uploaded this {0} minidump to the publisher's collector ({1}), so the publisher can see this crash too.",
+        ["游戏已经把这个 minidump 传到发行方的收集点，所以这份崩溃发行方自己也能看到。"] = "The game already uploaded this minidump to the publisher's collector, so the publisher can see this crash too.",
+        ["接下来：先点下面的「是」把这层装的运行库还原回游戏自带的那套，再启动一次；还是崩，就说明这份游戏与这一层不配套 —— 在「开源兼容层」里换回上一个版本，或者换一层（LarpCity / Darner）跑。"] = "Next: press Yes below to restore this layer's runtime libraries to the game's own set, then launch again. If it still crashes, this game build does not match this layer - roll the layer back to the previous version in Open Source Layers, or run another layer (LarpCity / Darner).",
+        ["游戏本体崩溃上报："] = "Game crashed on its own: ",
+        ["（没有机型信息）"] = "(no device info)",
+        ["上次启动"] = "Last launch",
+        ["游戏本体崩溃上报（Breakpad）"] = "Game's own crash upload (Breakpad)",
+        ["崩的是游戏自己的代码 —— 先在这层的「运行库下载器」里点「还原运行库」再试；还崩就是这份游戏与这一层不配套"] = "The game's own code crashed - click Restore runtimes in this layer's runtime downloader and try again; if it still crashes, this game build does not match this layer",
+        ["崩溃栈里有运行库组件："] = "Runtime components in the crash stack: ",
+        ["在「运行库下载器」里点「还原运行库」把这些组件换回游戏自带的那套"] = "Click Restore runtimes in the runtime downloader to put the game's own copies back",
 };
     }
 }

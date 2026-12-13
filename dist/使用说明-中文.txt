@@ -1,3 +1,9 @@
+★ v1.34.13 认得出「游戏自己崩的」，别再让人瞎换驱动
+  · 日志里是 Breakpad 崩溃上报（BacktraceBreakpad / upload_file_minidump / crashcontext.log）时，弹窗直接说
+    「这次是游戏本体抛的 C++ 异常，不是运行库崩的」，并列出 TitleID、主机预设、崩溃时内存占用、dump 路径与上报去向。
+  · 退出码补 0xE06D7363 / 0xC0000374 / 0xC00000FD / 0xC0000022；弹窗里的日志先剥掉 ANSI 颜色码。
+  · 体检「运行库环境」新增「上次启动」：是游戏本体崩还是运行库组件崩，一眼分开。
+
 ★ v1.34.12 启动崩溃时说清是哪一层 DLL 崩的，并给一键还原
   · 弹窗现在会翻译崩溃栈：认出 DLSS 超分辨率/光线重建/帧生成、NVIDIA NGX、Streamline、XeSS、FSR、MFG、SDL3、D3D12，
     并列出退出码的代码含义（0xC0000005 访问冲突等）。

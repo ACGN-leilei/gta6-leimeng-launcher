@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.12（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.13（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -735,14 +735,65 @@ Vodka 没能启动：
 
 启动器启动层的时候会用自己的一份日志重定向把 play.log 截断重建，所以崩溃栈要由游戏自己往标准输出/标准错误里打印，
 启动器才收得到、写进 play.log、弹窗才读得到。自己往 play.log 里塞文本是没用的 —— 一启动就被冲掉。
+## 第三十一批：认得出「游戏自己崩的」，别再让人瞎换驱动（版本 1.34.13 · 玩家反馈 m39527）
+
+上一批把崩溃栈翻成了人话，玩家照做更新了显卡驱动 —— 再启动，还是弹窗。这次的日志末尾完全不是 DLL 栈，
+而是一串 BacktraceBreakpad … http_upload.cc 的崩溃上报参数，退出码 -529697949（0xE06D7363）。
+也就是说：这一回崩的不是启动器装进去的运行库，是游戏自己的代码抛了 C++ 未捕获异常，而且它已经在准备把 minidump 发回发行方。
+上一版的弹窗遇到这种日志只会说「最常见的原因：安装目录不对 / 驱动太旧 / 换掉了原生 DLL」—— 全是白折腾。
+
+### 认出 Breakpad 上报（新建 Core/GameCrashHint.cs）
+
+日志里出现 BacktraceBreakpad、upload_file_minidump、crashcontext.log 任一条，就判定为游戏本体崩溃，再把这几样挑出来：
+
+| 从日志里挑 | 拿出来做什么 |
+| --- | --- |
+| parameter TitleID | 告诉玩家崩的是哪份游戏（对不上时说明游戏目录里混了别的版本） |
+| parameter device.model / xbox.os.version | 主机预设与模拟的系统版本 |
+| parameter memory.load_percent | 崩溃时内存占用（占用很高更可能是内存不够，而不是 DLL） |
+| crashcontext.log 与 upload_file_minidump 的路径 | 玩家想深挖时去哪找这两份文件 |
+| URL 与 Payload size | 游戏已经把 minidump 发回发行方（这一例 19,634,125 字节 = 18.7 MB） |
+
+弹窗正文因此变成：退出码 → 「游戏本体抛出的 C++ 异常（不是运行库崩的）」→ 说明 + TitleID 那一行 + 两份文件 + 上报去向 → 「接下来」。
+「接下来」是可直接照做的两步：先点「是」把这层装的运行库还原回游戏自带的那套、再启动一次；
+还崩就说明这份游戏与这一层不配套 —— 在「开源兼容层」里换回上一个版本，或者换一层（LarpCity / Darner）。
+
+退出码表也补了几条：0xE06D7363 游戏本体抛出的 C++ 异常、0xC0000374 堆被写坏、0xC00000FD 栈溢出、0xC0000022 没有权限。
+
+### 日志也洗干净了
+
+游戏日志是 Rust tracing 写的，满屏 ESC[2m ESC[0m 这类颜色码，贴进弹窗里全是乱码方块。
+现在读日志尾巴时先剥掉 ANSI 序列，「日志末尾」只剩正文。
+
+### 体检面板跟着能看
+
+诊断里「运行库环境」组新增「上次启动」一项：读这一层最近 120 行 play.log ——
+是 Breakpad 上报就显示「游戏本体崩溃上报（Breakpad） · TitleID … · 机型 … · 崩溃时内存占用 …%」，
+提示「崩的是游戏自己的代码 —— 先在这层的「运行库下载器」里点「还原运行库」再试」；
+日志里的崩溃栈要是带 Dlss / SDL3 这类组件，就显示「崩溃栈里有运行库组件：…」，指回还原按钮。
+
+### 实测
+
+用假层复现玩家现场：E:\TmpVodka\vodka.exe 三秒后按玩家日志原样打 9 行 Breakpad 参数（带 ANSI 色码）再退出 -529697949。
+
+| 项目 | 结果 |
+| --- | --- |
+| 弹窗第一行 | 游戏启动后 1 秒就退出了（退出码 -529697949）。 |
+| 代码含义 | 游戏本体抛出的 C++ 异常（不是运行库崩的） |
+| 本体信息 | TitleID 7952987a · Xbox Series S · Xbox OS 10.0.22000.0 · 崩溃时内存占用 20% |
+| 留下的文件 | T:\game_scarlett_master-20261214-013713-7676.crash.log 与 T:\00000000-0000-0000-0000-000000000000.dmp |
+| 上报去向 | 游戏已经把这个 18.7 MB 的 minidump 传到发行方的收集点（submit.backtrace.io） |
+| 日志末尾 | ANSI 已剥掉，只剩 http_upload 参数正文 |
+| 体检「上次启动」 | 游戏本体崩溃上报（Breakpad） · TitleID 7952987a · Xbox Series S · Xbox OS 10.0.2… |
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.12-win-x64-standalone-single.exe | 101.0 MB | 105,866,159 | 07ad801979bba0476b6da65ab5c62be9a4eaded7d364dc9f428f9590635330fd |
-| GTA6LeiMengLauncher-v1.34.12-win-x64-standalone.zip | 99.2 MB | 104,034,783 | 05c63a9932cf71bec5edd8296c845f796346557bfb2874eb3ed8e7d89fa4a8fa |
-| GTA6LeiMengLauncher-v1.34.12-win-x64-fx.zip | 38.3 MB | 40,154,476 | da2baff5173eb2b40fbeb48c919b5ccd1611cce549012b8c8faacce2f0aa8533 |
-| GTA6LeiMengLauncher-v1.34.12-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.13-win-x64-standalone-single.exe | 101.0 MB | 105,867,630 | 526da4a6dcfe3079f24da4f47b5f5adc98c8ae70b694a1c7c80ce93707640464 |
+| GTA6LeiMengLauncher-v1.34.13-win-x64-standalone.zip | 99.2 MB | 104,036,543 | d455446d5b288a80a6f7f170e79fc36b45e9db007d351dfa5e8a96542ecc065c |
+| GTA6LeiMengLauncher-v1.34.13-win-x64-fx.zip | 38.3 MB | 40,156,892 | cf09b5c223894afb967d97cdb5cfce03cccd266e5bff04519c409f10517d0261 |
+| GTA6LeiMengLauncher-v1.34.13-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
 
 三种装法怎么选：
 
