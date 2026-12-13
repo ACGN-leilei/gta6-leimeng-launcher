@@ -465,6 +465,12 @@ public sealed class ContainerPage : PageBase
         if (string.IsNullOrWhiteSpace(targetDir)) return (0, "没有配置安装目录");
         if (!File.Exists(archive)) return (0, "更新包不存在");
 
+        // v1.34.16（玩家 m40105）：7z / rar 以前被当成「单文件」直接复制进层目录，装完等于没装。
+        // 与其悄悄放一个压缩包进去，不如当场说清只认 zip 与 exe。
+        var ext = Path.GetExtension(archive).ToLowerInvariant();
+        if (ext is ".7z" or ".rar" or ".tar" or ".gz" or ".bz2" or ".xz")
+            return (0, LeiMeng.Core.I18n.F("只认 zip 压缩包和 exe 单文件；{0} 请先解压成文件夹，或者换一个 zip 包。", ext));
+
         // v1.33.5：Darner / Foxhound / ReVIctory 的 Release 只有一个裸 exe（不是 zip）。
         // 以前这里一律判成「附件不是 zip」直接放弃，玩家点完更新仍然缺文件 —— 现在按 AssetDest 落到安装目录里。
         if (!archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
@@ -490,8 +496,9 @@ public sealed class ContainerPage : PageBase
             }
             catch (Exception ex)
             {
-                Logger.Error(LeiMeng.Core.I18n.T("安装单文件失败：") + ex.Message);
-                return (0, LeiMeng.Core.I18n.T("安装失败：") + ex.Message);
+                var why1 = InstallGuard.Explain(ex);
+                Logger.Error(LeiMeng.Core.I18n.T("安装单文件失败：") + why1);
+                return (0, LeiMeng.Core.I18n.T("安装失败：") + why1);
             }
         }
 
@@ -501,40 +508,72 @@ public sealed class ContainerPage : PageBase
         try
         {
             Directory.CreateDirectory(work);
-            ZipFile.ExtractToDirectory(archive, work, true);
+            // v1.34.16（玩家 m40105）：改为逐条解压 —— 被杀软拦掉一个文件不至于整次安装报废，
+            // 解不出来的条目写进 install-*.log，弹窗里能打开看。
+            var report = InstallGuard.ReportPath();
+            var (unzipped, badZip, badSample) = InstallGuard.ExtractZip(archive, work, report);
+            if (unzipped == 0)
+            {
+                Logger.Error(I18n.T("压缩包一个文件都没解出来：") + archive);
+                return (0, I18n.T("压缩包里的文件一个都没解出来 —— 包可能损坏，或者被杀毒软件拦了。") + "\n\n" +
+                    string.Join("\n", badSample) + "\n" + I18n.F("明细：{0}", report));
+            }
             var root = work;
             var subs = Directory.GetDirectories(work);
             if (subs.Length == 1 && Directory.GetFiles(work).Length == 0) root = subs[0];
 
             Directory.CreateDirectory(targetDir);
             var allFiles = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
-            int copied = 0, total = allFiles.Length;
+            int copied = 0, badCopy = 0, total = allFiles.Length;
             progress?.Report((0, total));
             foreach (var src in allFiles)
             {
                 var rel = Path.GetRelativePath(root, src);
                 var dst = Path.Combine(targetDir, rel);
-                var dir = Path.GetDirectoryName(dst);
-                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                if (File.Exists(dst))
+                try
                 {
-                    var bak = Path.Combine(backup, rel);
-                    var bdir = Path.GetDirectoryName(bak);
-                    if (!string.IsNullOrEmpty(bdir)) Directory.CreateDirectory(bdir);
-                    File.Copy(dst, bak, true);
+                    var dir = Path.GetDirectoryName(dst);
+                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                    if (File.Exists(dst))
+                    {
+                        var bak = Path.Combine(backup, rel);
+                        var bdir = Path.GetDirectoryName(bak);
+                        if (!string.IsNullOrEmpty(bdir)) Directory.CreateDirectory(bdir);
+                        File.Copy(dst, bak, true);
+                    }
+                    File.Copy(src, dst, true);
+                    copied++;
                 }
-                File.Copy(src, dst, true);
-                copied++;
+                catch (Exception ex)
+                {
+                    // v1.34.16：被占用 / 被拦下的单个文件不该拖垮整次安装
+                    badCopy++;
+                    var why = InstallGuard.Explain(ex);
+                    if (badCopy <= 5) Logger.Warn(I18n.F("没写成 {0}：{1}", rel, why));
+                    try
+                    {
+                        File.AppendAllText(report, DateTime.Now.ToString("HH:mm:ss") + "  " + rel + "  ->  " + why + "\r\n");
+                    }
+                    catch { }
+                }
                 progress?.Report((copied, total));
             }
             try { Directory.Delete(work, true); } catch { }
-            Logger.Ok($"覆盖安装到 {targetDir}：{copied} 个文件 · 旧文件备份在 {backup}");
+            if (copied == 0)
+            {
+                Logger.Error(I18n.F("覆盖安装 {0} 一个文件都没写成", targetDir));
+                return (0, I18n.T("目标目录里一个文件都没写成 —— 多半是目录没有写权限，或者文件全被占用了。") + "\n" + I18n.F("明细：{0}", report));
+            }
+            Logger.Ok($"覆盖安装到 {targetDir}：{copied} 个文件（失败 {badZip + badCopy}）· 旧文件备份在 {backup}");
+            if (badZip + badCopy > 0)
+                return (copied, I18n.F("有 {0} 个文件没写成（明细 {1}）· 旧文件已备份到 updates\\backup-{2}", (badZip + badCopy), report, stamp));
             return (copied, LeiMeng.Core.I18n.T("旧文件已备份到 ") + "updates\\backup-" + stamp);
         }
         catch (Exception ex)
         {
-            Logger.Error(LeiMeng.Core.I18n.T("覆盖安装失败：") + ex.Message);
-            return (0, "覆盖失败：" + ex.Message);
+            var why = InstallGuard.Explain(ex);
+            Logger.Error(LeiMeng.Core.I18n.T("覆盖安装失败：") + why);
+            return (0, LeiMeng.Core.I18n.T("覆盖失败：") + why);
         }
     }
 
@@ -1430,6 +1469,22 @@ public sealed class ContainerPage : PageBase
             Invalidate();
         });
         var destRel = tab.AssetDest?.Invoke(Path.GetFileName(dest)) ?? "";
+        // v1.34.16：在线更新同样先预检 —— 下载成功却装不上，九成是目录写不进去、盘满了、或者游戏还开着
+        if (dir.Length > 0)
+        {
+            var chk = InstallGuard.Preflight(dest, dir, destRel);
+            if (!chk.Ok)
+            {
+                Logger.Warn(I18n.F("[{0}] 预检没过（{1}）：{2}", tab.Name, chk.Code, chk.Reason));
+                _progress = -1;
+                _download.Text = "装不上";
+                _download.SyncWidth();
+                _updateText = chk.Reason;
+                Invalidate();
+                MessageBoxOwned(chk.Text(), tab.Name + I18n.T(" · 安装失败"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+        }
         var (installed, note) = await Task.Run(() => InstallArchive(dest, dir, iv, destRel));
         if (installed <= 0)
         {
@@ -1474,6 +1529,30 @@ public sealed class ContainerPage : PageBase
         try { size = new FileInfo(file).Length; } catch { }
         Logger.Info(I18n.F("[{0}] 用本机的包安装：{1}（{2}）", tab.Name, file, GitHubService.HumanSize(size)));
 
+        // v1.34.16（玩家 m40105）：先查一遍能不能装 —— 包坏没坏、盘够不够、目录写不写得进、exe 还在不在跑。
+        // 写不进去时直接提议改装到启动器目录下的 layers，别让玩家卡在「安装失败」四个字上。
+        var destRel = tab.AssetDest?.Invoke(Path.GetFileName(file)) ?? "";
+        var chk = InstallGuard.Preflight(file, dirPath, destRel);
+        if (!chk.Ok)
+        {
+            Logger.Warn(I18n.F("[{0}] 本地包预检没过（{1}）：{2}", tab.Name, chk.Code, chk.Reason));
+            if (chk.Code == "perm" && chk.FixDir.Length > 0 && tab.SetDir != null)
+            {
+                var ans = MessageBoxOwned(chk.Text() + "\n\n" + I18n.F("要改装到 {0} 吗？这一层会记住新位置。", chk.FixDir),
+                    tab.Name + I18n.T(" · 没有写权限"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (ans != DialogResult.Yes) return;
+                tab.SetDir(chk.FixDir);
+                dirPath = chk.FixDir;
+                Logger.Info(I18n.F("[{0}] 安装目录改到 {1}", tab.Name, dirPath));
+            }
+            else
+            {
+                MessageBoxOwned(I18n.F("这个文件装不上：{0}\n\n{1}", Path.GetFileName(file), chk.Text()),
+                    tab.Name + I18n.T(" · 安装失败"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+
         if (Directory.Exists(dirPath))
         {
             Host.SetStatus(I18n.F("{0} 更新前备份当前版本…", tab.Name));
@@ -1497,7 +1576,6 @@ public sealed class ContainerPage : PageBase
             _updateText = I18n.F("覆盖安装 {0}/{1} 个文件 → {2}", p.done, p.total, dirPath);
             Invalidate();
         });
-        var destRel = tab.AssetDest?.Invoke(Path.GetFileName(file)) ?? "";
         var (installed, note) = await Task.Run(() => InstallArchive(file, dirPath, iv, destRel));
         if (installed <= 0)
         {
