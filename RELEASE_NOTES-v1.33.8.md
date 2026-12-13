@@ -1,4 +1,4 @@
-﻿# GTA6 蕾萌启动器 v1.34.7（含 v1.33.8 起的全部批次）
+﻿# GTA6 蕾萌启动器 v1.34.8（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -519,14 +519,50 @@ larp.exe 的官方帮助写着：Inspect or set NVIDIA's shader heap (driver set
 - 清理窗：`可清理 23 项 · 合计 1.68 GB`（含 larp-v1.2.3-windows-FULL.zip、ReTerryDavis-ReVIctory-v0.10.0.zip、vodka-win64.zip、victory.exe 等）。
 - 下载链路：ProbeChannelsAsync + DownloadAsync 在本机 8.77 秒下完 SHA256SUMS（350 B），内容与 release 附件逐字一致。
 
+## 第二十六批：兼容层换了安装目录后启动失败（版本 1.34.8 · 玩家反馈 m38202）
+
+玩家反馈：三种安装形态（`-standalone-single.exe`、解压版、两个压缩包）都在「开源兼容层 → 安装位置」里改过目录，点启动仍然报：
+
+```
+Vodka 没能启动：
+启动 vodka 失败：Could not find a part of the path 'E:\Vodka\logs\play.log'.
+```
+
+日志上面一行是 `建 vodka 数据目录失败：Could not find a part of the path 'E:\Vodka\cache'`。
+
+### 真因（不是下载坏，也不是没装好）
+
+「安装位置」只改**程序目录**（`VodkaDir` / `LarpDir`），而 `data\ cache\ logs\` 三个目录用的是另一个字段 `VodkaHome` / `LarpHome`，默认硬编码 `E:\Vodka` / `E:\Larp`。玩家把层搬到别的盘、原来那块盘不在了以后：
+
+- `VodkaHome` 仍指向 `E:\Vodka`（那块盘根本不存在）；
+- 启动时 `Directory.CreateDirectory` 抛 `DirectoryNotFoundException`，日志只记一句「建 vodka 数据目录失败」；
+- 接着 `new StreamWriter(play.log)` 同样抛异常，被外层 catch 转成「启动 vodka 失败」，整次启动直接终止 —— 而文案只说「路径找不到」，看不出是数据目录的事。
+
+### 改法
+
+1. 新增 `ResolveHome()`：数据目录裁决顺序 = 目录已在（尊重它，存档在里面）→ 安装目录里已经有 `data\` → 原配置的盘还在（首装就是这种）→ 安装目录可用 → 都不行就落到启动器目录下 `layers\<层名>`。裁决结果写回配置。
+2. 「安装位置」换目录时（`AdoptInstallDir`）顺手把这一层的数据目录一并搬过去，状态栏提示「数据目录也改到 …（原来那个盘不在了）」。
+3. 建目录失败不再一枪崩死：先把 home 落到安装目录再试一次；`play.log` 写不出来时只记一条警告，游戏照常启动（只是这一局没有 play.log）。
+4. 同一套逻辑覆盖 `Vodka` 与 `LarpCity` 两层（`LarpLogPath` 也走 `ResolveHome`）。
+
+### 实测（故意把配置改成坏路径）
+
+把 `launcher.config.json` 的 `VodkaHome` 改成 `Z:\Vodka`（本机没有 Z 盘），点「启动 Vodka」，启动器日志原文：
+
+- `[10:41:25] ! [vodka] 数据目录 Z:\Vodka 的盘不在了，改用 E:\Vodka`
+- `[10:41:25] ✓ 已启动 vodka（Series S）· 日志 E:\Vodka\logs\play.log`
+
+配置文件里的 `VodkaHome` 同时被写回 `E:\Vodka`，play.log 当场重建，游戏正常进到编译管线界面。
+
+五个判定用例（tools-tmp/t818）：数据目录在别的不存在的盘 → 跟安装目录；数据目录正常 → 不动；换安装位置时数据目录的盘不在 → 一并搬；数据目录与安装目录的盘都不在 → 落到 `layers\Vodka`；层装在盘根 `D:\` → 拼出 `D:\data`，没有多余反斜杠。
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.7-win-x64-standalone-single.exe | 100.9 MB | 105,844,549 | caed1ce262083c1cc8ebac79a7e77076f298960a35320b261c5339292daa9dcc |
-| GTA6LeiMengLauncher-v1.34.7-win-x64-standalone.zip | 99.2 MB | 104,011,185 | 224a1280eed15a69da1cf0f190d5fbe06f3a45d9084dd303b3c4aa85b68a508e |
-| GTA6LeiMengLauncher-v1.34.7-win-x64-fx.zip | 38.3 MB | 40,133,248 | 57c8f6a2d794b8aa2c7c226d68450c8720dbc390f780af914d3e9d592fca54c6 |
-| GTA6LeiMengLauncher-v1.34.7-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.8-win-x64-standalone-single.exe | 100.9 MB | 105,844,961 | 25331c3714858169464b93a645e209c73cbb338a9034a68c9e330c8966311832 |
+| GTA6LeiMengLauncher-v1.34.8-win-x64-standalone.zip | 99.2 MB | 104,011,948 | 9c5441018f5a131c2d64a37ac4113e62786929bc72a9741934e80c8ba36f195d |
+| GTA6LeiMengLauncher-v1.34.8-win-x64-fx.zip | 38.3 MB | 40,133,646 | 648154b63c2c41fc8c956d1d5a0767eafed48fcb3474820532a13acd22aea47b |
+| GTA6LeiMengLauncher-v1.34.8-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

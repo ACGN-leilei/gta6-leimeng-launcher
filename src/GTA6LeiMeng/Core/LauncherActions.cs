@@ -302,7 +302,74 @@ public static class LauncherActions
         }
     }
 
-    public static string LarpLogPath(AppConfig cfg) => Path.Combine(cfg.LarpHome, "logs", "play.log");
+    public static string LarpLogPath(AppConfig cfg) => Path.Combine(LarpHome(cfg), "logs", "play.log");
+
+    /// <summary>v1.34.8：数据目录（data\ cache\ logs\）所在的家目录。</summary>
+    private static string LarpHome(AppConfig cfg)
+    {
+        var h = ResolveHome(cfg.LarpHome, cfg.LarpDir, @"E:\Larp");
+        if (h.Length > 0 && !string.Equals(h, cfg.LarpHome, StringComparison.OrdinalIgnoreCase))
+        {
+            Logger.Warn(LeiMeng.Core.I18n.F("[larp] 数据目录 {0} 的盘不在了，改用 {1}", cfg.LarpHome ?? "", h));
+            cfg.LarpHome = h;
+            try { cfg.Save(); } catch { }
+        }
+        return h;
+    }
+
+    /// <summary>
+    /// v1.34.8（玩家反馈 m38202「兼容层安装目录选择后还是启动失败」）：玩家把「安装位置」改到别的盘之后，
+    /// 数据目录仍是配置里那个老默认值（E:\Vodka / E:\Larp）。一旦那个盘或那个目录不在了，
+    /// 建 data\ cache\ logs 会抛 DirectoryNotFoundException，启动直接失败 ——
+    /// 玩家看到的就是「Could not find a part of the path 'E:\Vodka\logs\play.log'」。
+    /// 这里统一裁决：目录已经在就用它；它的盘都不在就跟着安装目录走。
+    /// </summary>
+    private static string ResolveHome(string? home, string? installDir, string fallback)
+    {
+        var h = (home ?? "").Trim();
+        var d = (installDir ?? "").Trim();
+        if (h.Length > 0 && Directory.Exists(h)) return h;     // 数据目录已经在，尊重它（存档在里面）
+        // 玩家把这一层整个搬到新目录时，data\ 也跟着搬过去了 —— 这时明确跟安装目录走
+        if (d.Length > 0 && Directory.Exists(Path.Combine(d, "data"))) return d;
+        if (h.Length > 0 && VolumeAlive(h)) return h;          // 盘在、目录还没建 —— 首装就是这种
+        if (d.Length > 0 && (Directory.Exists(d) || VolumeAlive(d))) return d;   // home 的盘没了 → 跟安装目录
+        if (fallback.Length > 0 && VolumeAlive(fallback)) return fallback;
+        // 连安装目录的盘都没了：落到启动器自己目录下，至少能起来（日志与缓存有地方写）
+        var name = Path.GetFileName(h.Length > 0 ? h : d);
+        if (name.Length == 0) name = "Layer";
+        return Path.Combine(AppPaths.BaseDir, "layers", name);
+    }
+
+    /// <summary>这一层所在的盘还在不在（不要求目录已存在 —— 首装时 data\ 还没建出来）。</summary>
+    private static bool VolumeAlive(string path)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(path);
+            return !string.IsNullOrEmpty(root) && Directory.Exists(root);
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// v1.34.8：玩家在「安装位置」里换了目录 —— 如果这一层的数据目录（home）在另一块已经不在的盘上，
+    /// 顺手把它也搬到新目录，免得下次启动又因为建不出 data\ 失败。返回一句给界面用的说明（不用改则空）。
+    /// </summary>
+    public static string AdoptInstallDir(AppConfig cfg, string layer, string dir)
+    {
+        if (string.IsNullOrWhiteSpace(dir)) return "";
+        var isVodka = string.Equals(layer, "Vodka", StringComparison.OrdinalIgnoreCase);
+        var isLarp = string.Equals(layer, "Larp", StringComparison.OrdinalIgnoreCase);
+        if (!isVodka && !isLarp) return "";
+        var home = (isVodka ? cfg.VodkaHome : cfg.LarpHome) ?? "";
+        if (home.Length > 0 && Directory.Exists(home)) return "";
+        if (home.Length > 0 && VolumeAlive(home)) return "";
+        if (isVodka) cfg.VodkaHome = dir; else cfg.LarpHome = dir;
+        cfg.Save();
+        var msg = LeiMeng.Core.I18n.F("数据目录也改到 {0}（原来那个盘不在了）", dir);
+        Logger.Info("[" + layer + "] " + msg);
+        return msg;
+    }
 
     // ---------------- vodka（v1.33.12：第五层，skuza-oss/vodka —— larp 的 skuza 分支）----------------
 
@@ -312,7 +379,18 @@ public static class LauncherActions
     /// <summary>vodka 自带的 Tauri 启动器 —— 管设置与 9 项运行时校验，真正跑游戏还是 vodka.exe。</summary>
     public static string VodkaLauncherExe(AppConfig cfg) => Path.Combine(cfg.VodkaDir, "vodka-launcher.exe");
 
-    private static string VodkaHome(AppConfig cfg) => string.IsNullOrWhiteSpace(cfg.VodkaHome) ? cfg.VodkaDir : cfg.VodkaHome;
+    private static string VodkaHome(AppConfig cfg)
+    {
+        var h = ResolveHome(cfg.VodkaHome, cfg.VodkaDir, @"E:\Vodka");
+        if (h.Length > 0 && !string.Equals(h, cfg.VodkaHome, StringComparison.OrdinalIgnoreCase))
+        {
+            // v1.34.8：老配置指着一块不存在的盘 —— 落成实际能用的目录，存档页 / 数据目录按钮都跟着对
+            Logger.Warn(LeiMeng.Core.I18n.F("[vodka] 数据目录 {0} 的盘不在了，改用 {1}", cfg.VodkaHome ?? "", h));
+            cfg.VodkaHome = h;
+            try { cfg.Save(); } catch { }
+        }
+        return h;
+    }
     public static string VodkaDataDir(AppConfig cfg) => Path.Combine(VodkaHome(cfg), "data");
     public static string VodkaCacheDir(AppConfig cfg) => Path.Combine(VodkaHome(cfg), "cache");
     public static string VodkaLogPath(AppConfig cfg) => Path.Combine(VodkaHome(cfg), "logs", "play.log");
@@ -464,12 +542,32 @@ public static class LauncherActions
 
         try
         {
+            Directory.CreateDirectory(VodkaHome(cfg));
             Directory.CreateDirectory(VodkaCacheDir(cfg));
             Directory.CreateDirectory(VodkaDataDir(cfg));
             var logs = Path.GetDirectoryName(VodkaLogPath(cfg));
             if (!string.IsNullOrEmpty(logs)) Directory.CreateDirectory(logs);
         }
-        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("建 vodka 数据目录失败：") + ex.Message); }
+        catch (Exception ex)
+        {
+            // v1.34.8（玩家 m38202）：数据目录那块的盘没了 —— 把 home 落到安装目录再试一次
+            Logger.Warn(LeiMeng.Core.I18n.T("建 vodka 数据目录失败：") + ex.Message);
+            var fallbackDir = (cfg.VodkaDir ?? "").Trim();
+            if (fallbackDir.Length > 0 && (Directory.Exists(fallbackDir) || VolumeAlive(fallbackDir)))
+            {
+                cfg.VodkaHome = fallbackDir;
+                try { cfg.Save(); } catch { }
+                Logger.Info(LeiMeng.Core.I18n.T("[vodka] 数据目录改到安装目录：") + fallbackDir);
+                try
+                {
+                    Directory.CreateDirectory(VodkaCacheDir(cfg));
+                    Directory.CreateDirectory(VodkaDataDir(cfg));
+                    var logs2 = Path.GetDirectoryName(VodkaLogPath(cfg));
+                    if (!string.IsNullOrEmpty(logs2)) Directory.CreateDirectory(logs2);
+                }
+                catch (Exception ex2) { Logger.Warn(LeiMeng.Core.I18n.T("仍旧建不出 vodka 数据目录：") + ex2.Message); }
+            }
+        }
 
         var psi = new ProcessStartInfo
         {
@@ -483,13 +581,20 @@ public static class LauncherActions
         };
         ApplyVodkaEnv(cfg, psi);
 
+        StreamWriter? sw = null;
+        try { sw = new StreamWriter(VodkaLogPath(cfg), false, new System.Text.UTF8Encoding(false)) { AutoFlush = true }; }
+        catch (Exception ex)
+        {
+            // v1.34.8：日志文件写不了不该拦着启动 —— 游戏照跑，只是这一局没有 play.log
+            Logger.Warn(LeiMeng.Core.I18n.T("vodka 的日志文件写不了（照样启动）：") + ex.Message);
+        }
+        var logW = sw;
         try
         {
-            var sw = new StreamWriter(VodkaLogPath(cfg), false, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
             var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            p.OutputDataReceived += (_, e) => { if (e.Data != null) { try { sw.WriteLine(e.Data); } catch { } } };
-            p.ErrorDataReceived += (_, e) => { if (e.Data != null) { try { sw.WriteLine(e.Data); } catch { } } };
-            p.Exited += (_, _) => { try { sw.Flush(); sw.Dispose(); } catch { } try { SaveShot.Commit(cfg); } catch { } };
+            p.OutputDataReceived += (_, e) => { if (e.Data != null) { try { logW?.WriteLine(e.Data); } catch { } } };
+            p.ErrorDataReceived += (_, e) => { if (e.Data != null) { try { logW?.WriteLine(e.Data); } catch { } } };
+            p.Exited += (_, _) => { try { logW?.Flush(); logW?.Dispose(); } catch { } try { SaveShot.Commit(cfg); } catch { } };
             if (!p.Start()) return (false, LeiMeng.Core.I18n.T("vodka.exe 起不来（Start 返回 false）"), null);
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
@@ -599,7 +704,14 @@ public static class LauncherActions
         // 抬到 2048（larp.exe 与 vodka.exe 一起写，提权一次，之后每次只查询）
         EnsureShaderHeap(cfg, "larp");
 
-        var home = string.IsNullOrWhiteSpace(cfg.LarpHome) ? cfg.LarpDir : cfg.LarpHome;
+        var home = LarpHome(cfg);
+        if (home.Length > 0 && !string.Equals(home, cfg.LarpHome, StringComparison.OrdinalIgnoreCase))
+        {
+            // v1.34.8：老配置指着一块不存在的盘 —— 落成实际能用的目录
+            Logger.Warn(LeiMeng.Core.I18n.F("[larp] 数据目录 {0} 的盘不在了，改用 {1}", cfg.LarpHome ?? "", home));
+            cfg.LarpHome = home;
+            try { cfg.Save(); } catch { }
+        }
         var bin = Path.GetDirectoryName(exe)!;
         var (frameRate, _, _) = LarpOptions.Read(cfg);
         var cache = Path.Combine(home, "cache");
@@ -611,7 +723,29 @@ public static class LauncherActions
             Directory.CreateDirectory(data);
             Directory.CreateDirectory(logs);
         }
-        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("建 larp 数据目录失败：") + ex.Message); }
+        catch (Exception ex)
+        {
+            // v1.34.8（玩家 m38202）：数据目录那块的盘没了 —— 把 home 落到安装目录再试一次
+            Logger.Warn(LeiMeng.Core.I18n.T("建 larp 数据目录失败：") + ex.Message);
+            var fallbackDir = (cfg.LarpDir ?? "").Trim();
+            if (fallbackDir.Length > 0 && (Directory.Exists(fallbackDir) || VolumeAlive(fallbackDir)))
+            {
+                home = fallbackDir;
+                cache = Path.Combine(home, "cache");
+                data = Path.Combine(home, "data");
+                logs = Path.Combine(home, "logs");
+                cfg.LarpHome = home;
+                try { cfg.Save(); } catch { }
+                Logger.Info(LeiMeng.Core.I18n.T("[larp] 数据目录改到安装目录：") + fallbackDir);
+                try
+                {
+                    Directory.CreateDirectory(cache);
+                    Directory.CreateDirectory(data);
+                    Directory.CreateDirectory(logs);
+                }
+                catch (Exception ex2) { Logger.Warn(LeiMeng.Core.I18n.T("仍旧建不出 larp 数据目录：") + ex2.Message); }
+            }
+        }
 
         var psi = new ProcessStartInfo
         {

@@ -380,8 +380,11 @@ public sealed class ContainerPage : PageBase
         if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
         var idx = _tabs.IndexOf(tab);
         tab.SetDir(dlg.SelectedPath);
+        // v1.34.8（玩家 m38202）：数据目录（data\ cache\ logs\）原来那块的盘可能已经不在，
+        // 换了安装位置就顺手把它也搬过来，否则启动时建 data\ 照样失败。
+        var moved = LauncherActions.AdoptInstallDir(Host.Config, tab.Name, dlg.SelectedPath);
         Logger.Info("[" + tab.Name + LeiMeng.Core.I18n.T("] 安装目录改成 ") + dlg.SelectedPath);
-        Host.SetStatus(LeiMeng.Core.I18n.T("已改安装目录：") + dlg.SelectedPath);
+        Host.SetStatus(LeiMeng.Core.I18n.T("已改安装目录：") + dlg.SelectedPath + (moved.Length > 0 ? " · " + moved : ""));
         RebuildTabs(idx < 0 ? 0 : idx);
     }
 
