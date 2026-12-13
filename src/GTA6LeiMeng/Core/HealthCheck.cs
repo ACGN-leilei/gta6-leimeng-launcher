@@ -239,6 +239,32 @@ public static class HealthCheck
             }
         }
 
+
+        // ══ 联机（Menyoo Online）—— v1.34.20（玩家：游戏里进 Menyoo 在线联机「创建房间失败」，没有任何窗口）
+        //    房间号要先去中转站（relay）注册；官方三个区域域名在国内 DNS 上解析不到，注册不了就只剩一句 Failed。
+        var online = OnlineCheck.Cached();
+        var onlineTested = online.At != DateTime.MinValue;
+        Add(r, I18n.T("联机（Menyoo Online）"), online.HasMenyoo, I18n.T("联机组件"),
+            online.HasMenyoo ? I18n.T("已装（dxgi.dll + menyooStuff）") : I18n.T("这一层没有 dxgi.dll / menyooStuff"),
+            I18n.T("到「模组管理器」把 Menyoo 装进这一层；没有联机组件的层进游戏开不出 Online 菜单"));
+
+        Add(r, I18n.T("联机（Menyoo Online）"), !onlineTested || online.AnyRelay, I18n.T("官方中转站"),
+            !onlineTested
+                ? I18n.T("还没测（马上会测一次，稍等填上来）")
+                : online.AnyRelay
+                    ? string.Join(" · ", online.Relays.Where(x => x.Ok).Select(x => x.Region + " " + x.Ip))
+                    : I18n.T("三个区域域名都解析不到（us-east / eu-central / ap-east .relay.menyoo.net）"),
+            I18n.T("房间号要靠中转站注册，域名解析不到就一定 Create Room Failed：游戏里把 Region 改成 Custom 填自己的地址，或点下面「联机自检」一键开本机 relay"));
+
+        Add(r, I18n.T("联机（Menyoo Online）"), !onlineTested || online.StunOk, I18n.T("UDP 出网（STUN）"),
+            !onlineTested ? I18n.T("还没测") : online.StunOk ? I18n.T("通 · 公网 ") + online.PublicEnd : I18n.T("拿不到公网地址"),
+            I18n.T("UDP 出不去时连自建 relay 也进不来；关掉杀毒 / 防火墙的 UDP 拦截，或者换一张网"));
+
+        Add(r, I18n.T("联机（Menyoo Online）"), online.RelayOn, I18n.T("本机 relay"),
+            online.RelayOn
+                ? I18n.F("27019 已开 · 别人填 {0}", online.End)
+                : online.RelayExe.Length > 0 ? I18n.T("没开（可以一键开）") : I18n.T("这一层没带 menyoo-relay.exe"),
+            I18n.T("点下面「联机自检」里的「开本机 relay」，把「局域网 IP:27019」发给队友，他 Region 选 Custom 填这个地址就能进"));
         // ══ 磁盘
         var installDrive = DriveOf(AppPaths.BaseDir);
         var gameDrive = hasGame ? DriveOf(gameDir) : "";

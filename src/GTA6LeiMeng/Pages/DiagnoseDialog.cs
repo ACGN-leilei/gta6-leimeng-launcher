@@ -11,7 +11,7 @@ public sealed class DiagnoseDialog : Form
     private readonly AppConfig _cfg;
     private readonly ReportBody _body;
     private readonly Panel _scroll;
-    private readonly UiButton _again, _copy, _close, _rt;
+    private readonly UiButton _again, _copy, _close, _rt, _net;
     private HealthCheck.Report _report;
     private string _state = "";
 
@@ -41,6 +41,10 @@ public sealed class DiagnoseDialog : Form
         _rt = new UiButton { Text = "运行库下载器", Style = UiButton.Kind.Primary, Height = 42, MinWidth = 130 };
         _rt.Click += (_, _) => OpenRuntimes();
         Controls.Add(_rt);
+        // v1.34.20：联机（Menyoo Online）单独一窗 —— 官方中转站、UDP 出网、本机 relay 都在这
+        _net = new UiButton { Text = "联机自检", Style = UiButton.Kind.Soft, Height = 42, MinWidth = 120 };
+        _net.Click += (_, _) => OpenOnline();
+        Controls.Add(_net);
         _again = new UiButton { Text = "重新检测", Style = UiButton.Kind.Ghost, Height = 42, MinWidth = 120 };
         _again.Click += (_, _) => { _report = HealthCheck.Run(_cfg); _body.Report = _report; _body.Build(); _state = ""; Invalidate(); KickChannels(); };
         _copy = new UiButton { Text = "复制报告", Style = UiButton.Kind.Ghost, Height = 42, MinWidth = 120 };
@@ -65,6 +69,7 @@ public sealed class DiagnoseDialog : Form
             _copy.SetBounds(_close.Left - 10 - 120, by, 120, 42);
             _again.SetBounds(_copy.Left - 10 - 120, by, 120, 42);
             _rt.SetBounds(_again.Left - 10 - 130, by, 130, 42);
+            _net.SetBounds(_rt.Left - 10 - 120, by, 120, 42);
         }
     }
 
@@ -73,6 +78,7 @@ public sealed class DiagnoseDialog : Form
     {
         System.Threading.Tasks.Task.Run(async () =>
         {
+            try { OnlineCheck.Preheat(_cfg); } catch { }   // v1.34.20：DNS / STUN 与通道探测并发跑
             try { await GitHubService.ProbeChannelsAsync(GitHubService.ProbeUrl, true); } catch { }
             try
             {
@@ -93,6 +99,19 @@ public sealed class DiagnoseDialog : Form
     private void OpenRuntimes()
     {
         using var dlg = new RuntimeDialog(_cfg, _cfg.BootChoice);
+        dlg.ShowDialog(this);
+        _report = HealthCheck.Run(_cfg);
+        _body.Report = _report;
+        _body.Build();
+        _body.Invalidate();
+        _state = "";
+        Invalidate();
+    }
+
+    /// <summary>v1.34.20：联机自检窗（玩家：游戏里创建房间失败）。关掉后重跑一遍体检。</summary>
+    private void OpenOnline()
+    {
+        using var dlg = new OnlineDialog(_cfg);
         dlg.ShowDialog(this);
         _report = HealthCheck.Run(_cfg);
         _body.Report = _report;
