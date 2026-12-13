@@ -28,6 +28,8 @@ public sealed class MainForm : Form
         Config = AppConfig.Load();
         AppPaths.EnsureDirs();
         ModManager.EnsureSampleLayout();
+        // v1.34.18：手柄 Y（切换人物）以前是 F，和奔跑 / 离开载具撞键 —— 老玩家的层键位在这里一次性换成 P
+        InputMap.MigrateLayerY(Config);
 
         Text = I18n.T("GTA6 蕾萌启动器");
         FormBorderStyle = FormBorderStyle.None;

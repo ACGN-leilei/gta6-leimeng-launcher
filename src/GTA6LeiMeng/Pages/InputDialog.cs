@@ -305,16 +305,61 @@ public sealed class InputDialog : Form
             }
             else
             {
-                foreach (var kv in _map.XboxMap)
+                // v1.34.18：这一列必须以层里的键位文件为准（bindings.ini / controls.txt 的「按钮 = 键」表）。
+                // 以前直接用内存里的 XboxMap，它是同步的中间态 —— 玩家把 Y 从 F 改成 P 之后界面还显示 F。
+                var path = InputMap.LayerPath(layer);
+                if (System.IO.File.Exists(path))
                 {
-                    if (string.IsNullOrWhiteSpace(kv.Value) || kv.Value == "未绑定") continue;
-                    var pad = ControlScheme.PadOfKey(kv.Key);
-                    if (pad.Length > 0) _layerPadKeys[pad] = kv.Value;
+                    foreach (var raw in System.IO.File.ReadAllLines(path))
+                    {
+                        var l = raw.Trim();
+                        if (l.Length == 0 || l[0] == '#' || l[0] == ';') continue;
+                        var eq = l.IndexOf('=');
+                        if (eq <= 0) continue;
+                        var pad = PadOfName(l.Substring(0, eq).Trim());
+                        var val = l.Substring(eq + 1).Trim();
+                        if (pad.Length > 0 && val.Length > 0) _layerPadKeys[pad] = val;
+                    }
                 }
+                if (_layerPadKeys.Count == 0)
+                    foreach (var kv in _map.XboxMap)
+                    {
+                        if (string.IsNullOrWhiteSpace(kv.Value) || kv.Value == "未绑定") continue;
+                        var pad = ControlScheme.PadOfKey(kv.Key);
+                        if (pad.Length > 0) _layerPadKeys[pad] = kv.Value;
+                    }
                 _layerTag = InputMap.LayerLabel(layer);
             }
         }
         catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("[按键] 读取层当前键失败：") + ex.Message); }
+        // v1.34.18 诊断：界面这一列到底取自哪份数据
+        Logger.Info("[keys] 当前层 " + layer + " · 层键 " + (_layerPadKeys.Count == 0 ? "(空)" : string.Join(", ", _layerPadKeys.Select(kv => kv.Key + "=" + kv.Value))) + " · XboxMap.Y=" + (_map.XboxMap.TryGetValue("xY", out var xy) ? xy : "(无)"));
+    }
+
+    /// <summary>v1.34.18：层键位文件里的按钮名（a / A / lb / menu / dpad_up …）→ 方案里的 pad 名。
+    /// 大小学不敏感；认不出来返回空串。</summary>
+    private static string PadOfName(string name)
+    {
+        switch (name.Trim().ToLowerInvariant())
+        {
+            case "a": return "A";
+            case "b": return "B";
+            case "x": return "X";
+            case "y": return "Y";
+            case "lb": return "LB";
+            case "rb": return "RB";
+            case "lt": return "LT";
+            case "rt": return "RT";
+            case "ls": return "LS";
+            case "rs": return "RS";
+            case "menu": case "start": return "Menu";
+            case "view": case "back": case "select": return "View";
+            case "dpad_up": case "dpadup": case "up": return "DpadUp";
+            case "dpad_down": case "dpaddown": case "dpaddn": case "down": return "DpadDown";
+            case "dpad_left": case "dpadleft": case "dpadlf": case "left": return "DpadLeft";
+            case "dpad_right": case "dpadright": case "dpadrt": case "right": return "DpadRight";
+            default: return "";
+        }
     }
 
     /// <summary>下拉菜单的暗色渲染（默认是系统浅色，压在暗背景上很扎眼）。</summary>

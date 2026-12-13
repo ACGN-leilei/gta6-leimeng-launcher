@@ -1,3 +1,8 @@
+★ v1.34.18 切换人物从 F 改成 P（老玩家键位自动迁移）
+  · 手柄 Y 以前是「Y = F, E」，F 撞在奔跑 / 离开载具上，所以按了切不了人物；默认改成 P，P 也补进了写回层用的键码表。
+  · 老配置一次性迁移：input.map.json 加 Rev 版本号，启动时把 Y 从 F 改 P，并改写层里 controls.ini 的 enter_vehicle（只改原值确实是 F 的，玩家自定义不动，改前留 .bak）。
+  · 按键设置窗「手柄按钮 · 当前层」一列改为直读层文件（bindings.ini / controls.txt），不再显示内存中间态 —— 改了键界面立刻跟着变。
+  · 实测：E:\Vodka\bindings.ini 由「Y = F, E」变成「Y = P, E」，界面整列显示层真值（Y = P, E）。
 ★ v1.34.17 默认安装目录跟着启动器走，不再指望 E 盘
   · 12 个默认目录（Vodka / LarpCity / Darner / Foxhound / ReVIctory / VIctory-NVIDIA）从写死的 E 盘改成 <启动器目录>\layers\<层名>，启动器装在哪层就装在哪。
   · 老配置第一次启动自动自愈：盘不在的目录换成 layers 路径并写回配置，游戏目录盘不在则提示重新识别；同一份配置只改一次。

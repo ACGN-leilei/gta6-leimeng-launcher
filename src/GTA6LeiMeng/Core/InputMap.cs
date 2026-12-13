@@ -100,7 +100,7 @@ public sealed class InputMap
     public static readonly string[] KeyCandidates =
     {
         "未绑定", "鼠标移动", "鼠标左键", "鼠标右键", "鼠标中键", "鼠标侧键1", "鼠标侧键2", "滚轮上", "滚轮下",
-        "W", "A", "S", "D", "Q", "E", "R", "F", "V", "T", "G", "X", "Y", "Z", "C",
+        "W", "A", "S", "D", "Q", "E", "R", "F", "V", "T", "G", "X", "Y", "Z", "C", "P",
         "1", "2", "3", "4", "5", "6",
         "LShift", "LCtrl", "LAlt", "Space", "Tab", "Enter", "Esc", "Backspace",
         "↑", "↓", "←", "→", "Home", "End", "PgUp", "PgDn",
@@ -124,6 +124,9 @@ public sealed class InputMap
     public bool InvertY { get; set; }
     public bool MouseLook { get; set; } = true;
 
+    /// <summary>v1.34.18：键位迁移版本号（1 = Y 键已从 F 换成 P）。</summary>
+    public int Rev { get; set; }
+
     private static readonly JsonSerializerOptions Opts = new()
     {
         WriteIndented = true,
@@ -143,7 +146,57 @@ public sealed class InputMap
         catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("读取 input.map.json 失败：") + ex.Message); }
         m ??= new InputMap();
         m.FillMissing();
+        if (m.Migrate()) m.Save();
         return m;
+    }
+
+    /// <summary>v1.34.18：Y 键（游戏里「切换人物」）以前默认绑 F，和奔跑 / 离开载具撞键；现在改 P。
+    /// 老配置里还是 F 的这里自动换过来，用户自己改成别的键就不动。</summary>
+    public bool Migrate()
+    {
+        if (Rev >= 1) return false;
+        Rev = 1;
+        bool changed = false;
+        if (XboxMap.TryGetValue("xY", out var xy) && string.Equals(xy, "F", StringComparison.OrdinalIgnoreCase))
+        { XboxMap["xY"] = "P"; changed = true; }
+        if (PsMap.TryGetValue("pTriangle", out var pt) && string.Equals(pt, "F", StringComparison.OrdinalIgnoreCase))
+        { PsMap["pTriangle"] = "P"; changed = true; }
+        return changed;
+    }
+
+    /// <summary>v1.34.18：把 larp 的 controls.ini 里 enter_vehicle（= 手柄 Y，「切换人物」）从 F 换成 P。
+    /// 只在当前值确实是 F 时改（玩家自己改过的键不动），改完备份 .bak；vodka 的 bindings.ini 下次启动按它重生成。</summary>
+    public static string? MigrateLayerY(AppConfig cfg)
+    {
+        try
+        {
+            var dir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
+            if (string.IsNullOrWhiteSpace(dir)) return null;
+            var path = System.IO.Path.Combine(dir, "controls.ini");
+            if (!System.IO.File.Exists(path)) return null;
+            var lines = System.IO.File.ReadAllLines(path);
+            bool changed = false;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var t = lines[i].Trim();
+                if (t.Length == 0 || t[0] == '#' || t[0] == ';') continue;
+                int eq = t.IndexOf('=');
+                if (eq <= 0) continue;
+                if (!t.Substring(0, eq).Trim().Equals("enter_vehicle", StringComparison.OrdinalIgnoreCase)) continue;
+                var v = t.Substring(eq + 1).Trim();
+                if (!v.Equals("F", StringComparison.OrdinalIgnoreCase)) return null;
+                lines[i] = t.Substring(0, eq).TrimEnd() + " = P";
+                changed = true;
+            }
+            if (!changed) return null;
+            try { System.IO.File.Copy(path, path + ".bak", true); } catch { }
+            System.IO.File.WriteAllLines(path, lines);
+            Logger.Info("[keys] 手柄 Y（切换人物）从 F 改成 P 已写回：" + path);
+            // 顺手按新值重生成 vodka 的 bindings.ini，界面上的「当前键」与游戏里立刻就是 P
+            try { VodkaKeys.SyncFromLarp(cfg); } catch (Exception ex) { Logger.Warn("[keys] 同步 vodka 键位失败：" + ex.Message); }
+            return path;
+        }
+        catch (Exception ex) { Logger.Warn("[keys] 改 Y 键失败：" + ex.Message); return null; }
     }
 
     public void Save()
@@ -185,7 +238,8 @@ public sealed class InputMap
 
         var xd = new Dictionary<string, string>
         {
-            ["xA"] = "Enter", ["xB"] = "Esc", ["xX"] = "R", ["xY"] = "F",
+            // v1.34.18：Y（游戏里是「切换人物」）原来默认绑 F，和奔跑 / 离开载具撞键，改成 P
+            ["xA"] = "Enter", ["xB"] = "Esc", ["xX"] = "R", ["xY"] = "P",
             ["xLB"] = "Q", ["xRB"] = "E", ["xLT"] = "鼠标右键", ["xRT"] = "鼠标左键",
             ["xLS"] = "LShift", ["xRS"] = "V", ["xStart"] = "Esc", ["xBack"] = "Tab",
             ["xDpadUp"] = "↑", ["xDpadDn"] = "↓", ["xDpadLf"] = "←", ["xDpadRt"] = "→",
@@ -196,7 +250,7 @@ public sealed class InputMap
 
         var pd = new Dictionary<string, string>
         {
-            ["pCross"] = "Enter", ["pCircle"] = "Esc", ["pSquare"] = "R", ["pTriangle"] = "F",
+            ["pCross"] = "Enter", ["pCircle"] = "Esc", ["pSquare"] = "R", ["pTriangle"] = "P",
             ["pL1"] = "Q", ["pR1"] = "E", ["pL2"] = "鼠标右键", ["pR2"] = "鼠标左键",
             ["pL3"] = "LShift", ["pR3"] = "V", ["pOptions"] = "Esc", ["pCreate"] = "Tab",
             ["pDpadUp"] = "↑", ["pDpadDn"] = "↓", ["pDpadLf"] = "←", ["pDpadRt"] = "→",
@@ -287,9 +341,11 @@ public sealed class InputMap
         ["Backspace"] = 0x08, ["Tab"] = 0x09, ["Enter"] = 0x0D, ["Esc"] = 0x1B, ["Space"] = 0x20,
         ["↑"] = 0x26, ["↓"] = 0x28, ["←"] = 0x25, ["→"] = 0x27,
         ["LShift"] = 0x10, ["LCtrl"] = 0x11, ["LAlt"] = 0x12,
+        // v1.34.18：字母补全 —— 原来缺 B I J K L M N O P U，写回层时这些键会变成 0x00（未绑定）
         ["Q"] = 0x51, ["W"] = 0x57, ["E"] = 0x45, ["R"] = 0x52, ["T"] = 0x54, ["Y"] = 0x59,
-        ["A"] = 0x41, ["S"] = 0x53, ["D"] = 0x44, ["F"] = 0x46, ["G"] = 0x47, ["H"] = 0x48,
-        ["X"] = 0x58, ["C"] = 0x43, ["V"] = 0x56, ["Z"] = 0x5A,
+        ["U"] = 0x55, ["I"] = 0x49, ["O"] = 0x4F, ["P"] = 0x50, ["A"] = 0x41, ["S"] = 0x53, ["D"] = 0x44,
+        ["F"] = 0x46, ["G"] = 0x47, ["H"] = 0x48, ["J"] = 0x4A, ["K"] = 0x4B, ["L"] = 0x4C,
+        ["X"] = 0x58, ["C"] = 0x43, ["V"] = 0x56, ["Z"] = 0x5A, ["B"] = 0x42, ["N"] = 0x4E, ["M"] = 0x4D,
         ["1"] = 0x31, ["2"] = 0x32, ["3"] = 0x33, ["4"] = 0x34, ["5"] = 0x35, ["6"] = 0x36,
         ["Home"] = 0x24, ["End"] = 0x23, ["PgUp"] = 0x21, ["PgDn"] = 0x22,
         ["鼠标左键"] = 0x01, ["鼠标右键"] = 0x02, ["鼠标中键"] = 0x04, ["鼠标移动"] = 0x00
@@ -422,7 +478,8 @@ public sealed class InputMap
         ("sprint", "SHIFT"), ("confirm", "ENTER"), ("jump", "SPACE"), ("reload", "R"),
         // v1.33.7-hotfix6：武器轮（切手雷的唯一入口）从 TAB 换到鼠标侧键 —— 按住侧键拨轮盘比 TAB+鼠标顺手，
         // 拇指就在鼠标上，选完松手即装备，之后按 G（虚拟 RB）连扔。
-        ("cancel", "BACKSPACE"), ("enter_vehicle", "F"), ("interact", "E"), ("weapon_wheel", "MOUSE4"),
+        // v1.34.18：enter_vehicle 就是手柄 Y（游戏里「切换人物」）的键，默认从 F 换成 P
+        ("cancel", "BACKSPACE"), ("enter_vehicle", "P"), ("interact", "E"), ("weapon_wheel", "MOUSE4"),
         ("cover", "Q"), ("crouch", "CTRL"), ("look_behind", "C"), ("view", "V"),
         ("menu", "ESC"), ("pause", "P"), ("map", "M"), ("aim_key", "Z"), ("shoot_key", "X"),
         ("dpad_up", "UP"), ("dpad_down", "P"), ("dpad_left", "LEFT"), ("dpad_right", "RIGHT"),
