@@ -42,7 +42,7 @@ public sealed class ContainerPage : PageBase
     private readonly List<TabDef> _tabs;
     private readonly List<UiButton> _tabButtons = new();
     private readonly Panel _body;
-    private readonly UiButton _check, _download, _history, _restore;
+    private readonly UiButton _check, _download, _history, _restore, _local;
     // v1.31.0：添加层 / 删除层 + 层表的工厂（加删层后按工厂重建页签）
     private readonly Func<TabDef[]> _factory;
     private readonly UiButton _addLayer, _delLayer, _restoreLayer, _pickDir;
@@ -88,8 +88,12 @@ public sealed class ContainerPage : PageBase
         _restore = new UiButton { Text = "还原上个版本", Style = UiButton.Kind.Ghost, IconKind = "undo", Height = 34, MinWidth = 104 };
         _restore.Click += (_, _) => RestorePrev();
         _restore.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) ShowRestore(); };
+        // v1.34.15（玩家 m39929）：下载一直失败时，玩家手里通常已经有包（浏览器下好的）——
+        // 加一个「用本地包」：扫本机 zip/exe，选一个直接装，完全不碰网络
+        _local = new UiButton { Text = "用本地包", Style = UiButton.Kind.Soft, IconKind = "box", Height = 34, MinWidth = 104 };
+        _local.Click += (_, _) => PickLocalPack();
         // v1.33.8：一行放五个按钮，内边距收窄，别把左边的层名/版本号挤掉（_pickDir 在下面才建，这里只放四个）
-        foreach (var b in new[] { _check, _download, _history, _restore }) Controls.Add(b);
+        foreach (var b in new[] { _check, _download, _history, _restore, _local }) Controls.Add(b);
 
         // v1.31.0：添加层 / 删除层（靠右，跟页签同一行）
         _addLayer = new UiButton { Text = "添加层", Style = UiButton.Kind.Ghost, IconKind = "download", Height = 34, MinWidth = 96 };
@@ -616,7 +620,7 @@ public sealed class ContainerPage : PageBase
         // v1.33.8（用户 m33677 第 1 条）：顺序跟模组管理器的工具卡完全一致 ——
         // 从左到右 安装位置｜检查更新｜立即更新｜历史版本｜还原上个版本（数组倒着喂，从右往左摆）
         int bx = Width - Pad - 16;
-        foreach (var b in new[] { _restore, _history, _download, _check, _pickDir })
+        foreach (var b in new[] { _restore, _history, _download, _check, _pickDir, _local })
         {
             b.SyncWidth();
             bx -= b.Width;
@@ -1329,6 +1333,19 @@ public sealed class ContainerPage : PageBase
         if (!ok)
         {
             Logger.Error($"{tab.Name} {kind}下载失败：{error}");
+            // v1.34.15（玩家 m39929）：玩家的包常常已经在自己硬盘上（浏览器下好没进启动器）——
+            // 失败第一件事是扫本机的 zip / exe，找到就用，比让他再开一次浏览器靠谱
+            string? local = null;
+            try { local = LocalPackDialog.Ask(this, tab.Name, tab.Repo, name); } catch { }
+            if (local != null)
+            {
+                dest = local;
+                ok = true;
+                Logger.Ok(I18n.F("{0} 用本机的包：{1}", tab.Name, local));
+            }
+        }
+        if (!ok)
+        {
             // v1.33.8：vodka 的官方包已经随 exe 内嵌 —— 停网时直接用内置包，别让玩家卡在「本地构建」
             if (tab.Name.Equals("vodka", StringComparison.OrdinalIgnoreCase) && TryInstallOffline(tab))
             {
@@ -1429,6 +1446,80 @@ public sealed class ContainerPage : PageBase
         _updateText = LeiMeng.Core.I18n.F("已用{0}覆盖 {1} 个文件 · {2}", (kind), (installed), (note));
         Invalidate();
         return true;
+    }
+
+    /// <summary>v1.34.15：手动点「用本地包」—— 扫本机、选一个、直接覆盖安装（不走网络）。</summary>
+    private void PickLocalPack()
+    {
+        var tab = Current;
+        if (tab == null) return;
+        string? picked;
+        try { picked = LocalPackDialog.Ask(this, tab.Name, tab.Repo, ""); }
+        catch (Exception ex) { Logger.Warn(I18n.T("找本机的包失败：") + ex.Message); return; }
+        if (picked == null) return;
+        _ = InstallFromLocalAsync(tab, picked);
+    }
+
+    /// <summary>v1.34.15：用玩家自己硬盘上的包覆盖安装（先备份当前版本，流程跟在线更新一致）。</summary>
+    private async Task InstallFromLocalAsync(TabDef tab, string file)
+    {
+        var dirPath = tab.InstallDir?.Invoke() ?? "";
+        if (dirPath.Length == 0)
+        {
+            MessageBoxOwned(I18n.F("这一层没有安装目录，没法覆盖安装：\n{0}", file), tab.Name,
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        long size = 0;
+        try { size = new FileInfo(file).Length; } catch { }
+        Logger.Info(I18n.F("[{0}] 用本机的包安装：{1}（{2}）", tab.Name, file, GitHubService.HumanSize(size)));
+
+        if (Directory.Exists(dirPath))
+        {
+            Host.SetStatus(I18n.F("{0} 更新前备份当前版本…", tab.Name));
+            var (bok, bdir, bmsg) = LayerBackup.Create(tab.Name, dirPath, VerText(tab),
+                tab.SettingsFiles?.Invoke() ?? Array.Empty<string>());
+            if (bok) { _lastBackup = bdir; Logger.Info($"[{tab.Name}] 更新前已备份：{bdir}（{bmsg}）"); }
+            else Logger.Warn("[{0}] ".Replace("{0}", tab.Name) + I18n.T("备份失败（照样装）:") + bmsg);
+        }
+
+        _progress = 0.05;
+        _updateText = I18n.F("用本机的包覆盖到 {0}…", dirPath);
+        _download.Text = I18n.T("安装中…");
+        _download.SyncWidth();
+        LayoutContent();
+        Invalidate();
+
+        var iv = new Progress<(int done, int total)>(p =>
+        {
+            var frac = p.total <= 0 ? 0 : (double)p.done / p.total;
+            _progress = 0.05 + frac * 0.95;
+            _updateText = I18n.F("覆盖安装 {0}/{1} 个文件 → {2}", p.done, p.total, dirPath);
+            Invalidate();
+        });
+        var destRel = tab.AssetDest?.Invoke(Path.GetFileName(file)) ?? "";
+        var (installed, note) = await Task.Run(() => InstallArchive(file, dirPath, iv, destRel));
+        if (installed <= 0)
+        {
+            _progress = -1;
+            _download.Text = "覆盖失败";
+            _download.SyncWidth();
+            Invalidate();
+            Logger.Error($"{tab.Name} 本机的包覆盖失败：{note}");
+            MessageBoxOwned(I18n.F("这个文件装不上：{0}\n\n{1}", Path.GetFileName(file), note),
+                tab.Name + I18n.T(" · 安装失败"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        _installed = installed;
+        _progress = 1;
+        _updateText = I18n.F("已用本机的包覆盖 {0} 个文件 · {1}", installed, note);
+        _download.Text = "已安装";
+        _download.SyncWidth();
+        LayoutContent();
+        Invalidate();
+        Logger.Ok(_updateText);
+        Host.SetStatus(_updateText);
     }
 
     /// <summary>
