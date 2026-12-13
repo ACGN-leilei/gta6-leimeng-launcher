@@ -1,4 +1,4 @@
-﻿# GTA6 蕾萌启动器 v1.34.8（含 v1.33.8 起的全部批次）
+﻿# GTA6 蕾萌启动器 v1.34.9（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -555,14 +555,59 @@ Vodka 没能启动：
 配置文件里的 `VodkaHome` 同时被写回 `E:\Vodka`，play.log 当场重建，游戏正常进到编译管线界面。
 
 五个判定用例（tools-tmp/t818）：数据目录在别的不存在的盘 → 跟安装目录；数据目录正常 → 不动；换安装位置时数据目录的盘不在 → 一并搬；数据目录与安装目录的盘都不在 → 落到 `layers\Vodka`；层装在盘根 `D:\` → 拼出 `D:\data`，没有多余反斜杠。
+## 第二十七批：诊断加运行库环境检测 + 运行库下载器（版本 1.34.9 · 用户 m38729）
+
+需求：启动页的诊断要加运行库环境检测，清单与 Vodka 启动器的「运行库」页一致；再配一个对应的软件工具下载器和安装目录，下载器沿用蕾萌启动器自己的下载通道。
+
+### 体检里新增「运行库环境」组
+
+9 项，与 Vodka 启动器「运行库」页一一对应：
+
+| 名称 | 角色 | 目标目录 |
+| --- | --- | --- |
+| Direct3D 12 Agility SDK 1.620.2 | D3D12 核心组件 | D3D12\ |
+| SDL3 3.4.20 | 窗口与输入 | 层根目录 |
+| NVIDIA DLSS 310.9.16 | RTX 超分辨率 | dlss\ |
+| NVIDIA DLSS Ray Reconstruction 310.9.16 | RTX 光线重建 | dlss\ |
+| DLSS INT8 Accelerator 0.4.3-bugfix2 | RTX 20/30 INT8 加速 | dlss-int8\ |
+| AMD FidelityFX 2.4.0 | 通用 FSR | fsr\ |
+| Intel XeSS 3.0.2 | Intel XeSS SR + FG | xess\ |
+| NVIDIA Streamline 2.14.16 | DLSS 帧生成 + Reflex | streamline\ |
+| Universal MFG-Unlocker 1.7.3 | RTX 20/30/40 DLSS FG 解锁器 | mfg\ |
+
+检测方式：看当前启动层目录里对应位置的文件在不在（D3D12Core.dll / SDL3.dll / nvngx_dlss.dll / nvngx_dlssd.dll / dlssg_sm86.dll / amd_fidelityfx_*.dll / libxess*.dll / sl.*.dll / MFGUnlocker*.dll），在就再读一次文件版本号写进报告，不在就给出「缺这一项」。
+
+体检入口没变：启动游戏吧 → 诊断。
+
+### 运行库下载器
+
+诊断窗底部新增「运行库下载器」按钮。窗口顶部可切层（Vodka / LarpCity / Darner / Foxhound / ReVictory），列表分「为你的显卡推荐」（前 3 项）与「其他下载」（后 6 项），每行给出名称、版本、角色、目标目录、当前状态（在就显示读到的文件名与版本，不在就「缺这一项」），右侧两个按钮：下载安装 / 重装、文件夹（打开该项目的目标目录）。
+
+底部按钮：补齐推荐项、全部下载、重新检测、打开目录、关闭。装完或关闭后体检会自动重跑，报告数字跟着变。
+
+下载与安装：
+
+- 走启动器同一套通道（直连 8 秒打底 + 镜像并发实测排序 + 10 分钟缓存），慢链路也走镜像续传。
+- 包下载到 updates\runtimes 复用，同一个包第二次装不用再下（d3d12 的 nupkg 35 MB、SDL3 的 zip 1.1 MB 都会留在那里）。
+- zip / nupkg（本质也是 zip）解开后按文件名挑出该项目需要的文件，按各自的目标子目录落进层目录；DLSS、DLSS RR、AMD FidelityFX 三项是 raw 目录型（源地址是一串文件的目录），逐文件取。
+- INT8 / XeSS / Streamline / MFG 四项带官方 SHA-256，取到的包先校验再解压。
+
+### 实测
+
+- 本机 E:\Vodka 已经装齐这 9 项，改造前体检是「23 项通过 · 9 项要注意」，改造后是「32 项通过 · 1 项要注意」，下载器头部显示「Vodka 已就位 9/9 · 装到 E:\Vodka」。
+- 下载链路单独跑过：Direct3D 12 Agility SDK 1.7 秒装好 6 个文件共 29.0 MB，读回 D3D12Core.dll · 1.620.2.0.20261106.5；SDL3 11.2 秒装好 1 个文件，读回 SDL3.dll · 3, 4, 20, 0。
+
+### 一个自己挖的坑
+
+第一版检测只认出 SDL3 一项。原因是目标目录已经带了子目录（dlss\、xess\ 这些），检测路径又按「子目录 + 文件名」拼了一次，最后找的是 E:\Vodka\dlss\dlss\nvngx_dlss.dll。改成相对目标目录的文件名之后就 9/9 了 —— 顺带说明「文件在不在」这类判定，路径只能拼一次。
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.8-win-x64-standalone-single.exe | 100.9 MB | 105,844,961 | 25331c3714858169464b93a645e209c73cbb338a9034a68c9e330c8966311832 |
-| GTA6LeiMengLauncher-v1.34.8-win-x64-standalone.zip | 99.2 MB | 104,011,948 | 9c5441018f5a131c2d64a37ac4113e62786929bc72a9741934e80c8ba36f195d |
-| GTA6LeiMengLauncher-v1.34.8-win-x64-fx.zip | 38.3 MB | 40,133,646 | 648154b63c2c41fc8c956d1d5a0767eafed48fcb3474820532a13acd22aea47b |
-| GTA6LeiMengLauncher-v1.34.8-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.9-win-x64-standalone-single.exe | 101.0 MB | 105,856,514 | a5e01a4e24f20b57351d28a5680368f5880b8d4836f571120ce7cd4b23d2876a |
+| GTA6LeiMengLauncher-v1.34.9-win-x64-standalone.zip | 99.2 MB | 104,023,739 | 0d0ac353ccc5a2adf512ac8b9c5ac0c3291f7e6e32d709ee86c5bdb3a8003f48 |
+| GTA6LeiMengLauncher-v1.34.9-win-x64-fx.zip | 38.3 MB | 40,143,090 | 11053354ae1fcc97f25608ed8e4a2f9c2ee663eaa70ab4c5eb9092110ef763e5 |
+| GTA6LeiMengLauncher-v1.34.9-SHA256SUMS.txt | 350 B | 350 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

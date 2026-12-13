@@ -162,6 +162,29 @@ public static class HealthCheck
             "TdrDelay = " + tdrDelay + I18n.T(" 秒 · TdrDdiDelay = ") + tdrDdi + I18n.T(" 秒"),
             I18n.T("启动游戏时启动器会自动提到 120 秒；一直是 2 秒说明提权被拒绝过"));
 
+        // ══ 运行库环境（v1.34.9 用户 m38729：清单与 Vodka 启动器的「运行库」页一致，逐项看当前层里装没装）
+        var layerKey = (cfg.BootChoice ?? "vodka").ToLowerInvariant();
+        var layerName = AutoBoot.Label(layerKey);
+        var layerDir = Runtimes.LayerDir(cfg, layerKey);
+        if (layerDir.Length == 0 || !Directory.Exists(layerDir))
+        {
+            Add(r, I18n.T("运行库环境"), false, I18n.F("{0} 的运行库", layerName),
+                I18n.T("这一层还没装（没有程序目录）"),
+                I18n.T("先在「开源兼容层」里把这一层装好，再回来看运行库"));
+        }
+        else
+        {
+            foreach (var rt in Runtimes.All)
+            {
+                var rtDir = Runtimes.DirOf(cfg, layerKey, rt);
+                var (rtOk, rtDetail) = Runtimes.Check(rtDir, rt);
+                Add(r, I18n.T("运行库环境"), rtOk, rt.Title,
+                    rtOk ? rtDetail : I18n.F("缺 · 该目录下没有 {0}", rt.DirText),
+                    I18n.T("点「运行库下载器」一键装；也可以用 Vodka 启动器「运行库」页的「导入」"));
+            }
+            Add(r, I18n.T("运行库环境"), true, I18n.T("目标目录"), layerDir, "");
+        }
+
         // ══ 磁盘
         var installDrive = DriveOf(AppPaths.BaseDir);
         var gameDrive = hasGame ? DriveOf(gameDir) : "";

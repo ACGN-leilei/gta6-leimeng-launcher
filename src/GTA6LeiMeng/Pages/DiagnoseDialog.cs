@@ -11,7 +11,7 @@ public sealed class DiagnoseDialog : Form
     private readonly AppConfig _cfg;
     private readonly ReportBody _body;
     private readonly Panel _scroll;
-    private readonly UiButton _again, _copy, _close;
+    private readonly UiButton _again, _copy, _close, _rt;
     private HealthCheck.Report _report;
     private string _state = "";
 
@@ -38,6 +38,9 @@ public sealed class DiagnoseDialog : Form
         _scroll.Controls.Add(_body);
         Controls.Add(_scroll);
 
+        _rt = new UiButton { Text = "运行库下载器", Style = UiButton.Kind.Primary, Height = 42, MinWidth = 130 };
+        _rt.Click += (_, _) => OpenRuntimes();
+        Controls.Add(_rt);
         _again = new UiButton { Text = "重新检测", Style = UiButton.Kind.Ghost, Height = 42, MinWidth = 120 };
         _again.Click += (_, _) => { _report = HealthCheck.Run(_cfg); _body.Report = _report; _body.Build(); _state = ""; Invalidate(); KickChannels(); };
         _copy = new UiButton { Text = "复制报告", Style = UiButton.Kind.Ghost, Height = 42, MinWidth = 120 };
@@ -61,6 +64,7 @@ public sealed class DiagnoseDialog : Form
             _close.SetBounds(Width - 24 - 110, by, 110, 42);
             _copy.SetBounds(_close.Left - 10 - 120, by, 120, 42);
             _again.SetBounds(_copy.Left - 10 - 120, by, 120, 42);
+            _rt.SetBounds(_again.Left - 10 - 130, by, 130, 42);
         }
     }
 
@@ -83,6 +87,19 @@ public sealed class DiagnoseDialog : Form
             }
             catch { }
         });
+    }
+
+    /// <summary>v1.34.9（用户 m38729）：从体检直接进运行库下载器；关掉后重跑一遍，缺的那几项应该就变绿了。</summary>
+    private void OpenRuntimes()
+    {
+        using var dlg = new RuntimeDialog(_cfg, _cfg.BootChoice);
+        dlg.ShowDialog(this);
+        _report = HealthCheck.Run(_cfg);
+        _body.Report = _report;
+        _body.Build();
+        _body.Invalidate();
+        _state = "";
+        Invalidate();
     }
 
     private void CopyReport()

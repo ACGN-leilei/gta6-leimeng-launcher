@@ -1,3 +1,7 @@
+★ v1.34.9 运行库环境检测与下载器
+  · 启动游戏吧 → 诊断，新增「运行库环境」一组，清单与 Vodka 启动器的运行库页一致（D3D12 Agility SDK / SDL3 / DLSS / DLSS RR / DLSS INT8 / FidelityFX / XeSS / Streamline / MFG-Unlocker 共 9 项），逐项看当前层目录里有没有、版本多少。
+  · 诊断窗底部新增「运行库下载器」：选层后每项可单独下载安装或重装，也可以一键补齐推荐项或全部下载；装到该层的对应子目录（D3D12\、dlss\、xess\ 等），带 SHA-256 的四项会先校验再解压。
+  · 下载走启动器自己的通道（直连 8 秒 + 镜像实测排序），包缓存在 updates\runtimes，同一个包第二次装不再重复下载。
 ★ v1.34.8 兼容层换安装目录后启动失败（本次修复）
   · 现象：在「开源兼容层 → 安装位置」把层改到别的盘后，点启动报「Could not find a part of the path 'E:\Vodka\logs\play.log'」。
   · 原因：安装位置只改了程序目录，数据目录（data\ cache\ logs\）还指着原来那块盘。
