@@ -3,8 +3,10 @@ using LeiMeng.Core;
 
 namespace LeiMeng.Pages;
 
-/// <summary>v1.14.0：键位同步 —— 把「编辑按键」里那套键鼠映射在三层（Foxhound / Darner / ReVIctory）之间读进来、写回去。
-/// 三层的键位文件格式各不一样：Foxhound 与 ReVIctory 是 victory 的「name VK 00」，Darner 是「按钮 = 键1, 键2」。</summary>
+/// <summary>v1.14.0：键位同步 —— 把「编辑按键」里那套键鼠映射在各兼容层之间读进来、写回去。
+/// v1.34.23：每层的键位文件互相独立 —— 读 / 写只碰这一层自己的文件，不跨层同步。
+/// 各层格式不同：Foxhound 与 ReVIctory 是 victory 的「name VK 00」，Darner 是「按钮 = 键1, 键2」，
+/// Vodka 是「PascalCase 按钮 = 键」，larp 是「语义动作 = 键」。</summary>
 public sealed class KeySyncDialog : Form
 {
     private readonly InputMap _map;
@@ -17,11 +19,11 @@ public sealed class KeySyncDialog : Form
 
     private static readonly string[] LayerHints =
     {
-        "写回 %LOCALAPPDATA%\\foxhound\\controls.txt —— Foxhound 层启动时读它",
-        "写回 Darner 数据目录的 bindings.ini（Darner 用 Mouse1 / Mouse2 这套叫法）",
-        "写回 %LOCALAPPDATA%\\revictory\\controls.txt —— ReVIctory 层启动时读它",
-        "写回 larp 自己的 controls.ini（名字 = 键，例如 jump = SPACE）—— larp 层启动时读它",
-        "vodka 读写 E:\\Vodka\\bindings.ini（虚拟手柄按钮 → 键）—— 永远从 larp 的 controls.ini 换算，以 larp 为准"
+        "读写 E:\\Vodka\\bindings.ini（虚拟手柄按钮 → 键）—— 独立配置，不从 larp 换算",
+        "读写 E:\\Larp\\controls.ini（语义动作 = 键，例如 jump = SPACE）—— 独立配置",
+        "读写 %LOCALAPPDATA%\\foxhound\\controls.txt —— 独立配置",
+        "读写 Darner 数据目录的 bindings.ini（Darner 用 Mouse1 / Mouse2 这套叫法）—— 独立配置",
+        "读写 %LOCALAPPDATA%\\revictory\\controls.txt —— 独立配置"
     };
 
     public KeySyncDialog(InputMap map, MainForm host)
@@ -49,6 +51,7 @@ public sealed class KeySyncDialog : Form
 
         InputMap.DarnerHome = host.Config.DarnerHome;
         InputMap.LarpDir = string.IsNullOrWhiteSpace(host.Config.LarpDir) ? host.Config.LarpHome : host.Config.LarpDir;
+        InputMap.VodkaDir = string.IsNullOrWhiteSpace(host.Config.VodkaDir) ? host.Config.VodkaHome : host.Config.VodkaDir;
         LayoutAll();
     }
 
@@ -64,11 +67,12 @@ public sealed class KeySyncDialog : Form
     {
         var (ok, msg) = layer switch
         {
-            0 => reading ? _map.ImportFoxhound() : _map.ExportFoxhound(),
-            1 => reading ? _map.ImportDarner() : _map.ExportDarner(),
-            2 => reading ? _map.ImportRevictory() : _map.ExportRevictory(),
-            4 => reading ? VodkaKeys.ReadBack(_host.Config) : VodkaKeys.SyncFromLarp(_host.Config),
-            _ => reading ? _map.ImportLarp() : _map.ExportLarp()
+            0 => reading ? _map.ImportXboxFromLayerName("vodka") : VodkaKeys.Export(InputMap.VodkaBindingsPath, _map.XboxMap),
+            1 => reading ? _map.ImportLarp() : _map.ExportLarp(),
+            2 => reading ? _map.ImportFoxhound() : _map.ExportFoxhound(),
+            3 => reading ? _map.ImportDarner() : _map.ExportDarner(),
+            4 => reading ? _map.ImportRevictory() : _map.ExportRevictory(),
+            _ => (false, "")
         };
         if (ok) Logger.Ok(msg); else Logger.Error(msg);
         _host.SetStatus(msg);

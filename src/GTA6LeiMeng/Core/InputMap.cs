@@ -172,6 +172,10 @@ public sealed class InputMap
     {
         try
         {
+            // v1.34.23：vodka 的键位独立成自己的 bindings.ini，不再从 larp 换算。
+            // 这里只做一次性的 native 槽避让（有 Marker 就不动），让 B=Ctrl 这类虚拟按钮槽真的收得到键。
+            try { VodkaKeys.EnsureNativeFree(VodkaKeys.BindingsPath(cfg)); }
+            catch (Exception ex) { Logger.Warn("[keys] 处理 vodka native 槽失败：" + ex.Message); }
             var dir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
             if (string.IsNullOrWhiteSpace(dir)) return null;
             var path = System.IO.Path.Combine(dir, "controls.ini");
@@ -213,7 +217,6 @@ public sealed class InputMap
             try { System.IO.File.Copy(path, path + ".bak", true); } catch { }
             System.IO.File.WriteAllLines(path, lines);
             foreach (var n in notes) Logger.Info("[keys] " + n + " 已写回：" + path);
-            try { VodkaKeys.SyncFromLarp(cfg); } catch (Exception ex) { Logger.Warn("[keys] 同步 vodka 键位失败：" + ex.Message); }
             return path;
         }
         catch (Exception ex) { Logger.Warn("[keys] 改层键位失败：" + ex.Message); return null; }
@@ -464,8 +467,8 @@ public sealed class InputMap
 
     public static string LarpControlsPath => Path.Combine(LarpDir, "controls.ini");
 
-    // v1.33.12：vodka 的按键文件 —— 与 larp 不同构（PascalCase 虚拟手柄按钮 → 键/鼠标），
-    // 由 Core/VodkaKeys.cs 从 larp 的 controls.ini 生成，以 larp 为准。
+    // v1.34.23：vodka 的按键文件 —— 与 larp 不同构（PascalCase 虚拟手柄按钮 → 键/鼠标），
+    // 由 Core/VodkaKeys.cs 独立读写，不和 larp controls.ini 互相覆盖。
     public static string VodkaDir { get; set; } = AppPaths.FallbackDir(@"E:\Vodka", "Vodka");
     public static string VodkaBindingsPath => Path.Combine(VodkaDir, "bindings.ini");
 
@@ -892,6 +895,12 @@ public sealed class InputMap
     {
         // larp 没有手柄按钮表：它的 controls.ini 是「语义动作 = 键」的键鼠映射，走 ImportLarp
         if (layer == "larp") return (false, "larp 层读的是 controls.ini 的键鼠映射，请用「从 larp 读」那一项");
+        if (layer == "vodka")
+        {
+            var (vok, vmsg) = VodkaKeys.Import(VodkaBindingsPath, XboxMap);
+            if (vok) Save();
+            return (vok, vmsg);
+        }
         try
         {
             int n = 0;
@@ -930,49 +939,19 @@ public sealed class InputMap
         catch (Exception ex) { return (false, "读取失败：" + ex.Message); }
     }
 
-    /// <summary>v1.33.12：larp 是键位主档 —— 写完 controls.ini 顺手换算进 vodka 的 bindings.ini，
-    /// 这样点一次「写回游戏」两个层都对齐（vodka 页与启动流程里也会各自再同步一次，重复执行等价）。</summary>
-    private (bool ok, string message) ExportLarpAndVodka(AppConfig cfg)
+    /// <summary>v1.34.23：把手柄映射写回「指定的那一个层」，不碰别的层 —— 每层键位各自独立，
+    /// 改 Vodka 就只写 Vodka 的 bindings.ini，改 larp 就只写 larp 的 controls.ini。</summary>
+    public (bool ok, string message) ExportXboxToLayer(AppConfig cfg, string? layer = null)
     {
-        var main = ExportLarp();
-        if (!main.ok) return main;
-        try
+        layer ??= LayerOf(cfg);
+        return layer switch
         {
-            var (vok, vmsg) = VodkaKeys.SyncFromLarp(cfg);
-            return (true, vok ? main.message + " · vodka 键位已同步" : main.message + " · vodka 键位未同步：" + vmsg);
-        }
-        catch (Exception ex) { return (true, main.message + " · vodka 键位未同步：" + ex.Message); }
-    }
-
-    /// <summary>v1.19.0：把手柄映射写回「当前生效的层」，并顺手镜像到另外两层
-    /// （切启动方式之后键位不会丢）。</summary>
-    public (bool ok, string message) ExportXboxToLayer(AppConfig cfg)
-    {
-        var layer = LayerOf(cfg);
-        var main = layer switch
-        {
-            // v1.33.2-hotfix：larp 层原来落到 default 去写 Darner 的 bindings.ini —— 启动方式选 larp 时
-            // 点「写回游戏」改的是别的层的文件，游戏里自然一点变化都没有。
-            "larp" => ExportLarpAndVodka(cfg),
+            "vodka" => VodkaKeys.Export(VodkaKeys.BindingsPath(cfg), XboxMap),
+            "larp" => ExportLarp(),
             "foxhound" => ExportXboxToVictoryControls(FoxhoundControlsPath, "Foxhound"),
             "revictory" => ExportXboxToVictoryControls(RevictoryControlsPath, "ReVIctory"),
             _ => ExportXboxToDarner(),
         };
-        if (!main.ok) return main;
-        var extra = new List<string>();
-        foreach (var other in new[] { "darner", "foxhound", "revictory" })
-        {
-            if (other == layer) continue;
-            var r = other switch
-            {
-                "foxhound" => ExportXboxToVictoryControls(FoxhoundControlsPath, "Foxhound"),
-                "revictory" => ExportXboxToVictoryControls(RevictoryControlsPath, "ReVIctory"),
-                _ => ExportXboxToDarner(),
-            };
-            if (r.ok) extra.Add(LayerLabel(other));
-        }
-        var msg = main.message + (extra.Count > 0 ? " · 已同步 " + string.Join(" / ", extra) : "");
-        return (true, msg);
     }
 
     /// <summary>Darner bindings.ini：只换第一个键，后面原有的键保留（A = Shift, Enter 不会把 Enter 抹掉）。</summary>

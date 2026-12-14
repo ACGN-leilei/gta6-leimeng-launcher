@@ -6,7 +6,7 @@ namespace LeiMeng.Pages;
 /// <summary>v1.33.12：Vodka 层（skuza-oss/vodka —— Larp 的 skuza 分支，自带 Tauri 启动器与 9 项运行时校验）。
 /// v1.33.8：按用户 m33056 第 7 条，页内只留「启动 Vodka / 启动器窗口 / 保存参数 / 程序目录 / 数据目录」，
 /// 中间那个来路不明的开关、PC 设置 / 运行时 / 启动器设置 / 同步按键 / 打开 bindings.ini 全部删掉；
-/// 键位在打开页面时静默同步一次，不再单独给按钮。</summary>
+/// v1.34.23：键位按层独立（E:\Vodka\bindings.ini 自己管自己），打开页面不再改写键位文件。</summary>
 public sealed class VodkaPage : PageBase
 {
     private readonly UiTextBox _preview, _status;
@@ -15,7 +15,7 @@ public sealed class VodkaPage : PageBase
     public VodkaPage(MainForm host) : base(host)
     {
         Title = "Vodka";
-        Subtitle = "Larp 的 skuza 分支 · run --execute · 键位直接复用 Larp（bindings.ini 由 controls.ini 生成）";
+        Subtitle = "Larp 的 skuza 分支 · run --execute · 键位独立（E:\\Vodka\\bindings.ini）";
 
         _preview = new UiTextBox { Height = 44 };
         _preview.Inner.ReadOnly = true;
@@ -151,18 +151,13 @@ public sealed class VodkaPage : PageBase
         Host.SetStatus(msg);
     }
 
-    /// <summary>键位以 Larp 为准：先刷 Larp 的 controls.ini，再换算进 Vodka 的 bindings.ini（打开页面时静默做一次）。</summary>
+    /// <summary>v1.34.23：键位按层独立 —— 打开页面只把路径同步过来，不改写任何键位文件。</summary>
     private void SyncKeys()
     {
         var cfg = Host.Config;
         InputMap.LarpDir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
         InputMap.VodkaDir = string.IsNullOrWhiteSpace(cfg.VodkaDir) ? cfg.VodkaHome : cfg.VodkaDir;
-        var (cok, cmsg) = InputMap.EnsureLarpControls(InputMap.LarpDir);
-        if (!cok) Logger.Warn("[Vodka] " + cmsg);
-        try { InputMap.Load().ExportLarp(); } catch (Exception ex) { Logger.Warn("[Vodka] 写 Larp 键位失败：" + ex.Message); }
-
-        var (ok, msg) = VodkaKeys.SyncFromLarp(cfg);
-        if (ok) Logger.Ok(msg); else Logger.Warn(msg);
+        Logger.Info("[Vodka] 键位按层独立：vodka 读 bindings.ini，larp 读 controls.ini（打开页面不改写）");
     }
 
     private void Launch()

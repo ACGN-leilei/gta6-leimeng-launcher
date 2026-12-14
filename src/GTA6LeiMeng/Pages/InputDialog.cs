@@ -32,6 +32,7 @@ public sealed class InputDialog : Form
     // 现在只留「读取兼容层方案」（指定从哪层读）和「恢复默认」。
     private readonly UiButton _reset, _save, _export, _import, _close, _readLayer;
     private readonly string? _preferLayer;   // v1.28.5：从层页打开时锁定的层
+    private string _editLayer = "";          // v1.34.23：当前正在编辑的兼容层（各层键位互相独立，读 / 存只碰这一层）
     private int _pending;              // v1.20.0：还没写进游戏层的改键条数
     // v1.28.10：当前兼容层里的实际键（手柄显示名 → 键名），手柄一览那一列显示它
     private readonly Dictionary<string, string> _layerPadKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -71,7 +72,8 @@ public sealed class InputDialog : Form
         _close.FitToText = false;
         _close.Font = Theme.Font(13f, true);
 
-        Logger.Info(LeiMeng.Core.I18n.T("[按键] 按键设置已打开 · ") + _schemes.Count + LeiMeng.Core.I18n.T(" 套方案 · 当前 ") + _cur.Name + LeiMeng.Core.I18n.T(" · 直接按键录入，改完点保存"));
+        _editLayer = _preferLayer ?? InputMap.LayerOf(_host.Config);
+        Logger.Info(LeiMeng.Core.I18n.T("[按键] 按键设置已打开 · ") + _schemes.Count + LeiMeng.Core.I18n.T(" 套方案 · 当前 ") + _cur.Name + " · 编辑层 " + InputMap.LayerLabel(_editLayer));
         if (_preferLayer != null) ReadFromLayer(_preferLayer, true);   // v1.28.5：从层页打开就认那一层
         else SyncFromLayer(true);      // v1.19.0：打开就先按当前层对齐，界面显示 = 游戏实际
         LayoutButtons();
@@ -153,62 +155,11 @@ public sealed class InputDialog : Form
 
     // ---------------- 操作 ----------------
 
-    /// <summary>v1.19.0：从「当前启动方式对应的层」读键位（Darner → bindings.ini，
-    /// Foxhound → controls.txt，ReVIctory → controls.txt），读到的值直接套进 8 套方案。</summary>
+    /// <summary>v1.19.0 / v1.34.23：打开对话框按「当前编辑层」读键位文件（每层的文件是这一层的唯一真值），
+    /// 读到的手柄表套进 8 套方案。各层互相独立 —— 读哪层只动哪层，不再拿本地值去压层文件。</summary>
     private void SyncFromLayer(bool silent, bool force = false)
     {
-        var cfg = _host.Config;
-        InputMap.DarnerHome = cfg.DarnerHome;      // 键位文件跟着配置里的数据目录走
-        var layer = InputMap.LayerOf(cfg);
-        var (ok, msg) = _map.ImportXboxFromLayer(cfg);
-        int n = 0;
-        int diff = 0;
-        string tail = "";
-        if (ok)
-        {
-            // v1.22.0：打开对话框不再无条件用层里的值覆盖本地 —— 本地改过的键（比如把蹲下改成 Ctrl）
-            // 会被层里旧的 stock 值顶掉，看起来就像「改了没生效 / 绑错成 E」。本地和层不一致时以本地为准，
-            // 差异记成待写入，点「保存」写回层；只有点「读取游戏内方案」才强制用层里的值覆盖本地。
-            if (!force)
-            {
-                var local = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var s in _schemes)
-                    foreach (var a in s.All)
-                    {
-                        var key = ControlScheme.KeyOfPad(a.Xbox);
-                        if (key.Length == 0 || a.Keys.Count == 0 || local.ContainsKey(key)) continue;
-                        local[key] = a.Keys[0];
-                    }
-                foreach (var kv in local)
-                {
-                    string cur = _map.XboxMap.TryGetValue(kv.Key, out var v) ? v : "";
-                    if (!string.Equals(cur, kv.Value, StringComparison.OrdinalIgnoreCase)) diff++;
-                }
-                if (diff > 0)
-                {
-                    SyncSchemeToMap();   // 以本地为准
-                    _pending = Math.Max(_pending, diff);
-                    RefreshSaveButton();
-                }
-            }
-            if (diff == 0)
-            {
-                foreach (var s in _schemes) n += s.SyncFromXboxMap(_map);
-                ControlScheme.SaveAll(_schemes);
-                tail = n > 0 ? " · 同步了 " + n + " 处键位" : " · 与游戏一致";
-            }
-            else tail = " · 本地有 " + diff + " 处键位和层里不同（以本地为准，点「保存」写回层）";
-        }
-        _hint = ok
-            ? "当前层 " + InputMap.LayerLabel(layer) + " · " + msg + tail
-            : "当前层 " + InputMap.LayerLabel(layer) + " · " + msg;
-        if (!silent)
-        {
-            Logger.Write((ok ? "✓ " : "× ") + _hint);
-            _host.SetStatus(_hint);
-        }
-        LoadLayerPadKeys(layer);
-        Invalidate();
+        ReadFromLayer(_editLayer, silent);
     }
 
     /// <summary>v1.28.11：「读取游戏内方案」= 按当前层读它的原生键位文件。
@@ -216,8 +167,7 @@ public sealed class InputDialog : Form
     /// 于是点这个按钮什么都没发生 —— 现在统一走 ReadFromLayer 的分发，四层都能读。</summary>
     private void ReadFromGame()
     {
-        var layer = _preferLayer ?? InputMap.LayerOf(_host.Config);
-        ReadFromLayer(layer, false);
+        ReadFromLayer(_editLayer, false);
     }
 
     /// <summary>v1.28.5：「读取兼容层方案」的下拉 —— 四层各读各的键位文件，
@@ -232,15 +182,18 @@ public sealed class InputDialog : Form
             ShowImageMargin = false,
             Renderer = new ToolStripProfessionalRenderer(new DarkMenu()),
         };
+        // v1.34.23：每一项都是「把这一层当成当前编辑层」—— 读它的键位文件，之后「保存」也只写回这一层
+        menu.Items.Add(new ToolStripMenuItem("选择要编辑的兼容层（各层键位互不影响）") { Enabled = false, ForeColor = Theme.Mute });
         foreach (var (key, label) in new[]
         {
-            ("larp", "从 larp 读（controls.ini · 键鼠）"),
-            ("darner", "从 Darner 读（bindings.ini · 手柄）"),
-            ("foxhound", "从 Foxhound 读（controls.txt · 手柄）"),
-            ("revictory", "从 ReVIctory 读（controls.txt · 手柄）"),
+            ("vodka", "Vodka（bindings.ini · 手柄按钮）"),
+            ("larp", "larp（controls.ini · 键鼠）"),
+            ("darner", "Darner（bindings.ini · 手柄按钮）"),
+            ("foxhound", "Foxhound（controls.txt · 手柄按钮）"),
+            ("revictory", "ReVIctory（controls.txt · 手柄按钮）"),
         })
         {
-            var it = new ToolStripMenuItem(label) { ForeColor = Theme.Text };
+            var it = new ToolStripMenuItem(label) { ForeColor = Theme.Text, Checked = string.Equals(key, _editLayer, StringComparison.OrdinalIgnoreCase) };
             var k = key;
             it.Click += (_, _) => ReadFromLayer(k, false);
             menu.Items.Add(it);
@@ -255,18 +208,21 @@ public sealed class InputDialog : Form
         var cfg = _host.Config;
         InputMap.DarnerHome = cfg.DarnerHome;
         InputMap.LarpDir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
+        InputMap.VodkaDir = string.IsNullOrWhiteSpace(cfg.VodkaDir) ? cfg.VodkaHome : cfg.VodkaDir;
         var (ok, msg) = layer == "larp" ? _map.ImportLarp() : _map.ImportXboxFromLayerName(layer);
         var tail = "";
         if (ok)
         {
+            _editLayer = layer;   // v1.34.23：之后「保存」只写回这一层
             int n = 0;
             foreach (var s in _schemes) n += s.SyncFromXboxMap(_map);
             ControlScheme.SaveAll(_schemes);
-            if (n > 0) { _pending = Math.Max(_pending, n); RefreshSaveButton(); }
+            if (n > 0 && !silent) { _pending = Math.Max(_pending, n); RefreshSaveButton(); }
             tail = n > 0 ? " · 套进 8 套方案 " + n + " 处" : " · 与本地方案一致";
         }
+        var tag = InputMap.LayerLabel(string.IsNullOrEmpty(_editLayer) ? layer : _editLayer);
         if (ok) LoadLayerPadKeys(layer);
-        _hint = (ok ? "已读取 " : "读取失败 ") + InputMap.LayerLabel(layer) + " 方案 · " + msg + tail;
+        _hint = (ok ? "已读取 " : "读取失败 ") + InputMap.LayerLabel(layer) + " 方案 · " + msg + tail + " · 保存写入 " + tag;
         if (!silent) { Logger.Write((ok ? "✓ " : "× ") + _hint); _host.SetStatus(_hint); }
         Invalidate();
     }
@@ -379,7 +335,8 @@ public sealed class InputDialog : Form
     {
         SyncSchemeToMap();
         _map.Save();
-        var (ok, msg) = _map.ExportXboxToLayer(_host.Config);
+        var layerNow = string.IsNullOrEmpty(_editLayer) ? InputMap.LayerOf(_host.Config) : _editLayer;
+        var (ok, msg) = _map.ExportXboxToLayer(_host.Config, layerNow);
         if (ok) { _pending = 0; RefreshSaveButton(); }
         _hint = msg + OneSlotNote() + LayerNote();
         Logger.Write((ok ? "✓ " : "× ") + _hint);
@@ -438,9 +395,10 @@ public sealed class InputDialog : Form
         _selPad = "";
         ControlScheme.SaveAll(_schemes);
         _map.Save();
-        var (wok, wmsg) = _map.ExportXboxToLayer(_host.Config);
+        var layerNow = string.IsNullOrEmpty(_editLayer) ? InputMap.LayerOf(_host.Config) : _editLayer;
+        var (wok, wmsg) = _map.ExportXboxToLayer(_host.Config, layerNow);
         if (wok) { _pending = 0; RefreshSaveButton(); }
-        _hint = "已导入 " + System.IO.Path.GetFileName(dlg.FileName) + " · " + applied + " · 已写回游戏层";
+        _hint = "已导入 " + System.IO.Path.GetFileName(dlg.FileName) + " · " + applied + " · 已写回 " + InputMap.LayerLabel(layerNow);
         Logger.Write((wok ? "✓ " : "× ") + _hint + " · " + wmsg);
         _host.SetStatus(LeiMeng.Core.I18n.T("按键配置已导入 · ") + applied);
         Invalidate();
@@ -464,7 +422,7 @@ public sealed class InputDialog : Form
         _map.Save();
         _pending++;
         RefreshSaveButton();
-        var layer = InputMap.LayerLabel(InputMap.LayerOf(_host.Config));
+        var layer = InputMap.LayerLabel(string.IsNullOrEmpty(_editLayer) ? InputMap.LayerOf(_host.Config) : _editLayer);
         _hint = what + " · 有 " + _pending + " 项改动还没写进 " + layer + "，点「保存」写进去（关窗口也会自动保存）";
         _host.SetStatus(LeiMeng.Core.I18n.T("按键改动 ") + _pending + LeiMeng.Core.I18n.T(" 项 · 点「保存」写入 ") + layer);
         Logger.Write(LeiMeng.Core.I18n.T("· 按键改动 · ") + what + LeiMeng.Core.I18n.T(" · 待写 ") + _pending + LeiMeng.Core.I18n.T(" 项"));
@@ -490,11 +448,12 @@ public sealed class InputDialog : Form
     /// <summary>v1.20.0：把待写入的改动落进当前层的键位文件；失败会弹框说明（不再只在提示条上闪一下）。</summary>
     private void SavePending(bool silent)
     {
-        var layer = InputMap.LayerLabel(InputMap.LayerOf(_host.Config));
+        var editLayer = string.IsNullOrEmpty(_editLayer) ? InputMap.LayerOf(_host.Config) : _editLayer;
+        var layer = InputMap.LayerLabel(editLayer);
         SyncSchemeToMap();
         ControlScheme.SaveAll(_schemes);
         _map.Save();
-        var (ok, msg) = _map.ExportXboxToLayer(_host.Config);
+        var (ok, msg) = _map.ExportXboxToLayer(_host.Config, editLayer);
         if (ok)
         {
             int n = _pending;
@@ -565,7 +524,8 @@ public sealed class InputDialog : Form
     /// 免得用户以为「写回了却没生效」。</summary>
     private string LayerNote()
     {
-        if (InputMap.LayerOf(_host.Config) != "larp") return "";
+        var lyr = string.IsNullOrEmpty(_editLayer) ? InputMap.LayerOf(_host.Config) : _editLayer;
+        if (lyr != "larp") return "";
         return LeiMeng.Core.I18n.T(" · larp 层只认 controls.ini 的语义键（跳跃 / 交互 / 蹲下 / 瞄准）；飞行油门是独立项 flight_throttle_up / flight_throttle_down；撬锁是「按住鼠标中键 + 移动鼠标」转锁芯（不灵就换鼠标侧键1，两条都绑了；灵敏度已调细）；投掷（G）要先在武器轮里选一次手雷（武器轮已挂到鼠标侧键：按住侧键拨到投掷物、松手即装备）—— larp 没有组合键宏，装好之后连扔就只按 G");
     }
 

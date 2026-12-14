@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.22（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.23（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -1160,14 +1160,56 @@ Vodka 的按键表里，手柄 B 槽（默认 Reload / Cancel）被启动器拿�
 
 升级到 1.34.22 后直接进游戏按 R 即可换弹；想改回去点「启动游戏吧」→「编辑按键」→ 选「近战/换弹」重新录键位。
 
+## 第四十一批：Vodka 键位独立配置 + 按 Ctrl 真的能触发（版本 1.34.23）
+
+玩家反馈两条：「1.Vodka按键：任务里按Ctrl不会离开 2.兼容层每层按键独立设置，不要同步改动」。
+
+### 真因
+
+1. **Ctrl 被 Vodka 自己的原生动作槽抢走**。bindings.ini 里 B = Ctrl（虚拟 B 同时管 Reload / Cancel、近战取消等），但 Vodka 的原生动作（键鼠直绑）同样吃这些键、而且优先级更高：`Dive = Ctrl`、`AircraftPitchBack` 缺失时回落到默认值 `Ctrl`（飞行时优先级最高），另外 `SwitchShoulder = X` 抢 X、`Handbrake = Space` 抢 A、`AircraftYawLeft = Q` 抢 LT 的第二键、`AircraftYawRight = E` 抢 Y 的第二键、`QuickThrow = G` / `AircraftGear = G` 抢 RB、`Horn = N` 抢方向键下。键被原生槽先吃掉，虚拟 B 那一下收不到，按 Ctrl 自然没反应。
+2. **每层键位被互相覆盖**。以前 Vodka 的 bindings.ini 每次启动都从 larp 的 controls.ini 换算重写；启动 larp 或 Vodka 时又互相刷写 controls.ini；在按键设置里点保存会把改动「镜像」到 Darner / Foxhound / ReVIctory 三层；键位同步对话框的层索引还和界面错了一位（点 Vodka 实际读的是 Foxhound）。
+
+### 改了什么
+
+1. **Vodka 的键位文件独立读写**（Core/VodkaKeys.cs 重写）：不再从 larp 换算。Vodka 层 16 个虚拟按钮（A/B/X/Y/LB/RB/LT/RT/LS/RS/Menu/View/DpadUp/Down/Left/Right）各读写自己的槽；读 / 写 / 写回前备份 .leimeng.bak；读功能读回当前键。
+2. **一次性把 Vodka 的 native 动作槽挪到空键上**（启动时执行，做完打标记 `# [LeiMeng] native-free-v1` 就不再动）：
+   - `Dive = V`、`SwitchShoulder = Z`、`QuickThrow = T`、`Horn = B`、`Handbrake = Y`
+   - `AircraftYawLeft = O`、`AircraftYawRight = U`、`AircraftPitchForward = F`、`AircraftPitchBack = H`、`AircraftGear = 1`
+   - `VehicleAim = Mouse2`、`Focus = CapsLock`、`RightStickMouse = Alt`、`LookUp/Down/Left/Right = I/K/J/L`（显式写入，不再让缺失项回落默认值）
+   - B 槽补上备用键：`B = Ctrl, Backspace`（B 同时管取消 / 返回）
+3. **删掉所有跨层同步**：
+   - `InputMap.ExportXboxToLayer(cfg, layer)` 只写指定的那一层（新增 vodka 分支写 bindings.ini，larp 只写 controls.ini）；删除 ExportLarpAndVodka 与写完后顺手镜像到其它三层的循环。
+   - 启动 Vodka / 启动 larp 时不再互相刷写 controls.ini、不再从 controls.ini 换算 bindings.ini。
+   - 打开 Vodka 页不再改写任何键位文件。
+   - 按键设置新增「当前编辑层」：打开对话框锁定当前启动方式的层；「读取兼容层方案」菜单第一项选要编辑的层（Vodka / larp / Darner / Foxhound / ReVIctory，打勾标出当前层），读哪层就只把哪层文件当这一层的键位；「保存」「导入配置」「关窗自动保存」都只写回当前编辑层（提示里写明「保存写入 xxx」）。
+   - 键位同步对话框修正层顺序：0 Vodka、1 larp、2 Foxhound、3 Darner、4 ReVIctory，读写彼此独立。
+4. 英文词条补齐 17 条；版本 1.34.23。
+
+### 本机实测
+
+| 项目 | 结果 |
+| --- | --- |
+| 启动器启动 | 日志 `[22:09:22] · [vodka] 键位独立化：native 槽避让虚拟按钮 9 项 · E:\Vodka\bindings.ini` |
+| bindings.ini:32 | `B = Ctrl, Backspace` |
+| bindings.ini | 新增 `Horn = B`、`AircraftPitchForward = F`、`AircraftPitchBack = H`、`AircraftGear = 1`；`QuickThrow = T`、`Handbrake = Y`、`AircraftYawLeft = O`、`AircraftYawRight = U`；末尾标记 `# [LeiMeng] native-free-v1` |
+| 打开按键设置 | 日志 `[22:09:34] · [按键] 按键设置已打开 · 8 套方案 · 当前 徒步 · 编辑层 vodka` |
+| 按键设置提示 | 「已读取 vodka 方案 · 已从 vodka 读取 16 项手柄按键 · 套进 8 套方案 29 处 · 保存写入 vodka」 |
+| 手柄列 | 蹲下 Ctrl、近战/换弹 X, R、互动 P, E；方向键下 N |
+| larp controls.ini | 启动和打开设置后未被改写（各层独立） |
+
+### 玩家侧怎么用
+
+1. 升级到 1.34.23 后启动一次启动器即可：它会给 Vodka 的 bindings.ini 补上 native 避让键和 `Ctrl, Backspace`，之后在任务里按 Ctrl 会正常触发虚拟 B。
+2. 想改某一层的键：启动游戏吧 → 编辑按键 → 「读取兼容层方案」→ 选 Vodka / larp / Darner / Foxhound / ReVIctory，读完直接改，「保存」只写这一层，别的层不受影响。
+3. 在游戏里 F10 → Controls 改过键位后，bindings.ini 就是 Vodka 的真实按键，启动器不再用 controls.ini 覆盖它。
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.22-win-x64-standalone-single.exe | 101.0 MB | 105,892,451 | af45007fec8989652f3adcf43012335c7abb5e949d179fe2a62bbfb4af6db61d |
-| GTA6LeiMengLauncher-v1.34.22-win-x64-standalone.zip | 99.2 MB | 104,063,337 | e3c63fdc1a2ff17bb13b11b56d99e307fc8e0a417d67e28171a5559d8c509009 |
-| GTA6LeiMengLauncher-v1.34.22-win-x64-fx.zip | 38.3 MB | 40,183,249 | 0f7b23bdc0a4fe84051ed2e6b8ff242c10d5ec3c9a249241e37185f34c039bd3 |
-| GTA6LeiMengLauncher-v1.34.22-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.23-win-x64-standalone-single.exe | 101.0 MB | 105,892,457 | 91c76facfd6c0587dcc244c904dc878438a38a4856f4172f99e1d54151cadd51 |
+| GTA6LeiMengLauncher-v1.34.23-win-x64-standalone.zip | 99.2 MB | 104,063,455 | 610aa2f7c1d75307eca9e34318d117fae09077dec0f836e08f6b5e1209ed9d5d |
+| GTA6LeiMengLauncher-v1.34.23-win-x64-fx.zip | 38.3 MB | 40,183,444 | d912e0ebac6b9b98deef92e7cb4fe848f46f72960fa4083223e7c39a8189f57e |
+| GTA6LeiMengLauncher-v1.34.23-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
 
 三种装法怎么选：
 
