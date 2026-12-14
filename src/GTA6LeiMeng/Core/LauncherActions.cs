@@ -453,7 +453,7 @@ public static class LauncherActions
     }
 
     /// <summary>v1.33.12：启动 vodka。流程照 StartLarp —— 已经在跑就不起第二个、装修改器、同步存档、
-    /// v1.34.23：键位按层独立 —— 启动时不再从 larp 的 controls.ini 换算，也不覆盖 larp 的键位文件。</summary>
+    /// 键位以 larp 为准（先刷 larp 的 controls.ini，再换算成 vodka 的 bindings.ini）、环境变量与日志全在启动器里管。</summary>
     public static (bool ok, string message, Process? process) StartVodka(AppConfig cfg)
     {
         var exe = VodkaExe(cfg);
@@ -514,8 +514,20 @@ public static class LauncherActions
 
         InputMap.LarpDir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
         InputMap.VodkaDir = string.IsNullOrWhiteSpace(cfg.VodkaDir) ? VodkaHome(cfg) : cfg.VodkaDir;
-        // v1.34.23（用户 m42030）：键位按层独立 —— vodka 读自己的 bindings.ini，不再改 larp 的 controls.ini
-        Logger.Info("[vodka] 键位独立：读 bindings.ini，不从 larp 同步");
+        var (controlsOk, controlsMsg) = InputMap.EnsureLarpControls(InputMap.LarpDir);
+        if (controlsOk) Logger.Info("[vodka] " + controlsMsg); else Logger.Warn("[vodka] " + controlsMsg);
+        try
+        {
+            var (lok, lmsg) = InputMap.Load().ExportLarp();
+            if (lok) Logger.Info("[vodka] larp 键位 · " + lmsg); else Logger.Warn("[vodka] larp 键位 · " + lmsg);
+        }
+        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("[vodka] 同步 larp 键位失败：") + ex.Message); }
+        try
+        {
+            var (vok, vmsg) = VodkaKeys.SyncFromLarp(cfg);
+            if (vok) Logger.Info("[vodka] " + vmsg); else Logger.Warn("[vodka] " + vmsg);
+        }
+        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("[vodka] 换算 vodka 键位失败：") + ex.Message); }
 
         // v1.33.8（用户 m35032）：Vodka 层的雷萌桥菜单占了 F3，Kerosene 让到 F4。
         // 每次启动前把 ini 的 menu_key 从 auto（或上一版写进去的 F3）落成 F4；玩家手改成别的键则不动。
@@ -669,8 +681,14 @@ public static class LauncherActions
         InputMap.LarpDir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
         var (controlsOk, controlsMsg) = InputMap.EnsureLarpControls(InputMap.LarpDir);
         if (controlsOk) Logger.Info("[larp] " + controlsMsg); else Logger.Warn("[larp] " + controlsMsg);
-        // v1.34.23（用户 m42030）：键位按层独立 —— larp 的 controls.ini 保持它自己的配置，启动时不覆盖
-        Logger.Info("[larp] 键位独立：保持 controls.ini 配置，不从启动器覆盖");
+        // 再把启动器这套键位写进去（移动 / 跳跃 / 互动 / 瞄准 / 开枪 / 蹲下 / 找掩护 / 方向键），
+        // map / pause / enter_vehicle / weapon_wheel 等 larp 独有的语义项保留它自己的默认值
+        try
+        {
+            var (eok, emsg) = InputMap.Load().ExportLarp();
+            if (eok) Logger.Info("[larp] " + emsg); else Logger.Warn("[larp] " + emsg);
+        }
+        catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("[larp] 同步键位失败：") + ex.Message); }
 
         // v1.33.8（用户 m35032）：larp 层的雷萌桥菜单占了 F3，Kerosene 回到 auto 的落点 F5；
         // 每次都校一遍（重装会覆盖回 auto，上一版写进去的 F3 也一并纠正）。

@@ -2227,6 +2227,11 @@ namespace LeiMeng.Core
     [" · 按发布页信息比对"] = " · compared from the releases page",
     [" · 限流中，显示上次拿到的数据"] = " · rate limited - showing the last data we got",
     [" · 显示上次拿到的数据"] = " · showing the last data we got",
+    // v1.34.25：更新检查 / 历史版本的缓存与降级提示
+    [" · 限流中，显示上次缓存"] = " · rate limited - showing the last cached data",
+    [" · 显示上次缓存"] = " · showing the last cached data",
+    ["（{0} · 可能不是最新）"] = " ({0} · may not be the latest)",
+    ["（可能不是最新）"] = " (may not be the latest)",
     ["拿不到附件列表（GitHub 限流）· 稍等或去仓库页手动下"] = "Cannot read the asset list (GitHub rate limit) · wait a bit or download it from the repo page",
     ["GitHub 限流 · {0} 恢复（{1} 分钟）"] = "GitHub rate limit · back at {0} ({1} min)",
     [" · 另含方案动作 "] = " · plus ",

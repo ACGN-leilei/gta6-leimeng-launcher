@@ -223,9 +223,56 @@ public static class GitHubService
     private static HttpRequestMessage Req(string url)
     {
         var m = new HttpRequestMessage(HttpMethod.Get, url);
-        if (!string.IsNullOrWhiteSpace(Token))
+        // v1.34.25：Token 只发给 api.github.com，不能泄露给 gh-proxy 镜像
+        if (!string.IsNullOrWhiteSpace(Token) && url.StartsWith("https://api.github.com/", StringComparison.OrdinalIgnoreCase))
             m.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token.Trim());
         return m;
+    }
+
+    /// <summary>v1.34.25：GitHub API 元数据走「直连 + 两个实测可用的 gh-proxy 镜像」并发竞速。
+    /// 国内直连 api.github.com 经常 12–16 秒甚至超时，而 gh-proxy.org / gh-proxy.com 实测 3–4 秒
+    /// 就返回同样的 releases JSON；第一个成功的响应胜出，整体最多 15 秒。</summary>
+    private static async Task<(string? json, string error)> FetchJsonAsync(string url, CancellationToken ct)
+    {
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(15));
+        var urls = new List<string> { url };
+        foreach (var m in DefaultMirrors.Take(2))
+            if (!string.IsNullOrWhiteSpace(m) && !urls.Contains(m.TrimEnd('/') + "/" + url))
+                urls.Add(m.TrimEnd('/') + "/" + url);
+        var tasks = urls.Select(async u =>
+        {
+            try
+            {
+                using var req = Req(u);
+                using var res = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                ReadQuota(res);
+                if (!res.IsSuccessStatusCode)
+                    return (ok: false, json: (string?)null, err: $"HTTP {(int)res.StatusCode} {res.ReasonPhrase}");
+                var json = await res.Content.ReadAsStringAsync(cts.Token);
+                return (ok: true, json, err: "");
+            }
+            catch (Exception ex)
+            {
+                return (ok: false, json: (string?)null, err: ex.Message);
+            }
+        }).ToList();
+        var errors = new List<string>();
+        while (tasks.Count > 0)
+        {
+            var done = await Task.WhenAny(tasks);
+            tasks.Remove(done);
+            var r = await done;
+            if (r.ok)
+            {
+                cts.Cancel();
+                return (r.json, "");
+            }
+            if (!string.IsNullOrEmpty(r.err)) errors.Add(r.err);
+        }
+        cts.Dispose();
+        var eth = errors.FirstOrDefault(e => e.StartsWith("HTTP", StringComparison.Ordinal));
+        return (null, eth ?? errors.FirstOrDefault() ?? I18n.T("网络不通"));
     }
 
     private static void ReadQuota(HttpResponseMessage res)
@@ -271,21 +318,22 @@ public static class GitHubService
     }
 
     /// <summary>
-    /// v1.33.2：GitHub 网页的 releases.atom 不占 API 额度 —— 匿名额度用完时用它拿最新 tag，
-    /// 虽然没有附件列表和更新说明，但足够回答「有没有新版」。
+    /// v1.34.25：一次解析 releases.atom 里的全部 entry（最新在前），不占 API 额度。
+    /// 更新检查与「历史版本」在 API 限流 / 拿不到附件时都靠它兜底。
     /// </summary>
-    private static async Task<ReleaseInfo?> AtomLatestAsync(string repo, bool includePrerelease, CancellationToken ct)
+    private static async Task<List<ReleaseInfo>> AtomEntriesAsync(string repo, CancellationToken ct)
     {
-        if (DateTimeOffset.Now < _atomSkipUntil) return null;
+        var list = new List<ReleaseInfo>();
+        if (DateTimeOffset.Now < _atomSkipUntil) return list;
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(5));
+            cts.CancelAfter(TimeSpan.FromSeconds(8));
             using var res = await Http.GetAsync($"https://github.com/{repo}/releases.atom", cts.Token);
             if (!res.IsSuccessStatusCode)
             {
                 if (++_atomFails >= 2) _atomSkipUntil = DateTimeOffset.Now.AddMinutes(10);
-                return null;
+                return list;
             }
             var xml = await res.Content.ReadAsStringAsync(ct);
             var doc = System.Xml.Linq.XDocument.Parse(xml);
@@ -295,26 +343,41 @@ public static class GitHubService
                 // v1.33.2：atom 的 <title> 是发布名（LarpCity v1.2.6-rc.2 (Windows NVIDIA, rc)），
                 // 真正的 tag 在 <link href=".../releases/tag/v1.2.6-rc.2"> 里，必须从那儿取
                 var link = e.Elements(ns + "link").Select(x => x.Attribute("href")?.Value ?? "").FirstOrDefault() ?? "";
-                var tag = e.Element(ns + "title")?.Value?.Trim() ?? "";
+                var title = e.Element(ns + "title")?.Value?.Trim() ?? "";
+                var tag = title;
                 const string tagMark = "/releases/tag/";
                 int ti = link.IndexOf(tagMark, StringComparison.Ordinal);
                 if (ti >= 0) tag = Uri.UnescapeDataString(link.Substring(ti + tagMark.Length));
                 if (string.IsNullOrWhiteSpace(tag)) continue;
-                var pre = tag.Contains('-');
-                if (!includePrerelease && pre) continue;
-                return new ReleaseInfo
+                list.Add(new ReleaseInfo
                 {
                     Repo = repo,
                     Tag = tag,
-                    Title = tag,
-                    PreRelease = pre,
-                    HtmlUrl = e.Elements(ns + "link").Select(x => x.Attribute("href")?.Value ?? "").FirstOrDefault() ?? "",
+                    Title = title.Length > 0 ? title : tag,
+                    PreRelease = tag.Contains('-'),
+                    HtmlUrl = link,
                     PublishedAt = DateTimeOffset.TryParse(e.Element(ns + "updated")?.Value, out var dt) ? dt : null
-                };
+                });
             }
+            _atomFails = 0;
+            _atomSkipUntil = DateTimeOffset.MinValue;
         }
         catch { if (++_atomFails >= 2) _atomSkipUntil = DateTimeOffset.Now.AddMinutes(10); }
-        return null;
+        return list;
+    }
+
+    private static async Task<ReleaseInfo?> AtomLatestAsync(string repo, bool includePrerelease, CancellationToken ct)
+    {
+        var all = await AtomEntriesAsync(repo, ct);
+        return all.FirstOrDefault(x => includePrerelease || !x.PreRelease);
+    }
+
+    /// <summary>v1.34.25：只要 tag 列表（没有附件时调用方按命名规范补）。</summary>
+    public static async Task<List<ReleaseInfo>> AtomReleasesAsync(string repo, int count = 50, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(repo)) return new List<ReleaseInfo>();
+        var all = await AtomEntriesAsync(repo, ct);
+        return all.Take(Math.Clamp(count, 1, 100)).ToList();
     }
 
     public static string Mirror(string mirror, string url)
@@ -445,12 +508,10 @@ public static class GitHubService
         {
             try
             {
-                using var req = Req($"https://api.github.com/repos/{repo}/releases?per_page=20");
-                using var res = await Http.SendAsync(req, ct);
-                ReadQuota(res);
-                if (res.IsSuccessStatusCode)
+                // v1.34.25：API 走直连 + gh-proxy 镜像并发竞速，不再被 12 秒超时拖进旧缓存
+                var (json, fetchErr) = await FetchJsonAsync($"https://api.github.com/repos/{repo}/releases?per_page=20", ct);
+                if (json != null)
                 {
-                    var json = await res.Content.ReadAsStringAsync(ct);
                     using var doc = JsonDocument.Parse(json);
                     if (doc.RootElement.ValueKind == JsonValueKind.Array)
                     {
@@ -474,13 +535,13 @@ public static class GitHubService
                         }
                     }
                 }
-                else listError = $"HTTP {(int)res.StatusCode} {res.ReasonPhrase}";
+                else listError = fetchErr;
             }
             catch (Exception ex) { listError = ex.Message; }
         }
         else listError = QuotaNote();
 
-        if (Cooling || listError.Length == 0 || listError.StartsWith("HTTP 403") || listError.StartsWith("HTTP 429"))
+        // v1.34.25：不管 API 是限流、403/429 还是超时/断连，都先试发布页 atom（不占额度）
         {
             var atom = await AtomLatestAsync(repo, includePrerelease, ct);
             if (atom != null)
@@ -498,7 +559,10 @@ public static class GitHubService
         if (cached != null)
         {
             LastWasCached = true;
-            LastNote = Cooling ? I18n.T(" · 限流中，显示上次拿到的数据") : I18n.T(" · 显示上次拿到的数据");
+            var at = System.IO.File.Exists(CacheFile(repo))
+                ? System.IO.File.GetLastWriteTime(CacheFile(repo)).ToString("MM-dd HH:mm") : "";
+            LastNote = (Cooling ? I18n.T(" · 限流中，显示上次缓存") : I18n.T(" · 显示上次缓存"))
+                + (at.Length > 0 ? I18n.F("（{0} · 可能不是最新）", at) : I18n.T("（可能不是最新）"));
             return (cached, "");
         }
 
@@ -506,12 +570,9 @@ public static class GitHubService
 
         try
         {
-            using var req = Req($"https://api.github.com/repos/{repo}/releases/latest");
-            using var res = await Http.SendAsync(req, ct);
-            ReadQuota(res);
-            if (!res.IsSuccessStatusCode)
-                return (null, Cooling ? QuotaNote() : (listError.Length > 0 ? listError : $"HTTP {(int)res.StatusCode} {res.ReasonPhrase}"));
-            var json = await res.Content.ReadAsStringAsync(ct);
+            var (json, fetchErr) = await FetchJsonAsync($"https://api.github.com/repos/{repo}/releases/latest", ct);
+            if (json == null)
+                return (null, Cooling ? QuotaNote() : (listError.Length > 0 ? listError : fetchErr));
             using var doc = JsonDocument.Parse(json);
             var one = ParseRelease(repo, doc.RootElement);
             MemCache[repo] = (DateTimeOffset.Now, one);
@@ -538,12 +599,9 @@ public static class GitHubService
         try
         {
             var n = Math.Clamp(count, 1, 100);
-            using var req = Req($"https://api.github.com/repos/{repo}/releases?per_page={n}");
-            using var res = await Http.SendAsync(req, ct);
-            ReadQuota(res);
-            if (!res.IsSuccessStatusCode)
-                return (list, Cooling ? QuotaNote() : $"HTTP {(int)res.StatusCode} {res.ReasonPhrase}");
-            var json = await res.Content.ReadAsStringAsync(ct);
+            var (json, fetchErr) = await FetchJsonAsync($"https://api.github.com/repos/{repo}/releases?per_page={n}", ct);
+            if (json == null)
+                return (list, Cooling ? QuotaNote() : fetchErr);
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind == JsonValueKind.Array)
                 foreach (var r in doc.RootElement.EnumerateArray())
@@ -557,6 +615,54 @@ public static class GitHubService
         }
     }
 
+    /// <summary>
+    /// v1.34.25：历史版本列表 = API /releases（带附件与正文）+ releases.atom（不占额度、永远给最新 tag）合并。
+    /// API 限流、被拦，或 API 返回的列表比发布页旧时，atom 里多出来的新版按 atom 顺序补到前面；
+    /// 两边都有的版本以 API 的为准（附件更全）。API 全挂时直接返回 atom 的列表。
+    /// </summary>
+    public static async Task<(List<ReleaseInfo> list, string error)> GetReleasesWithAtomAsync(string repo, int count = 30, CancellationToken ct = default)
+    {
+        var empty = new List<ReleaseInfo>();
+        if (string.IsNullOrWhiteSpace(repo)) return (empty, I18n.T("没有发布源"));
+        var key = repo + "#" + count;
+        var mkey = key + "#merge";
+        if (ListCache.TryGetValue(mkey, out var hit) && DateTimeOffset.Now - hit.at < MemTtl) return (hit.list, "");
+        var n = Math.Clamp(count, 1, 100);
+        var apiTask = GetReleasesAsync(repo, n, ct);
+        var atomTask = AtomEntriesAsync(repo, ct);
+        var (apiList, apiErr) = await apiTask;
+        var atomList = await atomTask;
+        if (atomList.Count == 0)
+        {
+            if (apiList.Count > 0) return (apiList.Take(n).ToList(), "");
+            return (apiList, apiErr.Length > 0 ? apiErr : I18n.T("取不到历史版本"));
+        }
+        var byTag = new Dictionary<string, ReleaseInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in apiList)
+            if (!string.IsNullOrWhiteSpace(r.Tag) && !byTag.ContainsKey(r.Tag)) byTag[r.Tag] = r;
+        var merged = new List<ReleaseInfo>();
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in atomList)
+        {
+            if (!used.Add(a.Tag)) continue;
+            if (byTag.TryGetValue(a.Tag, out var r))
+            {
+                if (string.IsNullOrWhiteSpace(r.Title)) r.Title = a.Title;
+                merged.Add(r);
+            }
+            else merged.Add(a);
+        }
+        foreach (var r in apiList)
+            if (!string.IsNullOrWhiteSpace(r.Tag) && used.Add(r.Tag)) merged.Add(r);
+        merged = merged.Take(n).ToList();
+        if (merged.Count > 0)
+        {
+            ListCache[mkey] = (DateTimeOffset.Now, merged);
+            return (merged, "");
+        }
+        return (merged, apiErr.Length > 0 ? apiErr : I18n.T("取不到历史版本"));
+    }
+
     /// <summary>v1.33.2：只补一版的附件列表（检查更新走 Atom 兜底时没有 assets，真下载前补一次）。</summary>
     public static async Task<ReleaseInfo?> GetReleaseByTagAsync(string repo, string tag, CancellationToken ct = default)
     {
@@ -564,11 +670,8 @@ public static class GitHubService
         if (Cooling) return null;
         try
         {
-            using var req = Req($"https://api.github.com/repos/{repo}/releases/tags/{Uri.EscapeDataString(tag)}");
-            using var res = await Http.SendAsync(req, ct);
-            ReadQuota(res);
-            if (!res.IsSuccessStatusCode) return null;
-            var json = await res.Content.ReadAsStringAsync(ct);
+            var (json, _) = await FetchJsonAsync($"https://api.github.com/repos/{repo}/releases/tags/{Uri.EscapeDataString(tag)}", ct);
+            if (json == null) return null;
             using var doc = JsonDocument.Parse(json);
             var one = ParseRelease(repo, doc.RootElement);
             if (!string.IsNullOrWhiteSpace(one.Tag)) SaveCache(one);

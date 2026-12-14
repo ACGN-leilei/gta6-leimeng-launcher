@@ -99,7 +99,7 @@ public sealed class AboutPage : PageBase
             }
             else if (!newer)
             {
-                _selfMsg = I18n.F("已是最新（{0}）", info.Tag);
+                _selfMsg = I18n.F("已是最新（{0}）", info.Tag) + GitHubService.LastNote;
             }
             else if (asset == null)
             {
@@ -107,7 +107,7 @@ public sealed class AboutPage : PageBase
             }
             else
             {
-                _selfMsg = I18n.F("发现新版本 {0}（当前 {1}）", info.Tag, AppPaths.LauncherVersion);
+                _selfMsg = I18n.F("发现新版本 {0}（当前 {1}）", info.Tag, AppPaths.LauncherVersion) + GitHubService.LastNote;
             }
             Host.SetStatus(_selfMsg);
         }
@@ -229,7 +229,7 @@ public sealed class AboutPage : PageBase
         if (_selfBusy) return;
         _selfMsg = I18n.T("读取历史版本列表…");
         Invalidate();
-        var (list, err) = await GitHubService.GetReleasesAsync(SelfUpdate.Repo, 50);
+        var (list, err) = await SelfUpdate.GetHistoryAsync(50);
         if (list.Count == 0)
         {
             _selfMsg = I18n.T("取不到历史版本：") + err;
@@ -247,6 +247,9 @@ public sealed class AboutPage : PageBase
                  + (SelfUpdate.PickAsset(r) == null ? I18n.T(" · 没有 zip 附件，装不了") : ""),
             key: r.Tag)).ToList();
 
+        // v1.34.25：列表读到了就把「读取历史版本列表…」复位，关掉弹窗后底部不残留这句
+        _selfMsg = I18n.T("点「检查更新」查最新版本");
+        Invalidate();
         using var dlg = new PickDialog(I18n.T("启动器 · 历史版本"),
             I18n.F("挑一版装回来（装之前会先把现在这份 v{0} 备份到 updates\\backup\\）", (cur)), items, I18n.T("备份并安装这一版"));
         if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;

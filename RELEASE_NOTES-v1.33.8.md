@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.24（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.25（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -1236,14 +1236,52 @@ Vodka 的按键表里，手柄 B 槽（默认 Reload / Cancel）被启动器拿�
 1. 升级到 1.34.24 后启动一次启动器：`E:\Vodka\bindings.ini` 不会再被自动改写，Vodka 的键位保持 v1.34.17 之前的设置。
 2. 要改 Vodka 的键：启动游戏吧 → 编辑按键 → 「读取兼容层方案」→ 选 Vodka，改成想要的键点「保存」才会写 `bindings.ini`，不点保存就不动。
 3. LarpCity 的键位（1.34.18 之后的 Y=P、方向键下 N、X 槽带 R）继续由 LarpCity 自己的 `controls.ini` 管，与 Vodka 互不影响。
+## 第四十三批：更新检查/历史版本走镜像 + Vodka 恢复从 LarpCity 同步 + LarpCity 键位回到上得了车（版本 1.34.25）
+
+玩家反馈三件事：①「更新检查 / 历史版本拿不到最新」；②「Vodka 还原 v1.34.20 从 LarpCity 同步」；③「LarpCity 按 F 上不了车、按 P 换不了人物」。
+
+### 真因
+
+1. **更新检查只等 API 12 秒，超时后跳过发布页兜底**。API 超时走不到 `releases.atom`，直接落到 3 分钟内存缓存或磁盘旧缓存；旧缓存没有时间提示，看起来像「已经是最新」。历史版本只读 API，超时返回空列表。
+2. **国内直连 GitHub 抖动大**：实测 `api.github.com` 6–16 秒甚至 20 秒超时，`releases.atom` 常要 30 秒或被截断；但 `gh-proxy.org` / `gh-proxy.com` 代理同样的 API 只要 3–4 秒。
+3. **1.34.24 把 Vodka 独立出来了**，不再随 LarpCity 走；1.34.18/19 把 LarpCity 的「上车」从 F 改成 P、方向键下从 P 改成 N，结果 LarpCity 自己按 F 上不了车、按 P 换不了人物。
+
+### 改了什么
+
+1. **GitHub API 元数据走直连 + 镜像并发竞速**（`Core/UpdateService.cs` 新增 `FetchJsonAsync`）：同时请求 `api.github.com`、`https://gh-proxy.org/` + 原 URL、`https://gh-proxy.com/` + 原 URL，第一个成功响应胜出，整体最多 15 秒；失败收集 HTTP 错误再兜底。检查更新、历史版本、按 tag 取附件全部接入。Token 只发给 `api.github.com` 主机，不发给镜像。
+2. **更新检查的兜底链补齐**：API 失败/超时不再跳过 `releases.atom`（8 秒超时）；历史版本并行 API + `releases.atom` 合并，按 atom 的发布时间顺序补上 API 缺失的最新版；缓存兜底提示带时间与「可能不是最新」（` · 显示上次缓存（MM-dd HH:mm · 可能不是最新）`）。检查结果文案拼上 `GitHubService.LastNote`。
+3. **缺附件时按发布包命名补齐**（`Core/SelfUpdate.cs` 新增 `Enrich`）：atom 或旧缓存没有 assets 时，按 `GTA6LeiMengLauncher-{tag}-win-x64-{fx.zip | standalone.zip | standalone-single.exe}` 与 `-SHA256SUMS.txt` 补 4 个标准附件，历史版本列表不再显示「没有 zip 附件，装不了」。
+4. **Vodka 恢复 v1.34.20 的同步行为**：从 git `808d57d` 还原 `Core/VodkaKeys.cs`、`Pages/InputDialog.cs`、`Pages/KeySyncDialog.cs`、`Pages/VodkaPage.cs`、`Core/LauncherActions.cs`、`Core/InputMap.cs` 六个文件；`MigrateLayerKeys` 末尾与 `ExportLarpAndVodka`、启动 Vodka/Larp 时调用 `VodkaKeys.SyncFromLarp(cfg)`，由 LarpCity 的 `controls.ini` 换算 `E:\Vodka\bindings.ini`。
+5. **LarpCity 键位恢复能上车**：`Core/InputMap.cs` 的 `LarpDefaults` 改回 `enter_vehicle = F`、`dpad_down = P`（`pause` 仍 `F11`、`jump = X, R` 不变）；`MigrateLayerKeys` 改为 `enter_vehicle P→F`、`dpad_down N→P`、`jump X→X, R`，写回前备份 `.bak` 并打日志；`Migrate()` 版本 2 把 `xY`/`pTriangle` 从 P 改回 F。
+6. **默认方案与被改花的 input.schemes.json 一起迁回**：`Core/ControlScheme.cs` 的 Y 键恢复为 foot「互动」E、aim「快速切换武器」Y、drive「离开载具」F、fly「离开载具」Y、bike「下车」Y、chute「脱离降落伞」Y；`Load()` 里新增幂等的 `MigrateVehicleKeys`（foot 互动 Y 槽 P/F → E、drive 离开载具 Y 槽 P → F）。
+7. 版本号 1.34.25。
+
+### 本机实测
+
+| 项目 | 结果 |
+| --- | --- |
+| 更新检查（探针） | `ok=True tag=v1.34.24 newer=False asset=GTA6LeiMengLauncher-v1.34.24-win-x64-standalone.zip assets=4 note= ms=6317`（6.3 秒，不再走旧缓存） |
+| 历史版本（探针） | `count=32 err= ms=8014`，前五条 v1.34.24 / .23 / .22 / .21 / .20，每条 `assets=4` |
+| 界面「历史版本」弹窗 | 列表显示 v1.34.24…v1.34.15 每行「附件 4 个」，截图 `shots/v1764_history2.png` |
+| 启动日志 | `[23:01:00] · 本机装法：单文件 · 取更新包：GTA6LeiMengLauncher-v1.34.24-win-x64-fx.zip` + `✓ 启动器已是最新（1.34.25）` |
+| LarpCity `E:\Larp\controls.ini` | `enter_vehicle = F`（:16）、`dpad_down = P`（:32）、`jump = X, R`、`pause = F11` |
+| Vodka `E:\Vodka\bindings.ini` | 同步后 `B = Ctrl`、`X = X, R`、`Y = F, E`、`DpadDown = P`、`A = Space, Enter`、`LT = Mouse2, Q`、`Menu = Esc, F11`，末尾 `# [LeiMeng] generated ... 22:49` |
+| 迁移日志 | `[22:49:16] · [keys] 手柄 Y（上车）从 P 改回 F 已写回：E:\Larp\controls.ini`；`[22:49:16] · [keys] 方向键下（切换人物）从 N 改回 P 已写回：E:\Larp\controls.ini` |
+| 版本 | exe 53,668,512 B / 1.34.25.0 |
+
+### 玩家侧怎么用
+
+1. 升级到 1.34.25 后启动器会检查更新 / 历史版本时自动走镜像（3–4 秒出结果）；断网时显示「显示上次缓存（时间 · 可能不是最新）」。
+2. Vodka 的 `bindings.ini` 继续由 LarpCity 的 `controls.ini` 换算，两套兼容层键位重新同步；想单独改某一层，在按键设置里「读取兼容层方案」选哪层就写哪层。
+3. LarpCity 里 F 是上车/离开载具，P 是切换人物，方向键下保留给切换人物，不再和 P 撞键；R 仍是换弹（X 槽 `X, R`）。
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.24-win-x64-standalone-single.exe | 101.0 MB | 105,891,444 | 85cf65187ca5371014f5d67a3798ac3e512f12cd3e15a59790bbd86eecab0aa5 |
-| GTA6LeiMengLauncher-v1.34.24-win-x64-standalone.zip | 99.2 MB | 104,062,643 | 87c141c790f59df275df2282f17d7be7366eb161ef0106d656b588a017062c12 |
-| GTA6LeiMengLauncher-v1.34.24-win-x64-fx.zip | 38.3 MB | 40,183,125 | adc7a7958b89cb697768d3997bc5a698a3fefabf90316aa048979140d03fd630 |
-| GTA6LeiMengLauncher-v1.34.24-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.25-win-x64-standalone-single.exe | 101.0 MB | 105,897,254 | 4bab9be57da14bb9eb52c47a8b8fbbdab54ad71208f7cb22e5ece21eba98df54 |
+| GTA6LeiMengLauncher-v1.34.25-win-x64-standalone.zip | 99.2 MB | 104,068,573 | 276f49eea46f80e9758a7019727f98b3c8f573c0aa75db0e008232519cc6985b |
+| GTA6LeiMengLauncher-v1.34.25-win-x64-fx.zip | 38.3 MB | 40,188,167 | 07cecdffb6525564d31cb85428a8bd5ad67574c1c064551c80c2f493502f09bf |
+| GTA6LeiMengLauncher-v1.34.25-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

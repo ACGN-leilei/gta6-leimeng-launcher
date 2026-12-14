@@ -111,11 +111,41 @@ public static class SelfUpdate
         return fx ?? sc ?? zips[0];
     }
 
+    /// <summary>v1.34.25：atom 兜底或旧缓存里的 Release 没有附件列表 —— 启动器发布包的命名是固定的，
+    /// 按 tag 拼出 4 个标准附件（Size=0 = 不知道大小）。检查更新与历史版本在限流时也能认出包并给出下载。</summary>
+    public static ReleaseInfo Enrich(ReleaseInfo info)
+    {
+        if (info == null) return info!;
+        if (!string.Equals(info.Repo, Repo, StringComparison.OrdinalIgnoreCase)) return info;
+        if (info.Assets.Count > 0 || string.IsNullOrWhiteSpace(info.Tag)) return info;
+        var tag = info.Tag;
+        var baseUrl = $"https://github.com/{Repo}/releases/download/{Uri.EscapeDataString(tag)}/";
+        var names = new[]
+        {
+            $"GTA6LeiMengLauncher-{tag}-win-x64-fx.zip",
+            $"GTA6LeiMengLauncher-{tag}-win-x64-standalone.zip",
+            $"GTA6LeiMengLauncher-{tag}-win-x64-standalone-single.exe",
+            $"GTA6LeiMengLauncher-{tag}-SHA256SUMS.txt",
+        };
+        foreach (var n in names)
+            info.Assets.Add(new ReleaseAsset { Name = n, Url = baseUrl + Uri.EscapeDataString(n) });
+        return info;
+    }
+
+    /// <summary>v1.34.25：「历史版本」列表 —— API + releases.atom 合并，缺附件的按命名规范补齐。</summary>
+    public static async Task<(List<ReleaseInfo> list, string error)> GetHistoryAsync(int count = 50, CancellationToken ct = default)
+    {
+        var (list, err) = await GitHubService.GetReleasesWithAtomAsync(Repo, count, ct);
+        foreach (var r in list) Enrich(r);
+        return (list, err);
+    }
+
     /// <summary>查最新版。newer = 上游 tag 比本机版本新（按 1.2.3 四段比）。</summary>
     public static async Task<(bool ok, ReleaseInfo? info, ReleaseAsset? asset, bool newer, string error)> CheckAsync(CancellationToken ct = default)
     {
         var (info, error) = await GitHubService.GetLatestAsync(Repo, ct);
         if (info == null) return (false, null, null, false, string.IsNullOrWhiteSpace(error) ? I18n.T("拿不到 Release") : error);
+        info = Enrich(info);
         bool newer = GitHubService.CompareVersions(info.Tag, AppPaths.LauncherVersion) > 0;
         var asset = PickAsset(info);
         if (asset != null)
