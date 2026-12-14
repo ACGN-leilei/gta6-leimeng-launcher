@@ -71,7 +71,7 @@ public sealed class CleanupDialog : Form
             return;
         }
         long bytes = picked.Sum(i => i.Bytes);
-        var ok = Host_Confirm(I18n.F("要删掉这 {0} 项吗？合计 {1}。\n\n删掉的是启动器自己的下载包和旧备份，不影响游戏、兼容层和存档。", picked.Count, Cleanup.Human(bytes)));
+        var ok = Host_Confirm(I18n.F("要删掉这 {0} 项吗？合计 {1}。\n\n删掉的是勾选的下载包、旧备份和构建/实验残留；兼容层、修改器、着色器/管线缓存和存档不在清单里。", picked.Count, Cleanup.Human(bytes)));
         if (!ok) return;
 
         var (count, freed, failed) = Cleanup.Delete(picked);
@@ -88,7 +88,7 @@ public sealed class CleanupDialog : Form
 
     private bool Host_Confirm(string message)
     {
-        return MessageBox.Show(this, message, I18n.T("清理下载与备份"),
+        return MessageBox.Show(this, message, I18n.T("清理垃圾文件"),
             MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK;
     }
 
@@ -97,12 +97,12 @@ public sealed class CleanupDialog : Form
         base.OnPaint(e);
         var g = e.Graphics;
         Theme.Quality(g);
-        Theme.DrawText(g, I18n.T("清理下载与备份"), Theme.Font(15f, true), Theme.Text, new RectangleF(24, 18, Width - 48, 30));
+        Theme.DrawText(g, I18n.T("清理垃圾文件 · 瘦身"), Theme.Font(15f, true), Theme.Text, new RectangleF(24, 18, Width - 48, 30));
 
         long total = _items.Sum(i => i.Bytes);
         var sub = _items.Count == 0
-            ? I18n.T("干净：updates 目录里没有可清理的东西")
-            : I18n.F("可清理 {0} 项 · 合计 {1} · 勾选后点「删除选中」（不影响游戏、兼容层与存档）", _items.Count, Cleanup.Human(total));
+            ? I18n.T("干净：没有可清理的垃圾文件")
+            : I18n.F("可清理 {0} 项 · 合计 {1} · 勾选后点「删除选中」（兼容层/修改器/着色器/管线/存档不在清单里）", _items.Count, Cleanup.Human(total));
         if (_state.Length > 0) sub = _state;
         Theme.DrawText(g, sub, Theme.Font(8.6f), _state.Length > 0 ? Theme.Accent3 : Theme.Dim,
             new RectangleF(24, 50, Width - 48, 20));

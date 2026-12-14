@@ -293,10 +293,15 @@ public sealed class InputDialog : Form
                     if (eq <= 0) continue;
                     raw[l.Substring(0, eq).Trim()] = l.Substring(eq + 1).Trim();
                 }
+                // v1.34.26：按 larp F10 自己写的语义项 → 虚拟按钮对应（sprint=A 跳跃、jump=X 近战/换弹、
+                // reload=B 蹲下、crouch=LS 奔跑、enter_vehicle=Y 上下车、interact=D-pad Right 互动 …）。
+                // 以前这里把 jump 当 A、interact 当 Y，界面把手柄 Y 显示成互动键 E，用户看到的就是「人物切换绑成 E」。
                 foreach (var (game, pad) in new[]
                 {
-                    ("jump", "A"), ("interact", "Y"), ("cover", "LB"), ("crouch", "B"),
-                    ("aim_key", "LT"), ("menu", "Menu"),
+                    ("sprint", "A"), ("reload", "B"), ("jump", "X"), ("crouch", "LS"),
+                    ("enter_vehicle", "Y"), ("interact", "DpadRight"), ("cover", "RB"),
+                    ("weapon_wheel", "LB"), ("look_behind", "RS"), ("aim_key", "LT"),
+                    ("shoot_key", "RT"), ("menu", "Menu"), ("view", "View"),
                     ("dpad_up", "DpadUp"), ("dpad_down", "DpadDown"),
                     ("dpad_left", "DpadLeft"), ("dpad_right", "DpadRight"),
                 })

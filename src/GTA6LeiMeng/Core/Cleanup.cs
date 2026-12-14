@@ -188,6 +188,81 @@ public static class Cleanup
             catch { }
         }
 
+
+        // ── 5. v1.34.26：启动器目录里除兼容层 / 修改器 / 着色器 / 管线缓存之外的体积大头。
+        //    只列出白名单里的目录与文件，绝不遍历 Vodka / Larp / Darner / Foxhound / ReVIctory / layers /
+        //    MODS / plugins / saves-* / 各层 cache（着色器、管线）等运行必需与保护内容。
+        var home = AppPaths.BaseDir;
+        void AddDir(string group, string label, string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
+            long bytes = 0, files = 0;
+            var time = DateTime.MinValue;
+            try
+            {
+                foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                {
+                    try { var fi = new FileInfo(f); bytes += fi.Length; files++; if (fi.LastWriteTime > time) time = fi.LastWriteTime; }
+                    catch { }
+                }
+            }
+            catch { }
+            if (time == DateTime.MinValue) time = Directory.GetLastWriteTime(path);
+            list.Add(new Item { Group = I18n.T(group), Name = label, Path = path, IsDir = true, Bytes = bytes, Files = files, Time = time });
+        }
+        foreach (var f in Files(home, "old-*.exe"))
+        {
+            try
+            {
+                var fi = new FileInfo(f);
+                list.Add(new Item
+                {
+                    Group = I18n.T("旧启动器残留"),
+                    Name = System.IO.Path.GetFileName(f),
+                    Path = f,
+                    Bytes = fi.Length,
+                    Files = 1,
+                    Time = fi.LastWriteTime
+                });
+            }
+            catch { }
+        }
+        foreach (var f in Files(home, "*.previous.exe"))
+        {
+            try
+            {
+                var fi = new FileInfo(f);
+                list.Add(new Item { Group = I18n.T("替换留下的旧文件"), Name = System.IO.Path.GetFileName(f), Path = f, Bytes = fi.Length, Files = 1, Time = fi.LastWriteTime });
+            }
+            catch { }
+        }
+        foreach (var dir in Dirs(home))
+        {
+            var n = System.IO.Path.GetFileName(dir);
+            if (n.StartsWith("_pub", StringComparison.OrdinalIgnoreCase))
+                AddDir("构建中间产物", I18n.F("构建中间目录 {0}", n), dir);
+        }
+        AddDir("兼容层备份（整层副本，删了不影响现有层）", "layer-backup", System.IO.Path.Combine(home, "layer-backup"));
+        AddDir("开发与实验残留", "work（纹理/管线实验输出）", System.IO.Path.Combine(home, "work"));
+        AddDir("开发与实验残留", "shots（截图）", System.IO.Path.Combine(home, "shots"));
+        AddDir("开发与实验残留", "repo（本地源码副本）", System.IO.Path.Combine(home, "repo"));
+        AddDir("开发与实验残留", "tools-tmp（临时脚本与测试输出）", System.IO.Path.Combine(home, "tools-tmp"));
+        AddDir("开发与实验残留", "release（本地发布包）", System.IO.Path.Combine(home, "release"));
+        var cache = System.IO.Path.Combine(home, "cache");
+        if (Directory.Exists(cache))
+        {
+            foreach (var pat in new[] { "*.zip", "*.7z", "*.rar", "*.exe" })
+                foreach (var f in Files(cache, pat))
+                {
+                    try
+                    {
+                        var fi = new FileInfo(f);
+                        list.Add(new Item { Group = I18n.T("下载缓存里的安装包"), Name = System.IO.Path.GetFileName(f), Path = f, Bytes = fi.Length, Files = 1, Time = fi.LastWriteTime });
+                    }
+                    catch { }
+                }
+        }
+
         return list.OrderBy(i => i.Group, StringComparer.Ordinal).ThenByDescending(i => i.Time).ToList();
     }
 

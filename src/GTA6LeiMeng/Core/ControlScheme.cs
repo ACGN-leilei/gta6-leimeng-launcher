@@ -53,7 +53,7 @@ public sealed class ControlScheme
             new SchemeAction("LT", "瞄准/互动", "鼠标右键"),
             new SchemeAction("", "手机", "↑"),
             new SchemeAction("", "电台操作", "←"),
-            new SchemeAction("", "目标/小地图", "↓"),
+            new SchemeAction("DpadDown", "角色切换", "P"),
             new SchemeAction("", "引爆炸药", "→"),
             new SchemeAction("", "奔跑", "LShift"),
             new SchemeAction("", "移动", "W", "A", "S", "D"),
@@ -61,17 +61,19 @@ public sealed class ControlScheme
             // 正好用来转锁芯 / 转盘）；投掷用 G，映射到 cover 项（虚拟 RB）—— 装备手雷时 RB 就是投掷。
             // 侧键不再参与：用户实测侧键与 X 在游戏里都是「丢弃」，挂上去只会丢东西。
             new SchemeAction("", "撬锁", "鼠标中键"),
-            new SchemeAction("", "投掷", "G"),
+            new SchemeAction("", "投掷", "H"),
             right: new[]
             {
                 new SchemeAction("Menu", "暂停", "Esc"),
                 new SchemeAction("RB", "找掩护", "C"),
                 new SchemeAction("RT", "开枪", "鼠标左键"),
-                new SchemeAction("Y", "互动", "E"),
-                new SchemeAction("X", "近战/换弹", "X", "R"),
+                new SchemeAction("DpadRight", "互动", "E"),
+                new SchemeAction("Y", "上/下车", "F"),
+                new SchemeAction("X", "近战", "X"),
+                new SchemeAction("B", "换弹", "R"),
                 new SchemeAction("B", "蹲下", "LCtrl"),
                 new SchemeAction("A", "跳跃/攀爬", "Space"),
-                new SchemeAction("", "向后看", "H"),
+                new SchemeAction("", "向后看", "G"),
                 new SchemeAction("", "环顾四周", "K", "L"),
             }),
 
@@ -91,7 +93,8 @@ public sealed class ControlScheme
                 new SchemeAction("RB", "找掩护", "C"),
                 new SchemeAction("RT", "开枪", "C"),
                 new SchemeAction("Y", "快速切换武器", "Y"),
-                new SchemeAction("X", "近战/换弹", "X", "R"),
+                new SchemeAction("X", "近战", "X"),
+                new SchemeAction("B", "换弹", "R"),
                 new SchemeAction("B", "蹲下", "LCtrl"),
                 new SchemeAction("", "缩放/投掷轨迹", "H"),
                 new SchemeAction("", "环顾四周", "K", "L"),
@@ -128,10 +131,10 @@ public sealed class ControlScheme
                 // 一个键只做一个动作 —— 否则 Shift 会同时发 LS 与 RT，游戏里就成了快速攻击 + 投掷一起触发。
                 new SchemeAction("RT", "加速", "鼠标左键") { Slot = "drive.boost" },
                 new SchemeAction("Y", "离开载具", "F"),
-                new SchemeAction("X", "近战/换弹", "X", "R"),
+                new SchemeAction("X", "近战", "X"),
                 new SchemeAction("B", "大灯", "J"),
                 new SchemeAction("A", "手刹", "Space"),
-                new SchemeAction("", "向后看", "H"),
+                new SchemeAction("", "向后看", "G"),
                 new SchemeAction("", "环顾四周", "K", "L"),
             }),
 
@@ -153,7 +156,7 @@ public sealed class ControlScheme
                 new SchemeAction("Y", "离开载具", "Y"),
                 new SchemeAction("LB", "左偏航", "X"),
                 new SchemeAction("RB", "右偏航", "B"),
-                new SchemeAction("", "向后看", "H"),
+                new SchemeAction("", "向后看", "G"),
                 new SchemeAction("", "环顾四周", "K", "L"),
             }),
 
@@ -172,10 +175,10 @@ public sealed class ControlScheme
                 new SchemeAction("RT", "开枪", "E") { Slot = "bike.shoot" },
                 new SchemeAction("RT", "蹬车/向前移动", "C") { Slot = "bike.boost" },
                 new SchemeAction("Y", "下车", "Y"),
-                new SchemeAction("X", "近战/换弹", "X", "R"),
+                new SchemeAction("X", "近战", "X"),
                 new SchemeAction("B", "连跳", "Space"),
                 new SchemeAction("A", "冲刺", "LShift"),
-                new SchemeAction("", "向后看", "H"),
+                new SchemeAction("", "向后看", "G"),
                 new SchemeAction("", "环顾四周", "K", "L"),
             }),
 
@@ -193,9 +196,9 @@ public sealed class ControlScheme
                 new SchemeAction("", "暂停", "Esc"),
                 new SchemeAction("LT", "下潜", "E"),
                 new SchemeAction("RT", "开枪", "C"),
-                new SchemeAction("X", "近战/换弹", "X", "R"),
+                new SchemeAction("X", "近战", "X"),
                 new SchemeAction("A", "上浮", "Space"),
-                new SchemeAction("", "向后看", "H"),
+                new SchemeAction("", "向后看", "G"),
                 new SchemeAction("", "环顾四周", "K", "L"),
             }),
 
@@ -215,7 +218,7 @@ public sealed class ControlScheme
                 new SchemeAction("RT", "拉右伞绳", "C") { Slot = "chute.boost" },
                 new SchemeAction("Y", "脱离降落伞", "Y"),
                 new SchemeAction("A", "打开降落伞", "Space"),
-                new SchemeAction("", "向后看", "H"),
+                new SchemeAction("", "向后看", "G"),
                 new SchemeAction("", "环顾四周", "K", "L"),
             }),
     };
@@ -269,6 +272,7 @@ public sealed class ControlScheme
                     if (NormalizeSlots(list)) SaveAll(list);
                     if (MigrateReloadKey(list)) SaveAll(list);
                     if (MigrateVehicleKeys(list)) SaveAll(list);
+                    if (MigrateFootKeys(list)) SaveAll(list);
                     return list;
                 }
             }
@@ -277,18 +281,36 @@ public sealed class ControlScheme
         return Defaults().ToList();
     }
 
-    /// <summary>v1.34.22：手柄 X 在游戏里同时是「近战/换弹」，默认键补上 R（老方案里 近战 = X 的补成 X, R），并把行名改成「近战/换弹」。幂等。</summary>
+    /// <summary>v1.34.26：R 单独做「换弹」（larp 的 reload 项 = 虚拟 B），X 只做「近战」（jump 项 = 虚拟 X）。
+    /// 老方案里「近战/换弹 = X, R」拆成「近战 = X」并补一行「换弹 = R」（徒步 / 瞄准两套方案）。幂等。</summary>
     private static bool MigrateReloadKey(List<ControlScheme> list)
     {
         bool changed = false;
         foreach (var s in list)
+        {
+            bool wantReload = string.Equals(s.Id, "foot", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(s.Id, "aim", StringComparison.OrdinalIgnoreCase);
             foreach (var a in s.All)
             {
-                if (string.Equals(a.Xbox, "X", StringComparison.OrdinalIgnoreCase) && a.Name == "近战")
-                { a.Name = "近战/换弹"; changed = true; }
-                if (a.Name == "近战/换弹" && a.Keys.Count == 1 && string.Equals(a.Keys[0], "X", StringComparison.OrdinalIgnoreCase))
-                { a.Keys.Add("R"); changed = true; }
+                if (a.Name == "近战/换弹")
+                {
+                    a.Name = "近战";
+                    a.Keys.RemoveAll(k => string.Equals(k, "R", StringComparison.OrdinalIgnoreCase));
+                    if (a.Keys.Count == 0) a.Keys.Add("X");
+                    changed = true;
+                }
+                else if (a.Name == "近战" && string.Equals(a.Xbox, "X", StringComparison.OrdinalIgnoreCase)
+                         && a.Keys.RemoveAll(k => string.Equals(k, "R", StringComparison.OrdinalIgnoreCase)) > 0)
+                    changed = true;
             }
+            if (wantReload && s.Right.All(a => a.Name != "换弹"))
+            {
+                int at = s.Right.FindIndex(a => a.Name == "近战");
+                var reload = new SchemeAction("B", "换弹", "R");
+                if (at >= 0) s.Right.Insert(at + 1, reload); else s.Right.Add(reload);
+                changed = true;
+            }
+        }
         return changed;
     }
 
@@ -310,6 +332,49 @@ public sealed class ControlScheme
                 { a.Keys[0] = "E"; changed = true; }
                 if (drive && a.Name == "离开载具" && string.Equals(k, "P", StringComparison.OrdinalIgnoreCase))
                 { a.Keys[0] = "F"; changed = true; }
+            }
+        }
+        return changed;
+    }
+
+
+    /// <summary>v1.34.26：用户定稿的 LarpCity 键位 —— 空格跳、Shift 跑、R 换弹、Ctrl 潜行、C 掩护、X 近战、
+    /// H 投掷（显示弧线）、P 切人物、E 互动。老方案里「互动」挂在 Y 上（所以界面显示成 Y=E），
+    /// 这里把互动挪到方向键右（虚拟 D-pad Right），Y 回归上/下车 F；「目标/小地图」改成「角色切换」P；
+    /// 投掷 G→H，向后看 H→G。幂等，只改默认值与旧默认值，玩家自己改过的不抢。</summary>
+    private static bool MigrateFootKeys(List<ControlScheme> list)
+    {
+        bool changed = false;
+        foreach (var s in list)
+        {
+            bool foot = string.Equals(s.Id, "foot", StringComparison.OrdinalIgnoreCase);
+            foreach (var a in s.All)
+            {
+                if (foot && a.Name == "目标/小地图")
+                {
+                    a.Name = "角色切换";
+                    a.Xbox = "DpadDown";
+                    if (a.Keys.Count == 1 && a.Keys[0] == "↓") { a.Keys[0] = "P"; changed = true; }
+                    else if (!a.Keys.Contains("P")) { a.Keys.Clear(); a.Keys.Add("P"); changed = true; }
+                    changed = true;
+                }
+                if (foot && a.Name == "互动" && string.Equals(a.Xbox, "Y", StringComparison.OrdinalIgnoreCase))
+                {
+                    a.Xbox = "DpadRight";
+                    if (a.Keys.Count == 1 && (a.Keys[0] == "F" || a.Keys[0] == "P" || a.Keys[0] == "E")) a.Keys[0] = "E";
+                    changed = true;
+                }
+                if (a.Name == "找掩护" && a.Keys.Count == 1 && string.Equals(a.Keys[0], "G", StringComparison.OrdinalIgnoreCase))
+                { a.Keys[0] = "C"; changed = true; }
+                if (a.Name == "向后看" && a.Keys.Count == 1 && string.Equals(a.Keys[0], "H", StringComparison.OrdinalIgnoreCase))
+                { a.Keys[0] = "G"; changed = true; }
+                if (foot && a.Name == "投掷" && a.Keys.Count == 1 && string.Equals(a.Keys[0], "G", StringComparison.OrdinalIgnoreCase))
+                { a.Keys[0] = "H"; changed = true; }
+            }
+            if (foot && !s.All.Any(a => a.Name == "上/下车"))
+            {
+                s.Right.Add(new SchemeAction("Y", "上/下车", "F"));
+                changed = true;
             }
         }
         return changed;
@@ -549,11 +614,13 @@ public sealed class ControlScheme
         // 按空格（jump=X）只是近战、按 Ctrl（crouch=LS）在跑，正是他报的那三条。
         "跳跃/攀爬" => "sprint",        // 虚拟 A
         "蹲下" => "reload",             // 虚拟 B
-        "近战/换弹" => "jump",          // 虚拟 X（v1.34.22：X 键 = 近战/换弹，默认挂 X 与 R）
-        "近战" => "jump",               // 旧存档行名
+        "近战" => "jump",               // 虚拟 X（X 键 = 近战）
+        "换弹" => "reload",             // 虚拟 B（R 键 = 换弹；与「蹲下」LCtrl 合并成 CTRL, R）
         "奔跑" => "crouch",             // 虚拟 LS
         "找掩护" => "cover",            // 虚拟 RB
         "互动" => "interact",           // 虚拟 D-pad Right
+        "上/下车" => "enter_vehicle",    // v1.34.26：Y = 上/下车（F）
+        "角色切换" => "dpad_down",       // v1.34.26：方向键下 = 切换人物（P）
         "瞄准/互动" => "aim_key",       // 虚拟 LT（fallback，主输入还是鼠标右键）
         "暂停" => "menu",               // 虚拟 Start
         "向后看" => "look_behind",      // 虚拟 RS

@@ -200,11 +200,37 @@ public sealed class InputMap
                     notes.Add("方向键下（切换人物）从 N 改回 P");
                     continue;
                 }
-                if (name.Equals("jump", StringComparison.OrdinalIgnoreCase) && v.Equals("X", StringComparison.OrdinalIgnoreCase))
+                var cu = v.Replace(" ", "").ToUpperInvariant();
+                if (name.Equals("jump", StringComparison.OrdinalIgnoreCase) && (cu == "X" || cu == "X,R" || cu == "R,X"))
                 {
-                    lines[i] = name + " = X, R";
+                    // v1.34.26：R 属于虚拟 B（reload），不属于虚拟 X（jump/近战）—— X 只留近战
+                    lines[i] = "jump = X";
                     changed = true;
-                    notes.Add("近战/换弹（手柄 X）补上 R");
+                    notes.Add("近战回到 X（R 移到 B 槽做换弹）");
+                    continue;
+                }
+                if (name.Equals("reload", StringComparison.OrdinalIgnoreCase) && (cu == "CTRL" || cu == "R" || cu == "CTRL,R" || cu == "R,CTRL"))
+                {
+                    // v1.34.26：B 槽（Reload/Crouch/Back）同时承载 Ctrl 蹲/潜行与 R 换弹
+                    lines[i] = "reload = CTRL, R";
+                    changed = true;
+                    notes.Add("换弹写进 B 槽：reload = CTRL, R（Ctrl 蹲/潜行、R 换弹）");
+                    continue;
+                }
+                // v1.34.26：LarpCity 定稿 —— 找掩护 C、投掷/显示弧线 H（两者都发虚拟 RB，写成 "C, H"）；
+                // 向后看原来在 H，与投掷撞键，挪到 G。只改旧默认值，玩家自定义的不动。
+                if (name.Equals("cover", StringComparison.OrdinalIgnoreCase) && (cu == "Q" || cu == "G,C" || cu == "C,G"))
+                {
+                    lines[i] = "cover = C, H";
+                    changed = true;
+                    notes.Add("找掩护/投掷（手柄 RB）改成 C, H");
+                    continue;
+                }
+                if (name.Equals("look_behind", StringComparison.OrdinalIgnoreCase) && cu == "H")
+                {
+                    lines[i] = "look_behind = G";
+                    changed = true;
+                    notes.Add("向后看从 H 挪到 G（H 让给投掷）");
                 }
             }
             if (changed)
@@ -495,12 +521,12 @@ public sealed class InputMap
         ("lmb_melee", "1"),
         ("sensitivity", "1.0"), ("invert_y", "0"), ("wheel_invert", "0"), ("vehicle_auto_center", "1"),
         ("move_up", "W"), ("move_down", "S"), ("move_left", "A"), ("move_right", "D"),
-        ("sprint", "SHIFT"), ("confirm", "ENTER"), ("jump", "SPACE"), ("reload", "R"),
+        ("sprint", "SPACE"), ("confirm", "ENTER"), ("jump", "X"), ("reload", "CTRL, R"),
         // v1.33.7-hotfix6：武器轮（切手雷的唯一入口）从 TAB 换到鼠标侧键 —— 按住侧键拨轮盘比 TAB+鼠标顺手，
         // 拇指就在鼠标上，选完松手即装备，之后按 G（虚拟 RB）连扔。
         // v1.34.25：enter_vehicle（手柄 Y）改回 F = 上车；方向键下（切人物）改回 P —— 与 LarpCity 用户要求一致
         ("cancel", "BACKSPACE"), ("enter_vehicle", "F"), ("interact", "E"), ("weapon_wheel", "MOUSE4"),
-        ("cover", "Q"), ("crouch", "CTRL"), ("look_behind", "C"), ("view", "V"),
+        ("cover", "C"), ("crouch", "SHIFT"), ("look_behind", "G"), ("view", "V"),
         ("menu", "ESC"), ("pause", "F11"), ("map", "M"), ("aim_key", "Z"), ("shoot_key", "X"),
         ("dpad_up", "UP"), ("dpad_down", "P"), ("dpad_left", "LEFT"), ("dpad_right", "RIGHT"),
         // v1.33.7-hotfix7：撬锁到底是左摇杆还是右摇杆说不准，两条都备好 —— 左 = 撬锁键（鼠标中键），

@@ -2797,7 +2797,25 @@ namespace LeiMeng.Core
         ["27019 已开 · 房间 {0} · {1} 人在线 · 别人填 {2}"] = "27019 running - rooms {0}, {1} peer(s); others enter {2}",
         ["--- {0} 启动 relay ---"] = "--- {0} starting relay ---",
         ["近战/换弹"] = "Melee / Reload",
+        // v1.34.26：清理垃圾 + LarpCity 键位名
+        ["清理垃圾文件"] = "Clean junk files",
+        ["清理垃圾文件 · 瘦身"] = "Clean junk files · Slim down",
+        ["干净：没有可清理的垃圾文件"] = "Clean: no junk files to remove",
+        ["可清理 {0} 项 · 合计 {1} · 勾选后点「删除选中」（兼容层/修改器/着色器/管线/存档不在清单里）"] = "{0} items · {1} total · tick items, then click Delete selected (layers, mods, shaders, pipelines and saves are not in this list)",
+        ["要删掉这 {0} 项吗？合计 {1}。\n\n删掉的是勾选的下载包、旧备份和构建/实验残留；兼容层、修改器、着色器/管线缓存和存档不在清单里。"] = "Delete these {0} items? {1} total.\n\nOnly the ticked download packages, old backups and build/experiment leftovers are removed; layers, mods, shader/pipeline caches and saves are not in the list.",
+        ["旧启动器残留"] = "Old launcher leftovers",
+        ["替换留下的旧文件"] = "Old files left by replacement",
+        ["构建中间产物"] = "Build intermediates",
+        ["构建中间目录 {0}"] = "Build intermediate folder {0}",
+        ["兼容层备份（整层副本，删了不影响现有层）"] = "Layer backups (full copies; removing them does not affect installed layers)",
+        ["开发与实验残留"] = "Development and experiment leftovers",
+        ["下载缓存里的安装包"] = "Installers in the download cache",
+        ["角色切换"] = "Switch character",
+        ["上/下车"] = "Enter / Exit vehicle",
         ["近战/换弹（手柄 X）补上 R"] = "Added R to Melee / Reload (pad X)",
+        ["换弹"] = "Reload",
+        ["近战回到 X（R 移到 B 槽做换弹）"] = "Melee back to X (R moved to the B slot for reload)",
+        ["换弹写进 B 槽：reload = CTRL, R（Ctrl 蹲/潜行、R 换弹）"] = "Reload written to the B slot: reload = CTRL, R (Ctrl crouch/stealth, R reload)",
 };
     }
 }

@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.25（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.26（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -1274,14 +1274,49 @@ Vodka 的按键表里，手柄 B 槽（默认 Reload / Cancel）被启动器拿�
 1. 升级到 1.34.25 后启动器会检查更新 / 历史版本时自动走镜像（3–4 秒出结果）；断网时显示「显示上次缓存（时间 · 可能不是最新）」。
 2. Vodka 的 `bindings.ini` 继续由 LarpCity 的 `controls.ini` 换算，两套兼容层键位重新同步；想单独改某一层，在按键设置里「读取兼容层方案」选哪层就写哪层。
 3. LarpCity 里 F 是上车/离开载具，P 是切换人物，方向键下保留给切换人物，不再和 P 撞键；R 仍是换弹（X 槽 `X, R`）。
+## 第四十四批：首进全屏修复 + 清理瘦身 + LarpCity/Vodka 键位重排（版本 1.34.26）
+
+玩家反馈三件事：①「启动器第一次进游戏全屏，退出再进不是全屏。」②「清理按钮增加下载器已下载、已备份、未删除文件等垃圾文件，给启动器除兼容层、修改器、着色器、管线核心文件外瘦身，目前文件很大很臃肿。」③「LarpCity 键位有问题：空格=跳跃、Shift=疾跑、R=换弹、Ctrl=潜行、C=掩护、X=近战、H=投掷轨迹、P=角色切换（现在错绑 E）、E=互动；最后再检查 Vodka 键位有没有这些问题。」
+
+### 真因
+
+1. **全屏状态没有跟着游戏窗口生命周期清零**。`Core/WindowFx.cs` 的 `_applied` 只在「切回窗口化」时清，游戏退出后不会清；下一次 `Tick` 看到 `_applied` 为真直接 return，新窗口保留标题栏和旧尺寸。`_windowedFor` 也有同样问题，同一个 HWND 被复用时会误判成已经处理过。
+2. **清理只扫 `updates/`**（已下载的版本包、备份的旧安装、替换脚本、`.previous.exe`），启动器根目录里真正占地的大块残留没有列出来：根目录 45 个 `old-*.exe` 约 2.2 GB、`layer-backup` 3.39 GB、`work` 纹理/管线实验输出 48 GB 级、`shots` / `tools-tmp` / `repo` / `release`、`cache` 里下过的安装包。
+3. **键位误绑**：LarpCity 的 `controls.ini` 里动作名代表虚拟按钮（`sprint`=A 跳跃、`jump`=X 近战、`crouch`=LS 疾跑、`reload`=B 潜行/换弹、`dpad_down`=角色切换、`interact`=DpadRight），之前把「角色切换」绑成 E、把物理键直接套到错误的手柄按钮列；Vodka 的 `bindings.ini` 又按 larp 物理键直译同步，结果 Vodka 也把 Shift/Ctrl/Space 放错槽位（LS=Shift、B=Ctrl、X=X,R）。
+
+### 改了什么
+
+1. **全屏跟随新窗口重新应用**（`Core/WindowFx.cs`）：新增 `PidOf` 与 `ForgetClosed`，每次 `Tick` 先检查记录的 HWND 是否仍有效、所属 pid 是否变化，窗口关闭或换进程就清掉 `_hwnd/_applied/_windowedFor`；`ApplyFullscreen` / `ApplyWindowed` 以 (HWND, pid) 判断是否已处理，`FindGame` 跳过 `!IsWindow` 的句柄。退出再进会重新套无边框全屏。
+2. **清理按钮扩展为「清理垃圾文件 · 瘦身」**（`Core/Cleanup.cs` / `Pages/CleanupDialog.cs`）：在原有四类之外新增白名单扫描 —— 根目录 `old-*.exe`、`*.previous.exe`、`_pub*` 构建中间目录、`layer-backup` 兼容层整层备份、`work（纹理/管线实验输出）`、`shots`、`repo`、`tools-tmp`、`release`，以及 `cache` 下的 `.zip/.7z/.rar/.exe` 安装包。不遍历兼容层目录、`MODS`/`plugins`/修改器配置、存档、各层着色器/管线运行缓存。窗口副标题写明「兼容层/修改器/着色器/管线/存档不在清单里」。
+3. **LarpCity 键位修正**：`Core/ControlScheme.cs` 的徒步/瞄准方案把「近战/换弹」拆成「近战 X」与「换弹 R（B 槽）」；`MigrateReloadKey` 幂等迁移旧方案；`Core/InputMap.cs` 的 `LarpDefaults` 改为 `jump = X`、`reload = CTRL, R`；`MigrateLayerKeys` 逐项处理 `jump X/X,R → X`（R 归 B 槽）、`reload → CTRL, R`、`cover → C, H`、`look_behind → G`、`enter_vehicle → F`、`dpad_down → P`，写回前备份 `.bak` 并打 `[keys]` 日志。`Pages/InputDialog.cs` 的 larp 读层改为按虚拟按钮映射（jump→X、sprint→A、crouch→LS、reload→B、enter_vehicle→Y、interact→DpadRight、cover→RB、weapon_wheel→LB、look_behind→RS、aim_key→LT、menu→Menu、view→View、dpad_*→Dpad*）。
+4. **Vodka 按键按语义同步**：`Core/VodkaKeys.cs` 的 Map 改为 `Sprint←crouch`、`A←crouch+confirm`、`B←reload+cancel`（去 Ctrl 留 R, Backspace）、`X←sprint+jump`（去 R 留 Space, X）、`LS←reload 第一键`（Ctrl）、`RB←cover 第一键`（C）、`QuickThrow←cover 第二键`（H）、`DpadRight←interact`（Right, E）、`DpadDown←dpad_down`（P）；`SyncFromLarp` 继续每次从 `E:\Larp\controls.ini` 换算 `E:\Vodka\bindings.ini`。
+5. 版本号 1.34.26。
+
+### 本机实测
+
+| 项目 | 结果 |
+| --- | --- |
+| 全屏回归（跨进程） | `tools-tmp/fxharness`：game1 before border=True rect=533x333 -> after border=False rect=1707x1067 at 0,0 applied=True；game1 exited applied=True；game2 before border=True rect=533x333 -> after border=False rect=1707x1067 at 0,0 applied=True |
+| 清理窗口 | `shots/v1766_cleanup.png`：可清理 56 项 · 合计 55.19 GB，列表含 cache 安装包、layer-backup 3.39GB/1904 文件、shots 708.8MB/459、tools-tmp 249.2MB/1196、repo 507.3MB/929、release 238.6MB/4 等 |
+| LarpCity `E:\Larp\controls.ini` | `jump = X`（:13）、`reload = CTRL, R`（:14）、`enter_vehicle = F`（:16）、`interact = E`（:17）、`cover = C, H`（:19）、`crouch = SHIFT`（:20）、`look_behind = G`（:21）、`dpad_down = P`（:32） |
+| LarpCity 按键窗口 | `shots/v1767_edit.png`：近战 X、换弹 R、B 列 CTRL, R、角色切换 P、投掷 H、互动 E |
+| Vodka `E:\Vodka\bindings.ini` | `A = Shift, Enter`、`B = R, Backspace`、`X = Space, X`、`Y = F`、`LS = Ctrl`、`RB = C`、`QuickThrow = H`、`DpadDown = P`、`DpadRight = Right, E`、`Menu = Esc, F11` |
+| Vodka 按键窗口 | `shots/v1768_edit.png`：B 列 R, Backspace、LS 列 Ctrl、X 列 Space, X、Y 列 F |
+| 版本 | exe 53,676,192 B / 1.34.26.0 |
+
+### 玩家侧怎么用
+
+1. 升级到 1.34.26 后，第一次进游戏和退出后再进都会套无边框全屏（定时器 1.5 秒检查新窗口）。
+2. 点「清理」→ 看到「可清理 56 项 · 合计 55.19 GB」→ 勾选 → 「删除选中」；清单里没有兼容层本体、修改器、着色器/管线运行文件和存档。
+3. LarpCity：空格跳跃、Shift 疾跑、R 换弹、Ctrl 潜行、C 掩护、X 近战、H 投掷轨迹、P 角色切换、E 互动。Vodka 同一套语义：A=Shift、LS=Ctrl、X=Space/X、B=R、RB=C、QuickThrow=H、DpadDown=P、DpadRight=E。
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.25-win-x64-standalone-single.exe | 101.0 MB | 105,897,254 | 4bab9be57da14bb9eb52c47a8b8fbbdab54ad71208f7cb22e5ece21eba98df54 |
-| GTA6LeiMengLauncher-v1.34.25-win-x64-standalone.zip | 99.2 MB | 104,068,573 | 276f49eea46f80e9758a7019727f98b3c8f573c0aa75db0e008232519cc6985b |
-| GTA6LeiMengLauncher-v1.34.25-win-x64-fx.zip | 38.3 MB | 40,188,167 | 07cecdffb6525564d31cb85428a8bd5ad67574c1c064551c80c2f493502f09bf |
-| GTA6LeiMengLauncher-v1.34.25-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.26-win-x64-standalone-single.exe | 101.0 MB | 105,898,192 | d50a5b459d9cddce563e9385213ca6e549345fdd7a8f747b7e7483cd75aac8ec |
+| GTA6LeiMengLauncher-v1.34.26-win-x64-standalone.zip | 99.2 MB | 104,069,634 | a3ab622adc10f1480c1eb79769ce4895f165f64ce10720d9bae93b8774c29549 |
+| GTA6LeiMengLauncher-v1.34.26-win-x64-fx.zip | 38.3 MB | 40,190,225 | 1c3ba609ab0b73248cf15bc0ae30b1b9422470b090baa540e7e6058576b589bd |
+| GTA6LeiMengLauncher-v1.34.26-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
 
 三种装法怎么选：
 
