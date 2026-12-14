@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.21（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.22（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -1131,14 +1131,43 @@ menyoo-relay 自己每一行 metrics 里就写着房间数与人数（`rooms` / 
 2. 让他打开 Menyoo 联机页的 **Custom Relay Server**，把地址改成你那一行（默认 127.0.0.1 只连他自己）。
 3. 回到「联机自检」看「本机 relay」的人数：从 0 变成 1 以上，才算他真连上来了；这时再建房间，两人才能互相看见。
 4. 全程别混用 Direct LAN 的 7788 —— 那是另一套直连通道。
+## 第四十批：按 R 换弹（版本 1.34.22）
+
+玩家在游戏里按 R 没反应：「游戏内按R键不是武器换弹，改成换弹键」。
+
+### 真因
+
+Vodka 的按键表里，手柄 B 槽（默认 Reload / Cancel）被启动器拿来放了蹲下（Ctrl），而「近战」这一格只绑了 X —— 换弹在 GTA6 这套控制方案里跟近战同一个动作位，R 从头到尾没被写进任何一格。所以玩家按 R 什么都不会发生。
+
+### 改了什么
+
+1. **近战改成「近战/换弹」，键位 X 加 R**：徒步/瞄准/驾车/自行车/游泳 五套默认方案都改成 `X, R`（保留原 X，不抢老习惯）。
+2. **旧配置自动迁移**：启动器启动时把 `E:\Larp\controls.ini` 里 `jump = X` 补成 `jump = X, R`，再把 Vodka 的 `bindings.ini` 重算成 `X = X, R`（备份一份 .bak）。
+3. **方案文件自动迁移**：`input.schemes.json` 里名为「近战」的槽位改成「近战/换弹」，只有键是单个 X 的补上 R；其它键为 F 的旧方案只改名不动键。
+4. 导出一套方案时，现在会把同一条里的多个键都写出去（以前只写第一个键）。
+
+### 本机实测
+
+| 项目 | 结果 |
+| --- | --- |
+| 启动器启动 | 日志 `[20:40:30] · [keys] 近战/换弹（手柄 X）补上 R 已写回：E:\Larp\controls.ini` |
+| E:\Larp\controls.ini:13 | `jump = X, R` |
+| E:\Vodka\bindings.ini:33 | `X = X, R` |
+| 按键设置窗 | 右侧「近战/换弹  X, R」，Vodka 手柄列「X 近战/换弹  X, R」 |
+| input.schemes.json | 徒步/驾车方案 Keys = ["X","R"]，其余三套原键 F 只改名不改键 |
+
+### 玩家侧怎么用
+
+升级到 1.34.22 后直接进游戏按 R 即可换弹；想改回去点「启动游戏吧」→「编辑按键」→ 选「近战/换弹」重新录键位。
+
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.21-win-x64-standalone-single.exe | 101.0 MB | 105,892,149 | 1e8a4db8e8784d6135f3d5524b8b572ece352fbc0d9b1097dea0bebc17a38a94 |
-| GTA6LeiMengLauncher-v1.34.21-win-x64-standalone.zip | 99.2 MB | 104,062,898 | f3340da30f5d31ec0eaa2b36f5347497b5fb7f7ad3405d6c62395aecb93c721e |
-| GTA6LeiMengLauncher-v1.34.21-win-x64-fx.zip | 38.3 MB | 40,182,927 | e6a119e33057dcd87c62a35dc3539aa4adda506459ce9d0c4603187278e51767 |
-| GTA6LeiMengLauncher-v1.34.21-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.22-win-x64-standalone-single.exe | 101.0 MB | 105,892,451 | af45007fec8989652f3adcf43012335c7abb5e949d179fe2a62bbfb4af6db61d |
+| GTA6LeiMengLauncher-v1.34.22-win-x64-standalone.zip | 99.2 MB | 104,063,337 | e3c63fdc1a2ff17bb13b11b56d99e307fc8e0a417d67e28171a5559d8c509009 |
+| GTA6LeiMengLauncher-v1.34.22-win-x64-fx.zip | 38.3 MB | 40,183,249 | 0f7b23bdc0a4fe84051ed2e6b8ff242c10d5ec3c9a249241e37185f34c039bd3 |
+| GTA6LeiMengLauncher-v1.34.22-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

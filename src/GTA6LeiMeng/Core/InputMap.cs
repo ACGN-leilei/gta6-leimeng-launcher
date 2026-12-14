@@ -199,6 +199,14 @@ public sealed class InputMap
                     lines[i] = name + " = N";
                     changed = true;
                     notes.Add("方向键下从 P 改成 N（P 留给切人物）");
+                    continue;
+                }
+                // v1.34.22：jump 项 = 虚拟 X（游戏里「近战/换弹」）。默认只挂 X，补上 R —— 按 R 也能换弹
+                if (name.Equals("jump", StringComparison.OrdinalIgnoreCase) && v.Equals("X", StringComparison.OrdinalIgnoreCase))
+                {
+                    lines[i] = name + " = X, R";
+                    changed = true;
+                    notes.Add("近战/换弹（手柄 X）补上 R");
                 }
             }
             if (!changed) return null;

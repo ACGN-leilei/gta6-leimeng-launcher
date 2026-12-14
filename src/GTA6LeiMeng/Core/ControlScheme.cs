@@ -68,7 +68,7 @@ public sealed class ControlScheme
                 new SchemeAction("RB", "找掩护", "C"),
                 new SchemeAction("RT", "开枪", "鼠标左键"),
                 new SchemeAction("Y", "互动", "P"),
-                new SchemeAction("X", "近战", "X"),
+                new SchemeAction("X", "近战/换弹", "X", "R"),
                 new SchemeAction("B", "蹲下", "LCtrl"),
                 new SchemeAction("A", "跳跃/攀爬", "Space"),
                 new SchemeAction("", "向后看", "H"),
@@ -91,7 +91,7 @@ public sealed class ControlScheme
                 new SchemeAction("RB", "找掩护", "C"),
                 new SchemeAction("RT", "开枪", "C"),
                 new SchemeAction("Y", "快速切换武器", "P"),
-                new SchemeAction("X", "近战", "X"),
+                new SchemeAction("X", "近战/换弹", "X", "R"),
                 new SchemeAction("B", "蹲下", "LCtrl"),
                 new SchemeAction("", "缩放/投掷轨迹", "H"),
                 new SchemeAction("", "环顾四周", "K", "L"),
@@ -128,7 +128,7 @@ public sealed class ControlScheme
                 // 一个键只做一个动作 —— 否则 Shift 会同时发 LS 与 RT，游戏里就成了快速攻击 + 投掷一起触发。
                 new SchemeAction("RT", "加速", "鼠标左键") { Slot = "drive.boost" },
                 new SchemeAction("Y", "离开载具", "P"),
-                new SchemeAction("X", "近战", "X"),
+                new SchemeAction("X", "近战/换弹", "X", "R"),
                 new SchemeAction("B", "大灯", "J"),
                 new SchemeAction("A", "手刹", "Space"),
                 new SchemeAction("", "向后看", "H"),
@@ -172,7 +172,7 @@ public sealed class ControlScheme
                 new SchemeAction("RT", "开枪", "E") { Slot = "bike.shoot" },
                 new SchemeAction("RT", "蹬车/向前移动", "C") { Slot = "bike.boost" },
                 new SchemeAction("Y", "下车", "P"),
-                new SchemeAction("X", "近战", "X"),
+                new SchemeAction("X", "近战/换弹", "X", "R"),
                 new SchemeAction("B", "连跳", "Space"),
                 new SchemeAction("A", "冲刺", "LShift"),
                 new SchemeAction("", "向后看", "H"),
@@ -193,7 +193,7 @@ public sealed class ControlScheme
                 new SchemeAction("", "暂停", "Esc"),
                 new SchemeAction("LT", "下潜", "E"),
                 new SchemeAction("RT", "开枪", "C"),
-                new SchemeAction("X", "近战", "X"),
+                new SchemeAction("X", "近战/换弹", "X", "R"),
                 new SchemeAction("A", "上浮", "Space"),
                 new SchemeAction("", "向后看", "H"),
                 new SchemeAction("", "环顾四周", "K", "L"),
@@ -267,12 +267,28 @@ public sealed class ControlScheme
                     // v1.33.2：老数据里的 Slot 是全局的 shoot / accel（改一行会连带另外三套载具），
                     // 加载时统一补成「本方案前缀」，并给完全没有 Slot 的历史数据补上。
                     if (NormalizeSlots(list)) SaveAll(list);
+                    if (MigrateReloadKey(list)) SaveAll(list);
                     return list;
                 }
             }
         }
         catch (Exception ex) { Logger.Warn(LeiMeng.Core.I18n.T("读取 input.schemes.json 失败，用默认方案：") + ex.Message); }
         return Defaults().ToList();
+    }
+
+    /// <summary>v1.34.22：手柄 X 在游戏里同时是「近战/换弹」，默认键补上 R（老方案里 近战 = X 的补成 X, R），并把行名改成「近战/换弹」。幂等。</summary>
+    private static bool MigrateReloadKey(List<ControlScheme> list)
+    {
+        bool changed = false;
+        foreach (var s in list)
+            foreach (var a in s.All)
+            {
+                if (string.Equals(a.Xbox, "X", StringComparison.OrdinalIgnoreCase) && a.Name == "近战")
+                { a.Name = "近战/换弹"; changed = true; }
+                if (a.Name == "近战/换弹" && a.Keys.Count == 1 && string.Equals(a.Keys[0], "X", StringComparison.OrdinalIgnoreCase))
+                { a.Keys.Add("R"); changed = true; }
+            }
+        return changed;
     }
 
     public static void SaveAll(IEnumerable<ControlScheme> list)
@@ -370,9 +386,14 @@ public sealed class ControlScheme
 
         static string? Tok(SchemeAction a)
         {
-            if (a.Keys.Count == 0) return null;
-            var t = InputMap.LarpToken(a.Keys[0]);
-            return string.IsNullOrEmpty(t) ? null : t;    // larp 认不了（鼠标侧键之类）
+            // v1.34.22：一个动作可以挂多个键（近战/换弹 = X, R），全部导出给 larp，不能只取第一个
+            var toks = new List<string>();
+            foreach (var k in a.Keys)
+            {
+                var t = InputMap.LarpToken(k);
+                if (!string.IsNullOrEmpty(t) && !toks.Contains(t, StringComparer.OrdinalIgnoreCase)) toks.Add(t);
+            }
+            return toks.Count == 0 ? null : string.Join(", ", toks);    // larp 认不了（鼠标侧键之类）
         }
 
         foreach (var s in list)
@@ -504,7 +525,8 @@ public sealed class ControlScheme
         // 按空格（jump=X）只是近战、按 Ctrl（crouch=LS）在跑，正是他报的那三条。
         "跳跃/攀爬" => "sprint",        // 虚拟 A
         "蹲下" => "reload",             // 虚拟 B
-        "近战" => "jump",               // 虚拟 X
+        "近战/换弹" => "jump",          // 虚拟 X（v1.34.22：X 键 = 近战/换弹，默认挂 X 与 R）
+        "近战" => "jump",               // 旧存档行名
         "奔跑" => "crouch",             // 虚拟 LS
         "找掩护" => "cover",            // 虚拟 RB
         "互动" => "interact",           // 虚拟 D-pad Right
