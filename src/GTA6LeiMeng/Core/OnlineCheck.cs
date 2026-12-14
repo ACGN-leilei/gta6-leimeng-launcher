@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
@@ -275,7 +277,107 @@ public static class OnlineCheck
         return "";
     }
 
-    /// <summary>一键起本机 relay（别人把地址填进 Region=Custom 就能连你）。</summary>
+
+    /// <summary>relay 自己的日志（stdout/stderr 都落到这里，metrics 行也在里面）。</summary>
+    public static string RelayLogPath()
+    {
+        try { return Path.Combine(AppPaths.BaseDir, "logs", "relay.log"); } catch { return ""; }
+    }
+
+    /// <summary>relay 每 3 秒写一行 metrics，这里就是那一行拆出来的数字。</summary>
+    public sealed class RelayStat
+    {
+        public bool On;
+        public int Rooms = -1, Peers = -1;
+        public long Rx, Fwd, Rej;
+        public string Raw = "";
+    }
+
+    private static readonly Regex StatRx = new(
+        @"rooms=(\d+)\s+peers=(\d+)\s+rx=(\d+)\s+fwd=(\d+)\s+fwd_bytes=(\d+)\s+rej=(\d+)",
+        RegexOptions.Compiled);
+
+    private static readonly object RelayLogLock = new();
+
+    /// <summary>读 relay.log 里最后一行 metrics。Rooms = -1 表示还没写出统计。</summary>
+    public static RelayStat Stats()
+    {
+        var s = new RelayStat();
+        try { s.On = UdpListening(RelayPort, out _); } catch { }
+        try
+        {
+            var p = RelayLogPath();
+            if (p.Length == 0 || !File.Exists(p)) return s;
+            var lines = TailFile(p, 65536).Replace("\r", "").Split('\n');
+            for (int i = lines.Length - 1; i >= 0; i--)
+            {
+                var m = StatRx.Match(lines[i]);
+                if (!m.Success) continue;
+                s.Rooms = int.Parse(m.Groups[1].Value);
+                s.Peers = int.Parse(m.Groups[2].Value);
+                s.Rx = long.Parse(m.Groups[3].Value);
+                s.Fwd = long.Parse(m.Groups[4].Value);
+                s.Rej = long.Parse(m.Groups[6].Value);
+                s.Raw = lines[i].Trim();
+                break;
+            }
+        }
+        catch { }
+        return s;
+    }
+
+    /// <summary>relay 开着但到底有没有人连进来 —— 玩家说「同位置看不到他」时要看的就是这几个数。</summary>
+    public static string RelayHint(RelayStat s, string lan)
+    {
+        var me = (lan.Length > 0 ? lan : I18n.T("<本机局域网 IP>")) + ":" + RelayPort;
+        // 有 metrics 行就说明 relay 一定在跑 —— 别因为 UdpListening 漏判成「还没开」
+        if (!s.On && s.Rooms < 0) return I18n.T("还没开 —— 点「开本机 relay」，它只监听本机 UDP，不联网");
+        if (s.Rooms < 0) return I18n.F("已开，等第一组统计（约 3 秒）· 他那边要填 {0}", me);
+        if (s.Peers <= 0) return I18n.F("已开，但 0 人连进来 —— 他那边「Custom Relay Server」得填 {0}；填 127.0.0.1:27019 只连他自己的电脑", me);
+        if (s.Peers == 1) return I18n.F("已开，只有你 1 人在线 —— 房间建好了但他没连上你这台，让他核对「Custom Relay Server」是不是 {0}", me);
+        return I18n.F("已开 · 房间 {0} · {1} 人在线 · 转发 {2} 包 —— 他已经连到你这台 relay 了", s.Rooms, s.Peers, s.Fwd);
+    }
+
+    private static string TailFile(string path, int max)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        int len = (int)Math.Min(fs.Length, max);
+        if (len <= 0) return "";
+        fs.Seek(-len, SeekOrigin.End);
+        var buf = new byte[len];
+        int read = 0;
+        while (read < len)
+        {
+            int n = fs.Read(buf, read, len - read);
+            if (n <= 0) break;
+            read += n;
+        }
+        return Encoding.UTF8.GetString(buf, 0, read);
+    }
+
+    private static void AppendRelayLog(string line)
+    {
+        try
+        {
+            var p = RelayLogPath();
+            if (p.Length == 0) return;
+            lock (RelayLogLock)
+            {
+                try
+                {
+                    var d = Path.GetDirectoryName(p);
+                    if (!string.IsNullOrEmpty(d)) Directory.CreateDirectory(d);
+                    var fi = new FileInfo(p);
+                    if (fi.Exists && fi.Length > 1048576) File.WriteAllText(p, TailFile(p, 262144));
+                }
+                catch { }
+                File.AppendAllText(p, line + Environment.NewLine);
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>一键起本机 relay（别人把 Region=Custom 的地址填成你，就能连你）。</summary>
     public static (bool ok, string msg) StartRelay(AppConfig cfg)
     {
         if (UdpListening(RelayPort, out _))
@@ -287,17 +389,37 @@ public static class OnlineCheck
 
         try
         {
+            try
+            {
+                var log = RelayLogPath();
+                var d = Path.GetDirectoryName(log);
+                if (!string.IsNullOrEmpty(d)) Directory.CreateDirectory(d);
+                File.AppendAllText(log, I18n.F("--- {0} 启动 relay ---", DateTime.Now.ToString("MM-dd HH:mm:ss")) + Environment.NewLine);
+            }
+            catch { }
+
             var psi = new ProcessStartInfo(exe)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WorkingDirectory = Path.GetDirectoryName(exe) ?? AppPaths.BaseDir,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
             };
             psi.ArgumentList.Add("--bind");
             psi.ArgumentList.Add("0.0.0.0:" + RelayPort);
             psi.ArgumentList.Add("--region");
             psi.ArgumentList.Add("custom");
-            Process.Start(psi);
+            // 每 3 秒写一行 rooms / peers / rx / fwd —— 窗口靠它显示「他到底连上了没」
+            psi.ArgumentList.Add("--metrics-interval-secs");
+            psi.ArgumentList.Add("3");
+
+            var p = new Process { StartInfo = psi };
+            p.OutputDataReceived += (_, e) => { if (!string.IsNullOrEmpty(e.Data)) AppendRelayLog(e.Data); };
+            p.ErrorDataReceived += (_, e) => { if (!string.IsNullOrEmpty(e.Data)) AppendRelayLog(e.Data); };
+            p.Start();
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
             for (int i = 0; i < 24; i++)
             {
                 Thread.Sleep(150);

@@ -16,6 +16,8 @@ public sealed class OnlineDialog : Form
     private OnlineCheck.Result _r;
     private string _state = "";
     private bool _busy;
+    private readonly System.Windows.Forms.Timer _tick;
+    private string _lastStat = "";
 
     public OnlineDialog(AppConfig cfg)
     {
@@ -49,6 +51,12 @@ public sealed class OnlineDialog : Form
         _again.Click += (_, _) => Probe();
         _close = new UiButton { Text = "关闭", Style = UiButton.Kind.Ghost, Height = 42, MinWidth = 110 };
         _close.Click += (_, _) => Close();
+
+        // relay 每 3 秒往 logs\relay.log 写一行 metrics，这里跟着刷「几个人在线」。
+        // 玩家问的「他加入了我却看不到人」就靠这一行判断：人数一直是 0 = 他根本没连上你这台。
+        _tick = new System.Windows.Forms.Timer { Interval = 3000 };
+        _tick.Tick += (_, _) => TickRelay();
+        FormClosed += (_, _) => _tick.Stop();
         Controls.Add(_start);
         Controls.Add(_copy);
         Controls.Add(_again);
@@ -62,6 +70,7 @@ public sealed class OnlineDialog : Form
             Logger.Info(I18n.F("[联机] 窗口 {0}x{1} @ {2},{3}（工作区 {4}x{5}）", Width, Height, Left, Top, area.Width, area.Height));
             Relayout();
             if (_r.At == DateTime.MinValue) Probe(); else Refresh_();
+            _tick.Start();
         };
         Resize += (_, _) => Relayout();
 
@@ -86,6 +95,21 @@ public sealed class OnlineDialog : Form
             _body.Rebuild(_r);
             _body.Invalidate();
             Invalidate();
+        }
+        catch { }
+    }
+
+    /// <summary>只统计数变了才重画 —— 否则每 3 秒重建一次正文，滚动条会自己跳。</summary>
+    private void TickRelay()
+    {
+        try
+        {
+            var s = OnlineCheck.Stats();
+            var key = s.On + "|" + s.Rooms + "|" + s.Peers + "|" + s.Fwd + "|" + s.Rej;
+            if (key == _lastStat) return;
+            _lastStat = key;
+            if (s.On) _r.RelayOn = true;
+            Refresh_();
         }
         catch { }
     }
@@ -133,7 +157,7 @@ public sealed class OnlineDialog : Form
 
     private void CopyAddr()
     {
-        var text = I18n.F("Region 选 Custom，地址填 {0}", _r.End);
+        var text = I18n.F("Menyoo 在线联机 → 自定义中继服务器（Custom Relay Server）填 {0}，Region 选 Custom，然后由我创建房间", _r.End);
         try
         {
             Clipboard.SetText(text);
@@ -198,7 +222,9 @@ public sealed class OnlineDialog : Form
             }
             void Line(string label, string value, bool ok, string hint = "")
             {
-                int h = ok && hint.Length == 0 ? 58 : 80;
+                // 提示超过一行就按长度加高 —— 否则「他那边要填 192.168.5.2:27019」会被裁成「填 127...」
+                int hintLines = hint.Length == 0 ? 0 : Math.Min(4, 1 + hint.Length / 72);
+                int h = ok && hint.Length == 0 ? 58 : 80 + Math.Max(0, hintLines - 1) * 18;
                 _rows.Add(new Row { Label = label, Value = value, Ok = ok, Hint = hint, Y = y, H = h });
                 y += h;
             }
@@ -231,10 +257,22 @@ public sealed class OnlineDialog : Form
             Line(I18n.T("局域网地址（发给队友用这个）"),
                 r.LanIp.Length > 0 ? r.LanIp + ":" + OnlineCheck.RelayPort : I18n.T("没读到网卡地址"),
                 r.LanIp.Length > 0);
-            Line(I18n.T("本机 relay"),
-                r.RelayOn ? I18n.F("已开 · UDP {0} 在监听", OnlineCheck.RelayPort)
-                          : (r.RelayExe.Length > 0 ? I18n.T("没开（点左下角「开本机 relay」）") : I18n.T("没找到 menyoo-relay.exe（各层目录与启动器目录都没有）")),
-                r.RelayOn, r.RelayOn || r.RelayExe.Length == 0 ? "" : r.RelayExe);
+            var rs = OnlineCheck.Stats();
+            if (rs.On) r.RelayOn = true;
+            string relayVal, relayHint = "";
+            if (r.RelayOn)
+            {
+                relayVal = rs.Rooms >= 0
+                    ? I18n.F("已开 · UDP {0} · 房间 {1} · {2} 人在线 · 转发 {3} 包", OnlineCheck.RelayPort, rs.Rooms, rs.Peers, rs.Fwd)
+                    : I18n.F("已开 · UDP {0} 在监听 · 等他连进来", OnlineCheck.RelayPort);
+                relayHint = OnlineCheck.RelayHint(rs, r.LanIp);
+            }
+            else
+            {
+                relayVal = r.RelayExe.Length > 0 ? I18n.T("没开（点左下角「开本机 relay」）") : I18n.T("没找到 menyoo-relay.exe（各层目录与启动器目录都没有）");
+                relayHint = r.RelayExe.Length == 0 ? "" : r.RelayExe;
+            }
+            Line(I18n.T("本机 relay"), relayVal, r.RelayOn, relayHint);
             Line(I18n.T("Direct LAN 直连"),
                 I18n.F("UDP {0} · 同一局域网（或同一个虚拟局域网）时可以不经过 relay", OnlineCheck.LanPort), true);
 
@@ -242,6 +280,8 @@ public sealed class OnlineDialog : Form
             Note(I18n.T("1. 点左下角「开本机 relay」—— 它只监听本机 UDP 27019，不联网、不改游戏。"));
             Note(I18n.T("2. 点「复制地址」，把局域网地址发给你要一起玩的人。"));
             Note(I18n.T("3. 队友进游戏 → Menyoo 在线联机 → Region 选 Custom → 填这个地址——然后由你点「创建房间」，6 位房号才会出来。"));
+            Note(I18n.T("4. 他那边还要先把 Menyoo 的「Custom Relay Server」改成你的地址 —— 默认是 127.0.0.1:27019，只连他自己的电脑；上面「本机 relay」的人数从 0 变成 1，才算他真连上来了。"));
+            Note(I18n.T("Direct LAN（UDP 7788）和房间码（走 relay 27019）是两套互不相通的通道：一边用房间码加入、一边用 IP 直连，两人就在同一张图上却互相看不见。"));
             Note(I18n.T("另一条路：两人在同一个局域网 / 同一个虚拟局域网（如 ZeroTier、蒲公英）时，直接用「Direct LAN」互连，不依赖任何中转站。"));
 
             Height = Math.Max(y + 12, 200);
@@ -277,7 +317,7 @@ public sealed class OnlineDialog : Form
                     new RectangleF(46, row.Y + 26, Width - 90, 20));
                 if (row.Hint.Length > 0)
                     Theme.DrawText(g, "→ " + row.Hint, Theme.Font(8.4f), Theme.Accent3,
-                        new RectangleF(46, row.Y + 48, Width - 90, 20));
+                        new RectangleF(46, row.Y + 48, Width - 90, Math.Max(20, row.H - 56)));
             }
         }
     }

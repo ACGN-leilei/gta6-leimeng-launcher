@@ -260,11 +260,17 @@ public static class HealthCheck
             !onlineTested ? I18n.T("还没测") : online.StunOk ? I18n.T("通 · 公网 ") + online.PublicEnd : I18n.T("拿不到公网地址"),
             I18n.T("UDP 出不去时连自建 relay 也进不来；关掉杀毒 / 防火墙的 UDP 拦截，或者换一张网"));
 
-        Add(r, I18n.T("联机（Menyoo Online）"), online.RelayOn, I18n.T("本机 relay"),
-            online.RelayOn
-                ? I18n.F("27019 已开 · 别人填 {0}", online.End)
+        // v1.34.21：relay 开着还不够 —— 要看「有没有人真的连进来」，这是「同位置看不到他」的唯一判据
+        var rs = OnlineCheck.Stats();
+        Add(r, I18n.T("联机（Menyoo Online）"), online.RelayOn || rs.On, I18n.T("本机 relay"),
+            online.RelayOn || rs.On
+                ? (rs.Rooms >= 0
+                    ? I18n.F("27019 已开 · 房间 {0} · {1} 人在线 · 别人填 {2}", rs.Rooms, rs.Peers, online.End)
+                    : I18n.F("27019 已开 · 别人填 {0}", online.End))
                 : online.RelayExe.Length > 0 ? I18n.T("没开（可以一键开）") : I18n.T("这一层没带 menyoo-relay.exe"),
-            I18n.T("点下面「联机自检」里的「开本机 relay」，把「局域网 IP:27019」发给队友，他 Region 选 Custom 填这个地址就能进"));
+            rs.On
+                ? OnlineCheck.RelayHint(rs, online.LanIp)
+                : I18n.T("点下面「联机自检」里的「开本机 relay」，把「局域网 IP:27019」发给队友，他 Region 选 Custom 填这个地址就能进"));
         // ══ 磁盘
         var installDrive = DriveOf(AppPaths.BaseDir);
         var gameDrive = hasGame ? DriveOf(gameDir) : "";
