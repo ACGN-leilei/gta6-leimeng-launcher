@@ -53,13 +53,12 @@ public sealed class ControlScheme
             new SchemeAction("LT", "瞄准/互动", "鼠标右键"),
             new SchemeAction("", "手机", "↑"),
             new SchemeAction("", "电台操作", "←"),
-            new SchemeAction("DpadDown", "角色切换", "P"),
+            new SchemeAction("DpadRight", "角色切换", "P"),
             new SchemeAction("", "引爆炸药", "→"),
-            new SchemeAction("", "奔跑", "LShift"),
+            new SchemeAction("LS", "奔跑", "LShift"),
             new SchemeAction("", "移动", "W", "A", "S", "D"),
-            // v1.33.7-hotfix4：撬锁用 larp 的 left_stick_drag（按住一个键 + 移动鼠标驱动左摇杆，
-            // 正好用来转锁芯 / 转盘）；投掷用 G，映射到 cover 项（虚拟 RB）—— 装备手雷时 RB 就是投掷。
-            // 侧键不再参与：用户实测侧键与 X 在游戏里都是「丢弃」，挂上去只会丢东西。
+            // v1.34.27：撬锁用 larp 的 left_stick_drag（按住 + 移动鼠标驱动左摇杆）；
+            // 投掷 H 显示投掷弧线 = 虚拟 RS（look_behind），C = 找掩护（RB），两者不再共用。
             new SchemeAction("", "撬锁", "鼠标中键"),
             new SchemeAction("", "投掷", "H"),
             right: new[]
@@ -67,10 +66,10 @@ public sealed class ControlScheme
                 new SchemeAction("Menu", "暂停", "Esc"),
                 new SchemeAction("RB", "找掩护", "C"),
                 new SchemeAction("RT", "开枪", "鼠标左键"),
-                new SchemeAction("DpadRight", "互动", "E"),
+                new SchemeAction("Y", "互动", "E"),
                 new SchemeAction("Y", "上/下车", "F"),
                 new SchemeAction("X", "近战", "X"),
-                new SchemeAction("B", "换弹", "R"),
+                new SchemeAction("X", "换弹", "R"),
                 new SchemeAction("B", "蹲下", "LCtrl"),
                 new SchemeAction("A", "跳跃/攀爬", "Space"),
                 new SchemeAction("", "向后看", "G"),
@@ -306,7 +305,7 @@ public sealed class ControlScheme
             if (wantReload && s.Right.All(a => a.Name != "换弹"))
             {
                 int at = s.Right.FindIndex(a => a.Name == "近战");
-                var reload = new SchemeAction("B", "换弹", "R");
+                var reload = new SchemeAction("X", "换弹", "R");
                 if (at >= 0) s.Right.Insert(at + 1, reload); else s.Right.Add(reload);
                 changed = true;
             }
@@ -358,14 +357,30 @@ public sealed class ControlScheme
                     else if (!a.Keys.Contains("P")) { a.Keys.Clear(); a.Keys.Add("P"); changed = true; }
                     changed = true;
                 }
-                if (foot && a.Name == "互动" && string.Equals(a.Xbox, "Y", StringComparison.OrdinalIgnoreCase))
+                // v1.34.27：P = 切换人物 -> D-pad Right（larp interact）；互动 E -> Y（enter_vehicle）；
+                // 换弹 R = 虚拟 X（larp jump）；奔跑 = 虚拟 LS（larp crouch）。只改旧默认值。
+                if (foot && a.Name == "角色切换" && string.Equals(a.Xbox, "DpadDown", StringComparison.OrdinalIgnoreCase))
+                { a.Xbox = "DpadRight"; changed = true; }
+                if (foot && a.Name == "互动" && string.Equals(a.Xbox, "DpadRight", StringComparison.OrdinalIgnoreCase))
                 {
-                    a.Xbox = "DpadRight";
+                    a.Xbox = "Y";
                     if (a.Keys.Count == 1 && (a.Keys[0] == "F" || a.Keys[0] == "P" || a.Keys[0] == "E")) a.Keys[0] = "E";
                     changed = true;
                 }
-                if (a.Name == "找掩护" && a.Keys.Count == 1 && string.Equals(a.Keys[0], "G", StringComparison.OrdinalIgnoreCase))
-                { a.Keys[0] = "C"; changed = true; }
+                if (foot && a.Name == "换弹" && string.Equals(a.Xbox, "B", StringComparison.OrdinalIgnoreCase))
+                { a.Xbox = "X"; changed = true; }
+                if (foot && a.Name == "奔跑" && a.Xbox.Length == 0)
+                { a.Xbox = "LS"; changed = true; }
+                if (a.Name == "找掩护")
+                {
+                    if (a.Keys.RemoveAll(k => string.Equals(k, "H", StringComparison.OrdinalIgnoreCase)) > 0) changed = true;
+                    if (!a.Keys.Any(k => string.Equals(k, "C", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        if (a.Keys.Count == 1 && string.Equals(a.Keys[0], "G", StringComparison.OrdinalIgnoreCase)) a.Keys[0] = "C";
+                        else a.Keys.Add("C");
+                        changed = true;
+                    }
+                }
                 if (a.Name == "向后看" && a.Keys.Count == 1 && string.Equals(a.Keys[0], "H", StringComparison.OrdinalIgnoreCase))
                 { a.Keys[0] = "G"; changed = true; }
                 if (foot && a.Name == "投掷" && a.Keys.Count == 1 && string.Equals(a.Keys[0], "G", StringComparison.OrdinalIgnoreCase))
@@ -468,10 +483,72 @@ public sealed class ControlScheme
     /// 以前只把方案写进 XboxMap（按钮级），而 larp 那份是语义项级（jump / crouch / sprint / look_behind …），
     /// 于是用户在启动器里改完、游戏里按新键一点反应都没有。这里只导出「与默认值不同」的动作 ——
     /// 否则会把 larp 自带的 SHIFT / CTRL / C 顶成我们表里的默认值。</summary>
-    public static Dictionary<string, string> BuildLarpOverrides(IEnumerable<ControlScheme> schemes)
+    public static Dictionary<string, string> BuildLarpOverrides(IEnumerable<ControlScheme> schemes, IReadOnlyDictionary<string, string>? baseline = null)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var list = schemes as IList<ControlScheme> ?? schemes.ToList();
+
+        // v1.34.27：只导出本次打开按键设置后「实际改过」的方案动作对应的 larp 项。
+        // 否则未改的 aim_key / headlights / flight_throttle_down / enter_vehicle 会被方案默认值覆盖。
+        static string Sig(SchemeAction a) => string.Join("\u0001", a.Keys);
+        bool Changed(ControlScheme sc, SchemeAction a)
+        {
+            if (baseline == null) return true;
+            return !baseline.TryGetValue(sc.Id + "#" + a.Name, out var old)
+                || !string.Equals(old, Sig(a), StringComparison.Ordinal);
+        }
+        var games = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (baseline != null)
+        {
+            foreach (var s in list)
+            {
+                bool foot0 = string.Equals(s.Id, "foot", StringComparison.OrdinalIgnoreCase);
+                bool drive0 = string.Equals(s.Id, "drive", StringComparison.OrdinalIgnoreCase);
+                bool fly0 = string.Equals(s.Id, "fly", StringComparison.OrdinalIgnoreCase);
+                if (!foot0 && !drive0 && !fly0) continue;
+                foreach (var a in s.All)
+                {
+                    if (!Changed(s, a)) continue;
+                    if (foot0)
+                    {
+                        var g = LarpNameOf(a.Name);
+                        if (g != null) games.Add(g);
+                    }
+                    else if (fly0)
+                    {
+                        switch (a.Name)
+                        {
+                            case "加速": games.Add("flight_throttle_up"); break;
+                            case "减速": games.Add("flight_throttle_down"); break;
+                            case "开枪": games.Add("flight_fire"); break;
+                        }
+                    }
+                    else
+                    {
+                        switch (a.Name)
+                        {
+                            case "离开载具": games.Add("enter_vehicle"); break;
+                            case "喇叭/氮气加速": games.Add("horn"); break;
+                            case "大灯": games.Add("headlights"); break;
+                            case "加速":
+                            case "开枪": games.Add("shoot_key"); break;
+                        }
+                    }
+                }
+            }
+        }
+
+        static string[] Parts(string t) => t.Split(", ", StringSplitOptions.RemoveEmptyEntries);
+        void Merge(string k, string t)
+        {
+            if (string.IsNullOrEmpty(t)) return;
+            if (!result.TryGetValue(k, out var prev) || prev.Length == 0) { result[k] = t; return; }
+            var have = new HashSet<string>(Parts(prev), StringComparer.OrdinalIgnoreCase);
+            var parts = prev;
+            foreach (var x in Parts(t))
+                if (have.Add(x)) parts += ", " + x;
+            result[k] = parts;
+        }
 
         static string? Tok(SchemeAction a)
         {
@@ -500,28 +577,15 @@ public sealed class ControlScheme
             {
                 if (foot)
                 {
-                    // v1.33.7：互动（D-pad Right）再挂上「近战」的键 —— 游戏里按 X 也能互动 / 接任务。
-                    // larp 的多键写法是逗号分隔，F10 面板实测 `interact = E, X` 显示成 `E, X`。
-                    // v1.33.8：互动只写自己的键。以前顺手把「近战」键也挂上来（interact = E, X），
-                    // 结果一个键担两个功能，用户明确要求「一个键只做一件事」——近战已由 jump 项单独承载。
-                    if (a.Name == "互动")
-                    {
-                        var k1 = Tok(a);
-                        if (k1 == null) continue;
-                        result["interact"] = k1;
-                        continue;
-                    }
+                    // v1.34.27：互动 E 与上/下车 F 都走虚拟 Y（enter_vehicle），在下面按同项合并成 "E, F"。
                     var game = LarpNameOf(a.Name);
                     if (game == null) continue;
+                    if (baseline != null && !games.Contains(game)) continue;
                     var token = Tok(a);
                     if (token == null) continue;
                     // v1.33.7-hotfix4：两个动作可能落到同一个虚拟按钮（找掩护 C 与投掷 G 都是 RB），
                     // 以前直接赋值会把前一个顶掉，这里合并成 larp 认的逗号多键 "C, G"。
-                    if (result.TryGetValue(game, out var prev) && prev.Length > 0
-                        && prev.IndexOf(token, StringComparison.OrdinalIgnoreCase) < 0)
-                        result[game] = prev + ", " + token;
-                    else
-                        result[game] = token;
+                    Merge(game, token);
                     continue;
                 }
 
@@ -534,12 +598,14 @@ public sealed class ControlScheme
                     {
                         case "加速":
                         {
+                            if (baseline != null && !games.Contains("flight_throttle_up")) break;
                             var t = Tok(a);
                             if (t != null) result["flight_throttle_up"] = t;
                             break;
                         }
                         case "减速":
                         {
+                            if (baseline != null && !games.Contains("flight_throttle_down")) break;
                             var t = Tok(a);
                             if (t != null) result["flight_throttle_down"] = t;
                             break;
@@ -548,6 +614,7 @@ public sealed class ControlScheme
                         // 落地仍是 shoot_key（RT）。
                         case "开枪":
                         {
+                            if (baseline != null && !games.Contains("flight_fire")) break;
                             var t = Tok(a);
                             if (t != null) result["flight_fire"] = t;
                             break;
@@ -564,24 +631,28 @@ public sealed class ControlScheme
                 {
                     case "离开载具":
                     {
+                        if (baseline != null && !games.Contains("enter_vehicle")) break;
                         var t = Tok(a);
-                        if (t != null) result["enter_vehicle"] = t;
+                        if (t != null) Merge("enter_vehicle", t);
                         break;
                     }
                     case "喇叭/氮气加速":
                     {
+                        if (baseline != null && !games.Contains("horn")) break;
                         var t = Tok(a);
                         if (t != null) result["horn"] = t;
                         break;
                     }
                     case "大灯":
                     {
+                        if (baseline != null && !games.Contains("headlights")) break;
                         var t = Tok(a);
                         if (t != null) result["headlights"] = t;
                         break;
                     }
                     case "加速":
                     {
+                        if (baseline != null && !games.Contains("shoot_key")) break;
                         // v1.33.7-hotfix：一个键只做一个动作。以前这里把加速键和开枪键拼成
                         // `shoot_key = SHIFT, LMB`，而 Shift 同时还是 crouch（疾跑 / 侧倾）——
                         // 一按 Shift 就同时发出 LS + RT，游戏里表现为「快速攻击 + 投掷」一起触发。
@@ -615,12 +686,12 @@ public sealed class ControlScheme
         "跳跃/攀爬" => "sprint",        // 虚拟 A
         "蹲下" => "reload",             // 虚拟 B
         "近战" => "jump",               // 虚拟 X（X 键 = 近战）
-        "换弹" => "reload",             // 虚拟 B（R 键 = 换弹；与「蹲下」LCtrl 合并成 CTRL, R）
+        "换弹" => "jump",               // v1.34.27：R 也走虚拟 X（与近战合并成 "X, R"）
         "奔跑" => "crouch",             // 虚拟 LS
         "找掩护" => "cover",            // 虚拟 RB
-        "互动" => "interact",           // 虚拟 D-pad Right
-        "上/下车" => "enter_vehicle",    // v1.34.26：Y = 上/下车（F）
-        "角色切换" => "dpad_down",       // v1.34.26：方向键下 = 切换人物（P）
+        "互动" => "enter_vehicle",       // v1.34.27：E 走虚拟 Y（Interact / Enter / Exit）
+        "上/下车" => "enter_vehicle",     // F 走虚拟 Y
+        "角色切换" => "interact",         // v1.34.27：P 走方向键右；按住 P + C（RB）切换人物
         "瞄准/互动" => "aim_key",       // 虚拟 LT（fallback，主输入还是鼠标右键）
         "暂停" => "menu",               // 虚拟 Start
         "向后看" => "look_behind",      // 虚拟 RS
@@ -631,10 +702,10 @@ public sealed class ControlScheme
         "手机" => "dpad_up",
         "电台操作" => "dpad_left",
         "引爆炸药" => "dpad_right",
-        // v1.33.7-hotfix4：撬锁 = 谜题拖拽（hold + 移动鼠标驱动左摇杆）；投掷 = 虚拟 RB（cover 项），
-        // 装备手雷时 RB 就是投掷；徒步时 RB 是找掩护，两项共用同一个虚拟按钮，写进 ini 时合并成 "C, G"。
+        // 撬锁 = 谜题拖拽（hold + 移动鼠标驱动左摇杆）；v1.34.27：投掷 H 是「显示投掷弧线」，
+        // 走虚拟 RS（look_behind），与「向后看」G 合并成 "H, G"；掩护只留 C。
         "撬锁" => "left_stick_drag",
-        "投掷" => "cover",
+        "投掷" => "look_behind",
         _ => null
     };
 

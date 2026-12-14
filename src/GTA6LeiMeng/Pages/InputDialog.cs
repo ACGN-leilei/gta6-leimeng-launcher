@@ -33,9 +33,32 @@ public sealed class InputDialog : Form
     private readonly UiButton _reset, _save, _export, _import, _close, _readLayer;
     private readonly string? _preferLayer;   // v1.28.5：从层页打开时锁定的层
     private int _pending;              // v1.20.0：还没写进游戏层的改键条数
+    private Dictionary<string, string> _baseline = new(StringComparer.OrdinalIgnoreCase);
     // v1.28.10：当前兼容层里的实际键（手柄显示名 → 键名），手柄一览那一列显示它
     private readonly Dictionary<string, string> _layerPadKeys = new(StringComparer.OrdinalIgnoreCase);
     private string _layerTag = "";     // 例如 larp / Darner
+
+    /// <summary>v1.34.27：vodka 层的虚拟按钮动作名（vodka.exe 内置 Controls 语义，和 larp 的按钮表不同）。</summary>
+    private static string VodkaPadActions(string pad) => pad switch
+    {
+        "A" => "疾跑/确认",
+        "B" => "换弹/取消",
+        "X" => "跳跃/近战",
+        "Y" => "互动/上下车",
+        "LB" => "武器轮盘",
+        "RB" => "掩护",
+        "LT" => "瞄准",
+        "RT" => "开枪",
+        "LS" => "蹲下/潜行",
+        "RS" => "后看/弧线",
+        "Menu" => "暂停",
+        "View" => "地图",
+        "DpadUp" => "手机",
+        "DpadDown" => "向下",
+        "DpadLeft" => "向左",
+        "DpadRight" => "切人/右",
+        _ => "",
+    };
 
     private static readonly Color PadFill = Color.FromArgb(240, 244, 240, 250);
     private static readonly Color PadLine = Color.FromArgb(150, 168, 158, 190);
@@ -48,6 +71,7 @@ public sealed class InputDialog : Form
         _schemes = ControlScheme.Load();
         _schemeIdx = Math.Clamp(_schemes.FindIndex(s => s.Id == "foot"), 0, _schemes.Count - 1);
         _cur = _schemes[_schemeIdx];
+        _baseline = Snapshot(_schemes);
 
         FormBorderStyle = FormBorderStyle.None;
         AutoScaleMode = AutoScaleMode.None;
@@ -299,13 +323,18 @@ public sealed class InputDialog : Form
                 foreach (var (game, pad) in new[]
                 {
                     ("sprint", "A"), ("reload", "B"), ("jump", "X"), ("crouch", "LS"),
-                    ("enter_vehicle", "Y"), ("interact", "DpadRight"), ("cover", "RB"),
+                    ("enter_vehicle", "Y"), ("cover", "RB"),
                     ("weapon_wheel", "LB"), ("look_behind", "RS"), ("aim_key", "LT"),
                     ("shoot_key", "RT"), ("menu", "Menu"), ("view", "View"),
-                    ("dpad_up", "DpadUp"), ("dpad_down", "DpadDown"),
-                    ("dpad_left", "DpadLeft"), ("dpad_right", "DpadRight"),
+                    ("dpad_up", "DpadUp"), ("dpad_down", "DpadDown"), ("dpad_left", "DpadLeft"),
                 })
                     if (raw.TryGetValue(game, out var v) && v.Length > 0) _layerPadKeys[pad] = v;
+                // v1.34.27：角色切换 = 按住 D-pad Right + RB，larp 里驱动 D-pad Right 的是 interact（不是 dpad_right）；
+                // interact 为空时才回退到 dpad_right，右列才能和左列「角色切换 P」显示一致。
+                string? rightV = null;
+                if (raw.TryGetValue("interact", out var iv) && iv.Length > 0 && !iv.Equals("none", StringComparison.OrdinalIgnoreCase)) rightV = iv;
+                else if (raw.TryGetValue("dpad_right", out var rv) && rv.Length > 0) rightV = rv;
+                if (rightV != null) _layerPadKeys["DpadRight"] = rightV;
                 _layerTag = "larp";
             }
             else
@@ -489,13 +518,30 @@ public sealed class InputDialog : Form
     private void SyncSchemeToMap()
     {
         ControlScheme.SyncAllToXboxMap(_schemes, _map);
-        _map.LarpOverrides = ControlScheme.BuildLarpOverrides(_schemes);
+        _map.LarpOverrides = ControlScheme.BuildLarpOverrides(_schemes, _baseline);
+    }
+
+    /// <summary>v1.34.27：打开窗口时的动作键位快照（方案Id#动作名 → 键列表）。保存时只把改过的动作写回 larp。</summary>
+    private static Dictionary<string, string> Snapshot(IEnumerable<ControlScheme> schemes)
+    {
+        var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in schemes)
+            foreach (var a in s.All)
+                d[s.Id + "#" + a.Name] = string.Join("\u0001", a.Keys);
+        return d;
     }
 
     /// <summary>v1.20.0：把待写入的改动落进当前层的键位文件；失败会弹框说明（不再只在提示条上闪一下）。</summary>
     private void SavePending(bool silent)
     {
         var layer = InputMap.LayerLabel(InputMap.LayerOf(_host.Config));
+        if (_pending == 0)
+        {
+            _hint = "当前层 " + layer + " 没有待写入的键位改动";
+            _host.SetStatus(_hint);
+            Invalidate();
+            return;
+        }
         SyncSchemeToMap();
         ControlScheme.SaveAll(_schemes);
         _map.Save();
@@ -504,6 +550,7 @@ public sealed class InputDialog : Form
         {
             int n = _pending;
             _pending = 0;
+            _baseline = Snapshot(_schemes);
             RefreshSaveButton();
             _hint = (n > 0 ? "已保存 " + n + " 项改键到 " + layer + " · " + msg : "已保存到 " + layer + " · " + msg) + OneSlotNote() + LayerNote();
             _host.SetStatus(_hint);
@@ -766,7 +813,9 @@ public sealed class InputDialog : Form
                 new RectangleF(padCard.X + 10, y, 44, 16));
             // v1.29.0：一个按钮可能管多个动作（RT = 开枪 / 加速），这里全列出来
             var acts = _cur.All.Where(a => a.Xbox == pair.Pad).ToList();
-            Theme.DrawText(g, acts.Count == 0 ? "—" : string.Join(" / ", acts.Select(a => a.Name)), Theme.Font(7.0f),
+            var vodkaAct = _layerTag.Equals("vodka", StringComparison.OrdinalIgnoreCase) || _layerTag.Equals("Vodka", StringComparison.OrdinalIgnoreCase)
+                ? VodkaPadActions(pair.Pad) : "";
+            Theme.DrawText(g, vodkaAct.Length > 0 ? vodkaAct : (acts.Count == 0 ? "—" : string.Join(" / ", acts.Select(a => a.Name))), Theme.Font(7.0f),
                 acts.Count == 0 ? Theme.Mute : Theme.Dim, new RectangleF(padCard.X + 54, y, 80, 16));
             // v1.28.10：这一列显示「当前兼容层里的实际键」（larp → controls.ini，其余层 → 手柄表）；
             // 层里没有这个按钮才回退到本地方案

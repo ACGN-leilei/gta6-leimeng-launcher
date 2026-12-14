@@ -16,27 +16,23 @@ public static class VodkaKeys
         ("MoveDown", new[] { "move_down" }),
         ("MoveLeft", new[] { "move_left" }),
         ("MoveRight", new[] { "move_right" }),
-        // v1.34.26：Vodka 的按键是「虚拟手柄按钮 = 键」，语义与 larp 不同构；
-        // A = 疾跑/确认（larp 的 crouch 项发 LS，按住 Shift 在游戏里是疾跑；同时保留 Enter 确认）
+        // v1.34.27：vodka 自己的虚拟按钮语义（vodka.exe 内置 Controls 说明）：
+        // A=疾跑/确认、B=换弹/取消、X=跳跃/近战、Y=互动/上下车、LS=蹲下/潜行、
+        // RB=掩护、RS=向后看/投掷弧线、D-pad Right=切换人物。larp controls.ini 的键位分布与之相反
+        // （crouch=Shift 疾跑、jump=X,R 近战/换弹、sprint=Space 跳跃、reload=Ctrl 蹲下），
+        // 所以这里按语义拆槽：A←crouch+confirm、B←jump 第二键(R)+cancel、X←sprint+jump 第一键(X)、
+        // LS←reload；jump#0/#1 表示取该 larp 项逗号分隔的第 0/1 个键。
         ("Sprint", new[] { "crouch" }),
         ("RT", new[] { "shoot_key" }),
         ("LT", new[] { "aim_key" }),
-        // v1.33.8-hotfix：槽位必须按「larp 项名 = 它发的虚拟按钮」换算，不能按同名对同名。
-        // larp 的 F10 -> Controls 面板写得明明白白：Sprint(A) / Jump(X) / Reload+Cancel(B) /
-        // Crouch+Horn(LS) / Enter+CarFire(Y) / Interact(D-pad Right) / WeaponWheel(LB) / Cover(RB)。
-        // 以前按同名写，于是 A 槽拿到 jump（近战键 X）、B 槽拿到 cancel（Backspace）、
-        // X 槽拿到 reload（Ctrl）—— 玩家按空格不跳、按 Ctrl 不蹲、按 X 反而跳。
         ("A", new[] { "crouch", "confirm" }),
-        ("B", new[] { "reload", "cancel" }),
-        ("X", new[] { "sprint", "jump" }),
+        ("B", new[] { "jump#1", "cancel" }),
+        ("X", new[] { "sprint", "jump#0" }),
         ("Y", new[] { "enter_vehicle" }),
         ("LB", new[] { "weapon_wheel" }),
         ("RB", new[] { "cover" }),
-        // v1.34.26：LS = 蹲/潜行，取 larp reload 项的第一键 Ctrl（第二键 R 归 B 槽）
         ("LS", new[] { "reload" }),
-        ("RS", new[] { "right_stick_drag" }),
-        // v1.34.26：投掷（显示弧线）= larp cover 项的第二个键（H），进 Vodka 的 QuickThrow 槽
-        ("QuickThrow", new[] { "cover" }),
+        ("RS", new[] { "look_behind" }),
         // v1.34.1（用户 m36584）：Menu 槽就是 vodka 的「Pause / Menu (Start)」，内置说明原文
         // "MenuPause / Menu (Start)Open pause menu.Esc" —— 默认键本来就是 Esc，自带模板也写 Menu = Esc。
         // 以前只吃 larp 的 pause（F11），而 larp 里对着 Esc 的是 menu 项 → 按 Esc 一个槽都没命中，游戏不弹暂停菜单。
@@ -47,8 +43,8 @@ public static class VodkaKeys
         ("DpadUp", new[] { "dpad_up" }),
         ("DpadDown", new[] { "dpad_down" }),
         ("DpadLeft", new[] { "dpad_left" }),
-        // v1.34.26：互动是 D-pad Right（E），和方向键右一起写进这一槽 —— vodka 默认也是 E, Right。
-        ("DpadRight", new[] { "dpad_right", "interact" }),
+        // v1.34.27：D-pad Right = 切换人物（P）；方向键右仍保留，供菜单/车载使用。
+        ("DpadRight", new[] { "interact", "dpad_right" }),
     };
 
     /// <summary>v1.34.5（用户 m37555）：固定补在最前的键 —— vodka 只把手柄按键交给游戏。
@@ -62,10 +58,14 @@ public static class VodkaKeys
         ("LT", new[] { "Mouse2" }),
     };
 
+    /// <summary>v1.34.27：必须关掉的 native 槽。QuickThrow 会抢 H，而 H 现在给 look_behind（显示投掷弧线），
+    /// 这里显式写 none；vodka 解析器认 none（默认模板里 Sprint = none）。</summary>
+    private static readonly string[] Disabled = { "QuickThrow" };
+
     /// <summary>larp 有、而 vodka 这版 bindings.ini 没有对应槽的语义项 —— 只在注释里列出来，不动 vodka 的值。</summary>
     private static readonly string[] NoSlot =
     {
-        "look_behind", "map", "horn", "quick_throw", "lmb_melee", "left_stick_drag", "stick_drag_range", "cancel",
+        "map", "horn", "lmb_melee", "left_stick_drag", "stick_drag_range", "right_stick_drag",
         "flight_throttle_up", "flight_throttle_down", "flight_fire",
         "profile", "sensitivity", "invert_y", "wheel_invert", "vehicle_auto_center", "keyboard_driving",
     };
@@ -152,26 +152,26 @@ public static class VodkaKeys
             var values = new List<string>();
             foreach (var lk in keys)
             {
-                if (!larp.TryGetValue(lk, out var raw) || raw.Length == 0) continue;
-                foreach (var part in raw.Split(','))
+                var item = lk;
+                var pick = -1;
+                var hash = lk.IndexOf('#');
+                if (hash > 0 && int.TryParse(lk.Substring(hash + 1), out var pickNo)) { item = lk.Substring(0, hash); pick = pickNo; }
+                if (!larp.TryGetValue(item, out var raw) || raw.Length == 0) continue;
+                var parts = raw.Split(',');
+                if (pick >= 0)
                 {
-                    var v = Normalize(part);
+                    if (pick >= parts.Length) continue;
+                    var v = Normalize(parts[pick]);
                     if (v.Length > 0 && !values.Contains(v)) values.Add(v);
                 }
-            }
-            // v1.34.26：同一个 larp 动作拆给多个 Vodka 槽 —— 先按槽挑出属于自己的键：
-            //   B（Reload/Cancel）只吃 R/Backspace，Ctrl 归 LS（蹲/潜行）
-            //   X（Jump/Melee）只吃 Space/X，R 归 B（换弹）
-            //   LS（Crouch/Gear）= reload 第一键 Ctrl；RB（Cover）= cover 第一键 C
-            //   QuickThrow（投掷）= cover 第二键 H
-            if (slot == "B") values.RemoveAll(v => v.Equals("Ctrl", StringComparison.OrdinalIgnoreCase));
-            else if (slot == "X") values.RemoveAll(v => v.Equals("R", StringComparison.OrdinalIgnoreCase));
-            else if (slot == "LS" || slot == "RB") { if (values.Count > 1) values.RemoveRange(1, values.Count - 1); }
-            else if (slot == "QuickThrow")
-            {
-                var q = values.Count >= 2 ? values[1] : "";
-                values.Clear();
-                if (q.Length > 0) values.Add(q);
+                else
+                {
+                    foreach (var part in parts)
+                    {
+                        var v = Normalize(part);
+                        if (v.Length > 0 && !values.Contains(v)) values.Add(v);
+                    }
+                }
             }
             // v1.34.5：Fixed 的键插到最前 —— 即使 larp 里没有对应项也要写进去
             foreach (var (fslot, fkeys) in Fixed)
@@ -203,6 +203,30 @@ public static class VodkaKeys
             }
             else lines.Add(slot + " = " + text);
             mapped.Add(slot + " = " + text);
+        }
+
+        // v1.34.27：关闭会抢键的 native 槽（QuickThrow = none），显式写入与 mapped 列表。
+        foreach (var slot in Disabled)
+        {
+            const string none = "none";
+            var idx = -1;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var t = lines[i].Trim();
+                if (t.Length == 0 || t[0] == '#' || t[0] == ';') continue;
+                var eq0 = t.IndexOf('=');
+                if (eq0 <= 0) continue;
+                if (!t.Substring(0, eq0).Trim().Equals(slot, StringComparison.OrdinalIgnoreCase)) continue;
+                idx = i;
+                break;
+            }
+            if (idx >= 0)
+            {
+                var t = lines[idx].Trim();
+                lines[idx] = t.Substring(0, t.IndexOf('=') + 1) + " " + none;
+            }
+            else lines.Add(slot + " = " + none);
+            mapped.Add(slot + " = " + none);
         }
 
         // v1.33.8-hotfix2：vodka 自己的 native 动作槽会抢走同一个键，虚拟按钮槽就收不到那一下。
@@ -239,7 +263,9 @@ public static class VodkaKeys
             var eq = t.IndexOf('=');
             if (eq <= 0) return false;
             var key = t.Substring(0, eq).Trim();
-            if (!Map.Any(m => m.Slot.Equals(key, StringComparison.OrdinalIgnoreCase))) return false;
+            var known = Map.Any(m => m.Slot.Equals(key, StringComparison.OrdinalIgnoreCase))
+                        || Disabled.Any(d => d.Equals(key, StringComparison.OrdinalIgnoreCase));
+            if (!known) return false;
             return !seen.Add(key);
         });
 

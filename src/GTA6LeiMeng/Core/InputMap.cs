@@ -163,10 +163,11 @@ public sealed class InputMap
         return changed;
     }
 
-    /// <summary>v1.34.25：把 LarpCity 的 controls.ini 改回「F 上车、P 切人物」——
-    /// enter_vehicle（手柄 Y）P → F；dpad_down（方向键下）N → P；jump（手柄 X，近战/换弹）只有 X 的补上 R。
-    /// 逐项独立判断，只改「原值确实是错误默认值」的那一项（玩家自己改过的键不动）；改完备份 .bak，
-    /// 再按新值重生成 vodka 的 bindings.ini（v1.34.20 的行为：Vodka 键位跟 LarpCity 同步），界面与游戏里立刻一致。</summary>
+    /// <summary>v1.34.27：LarpCity 键位定稿并写回 controls.ini ——
+    /// 空格=跳跃(sprint 项=虚拟 A)、Shift=疾跑(crouch 项=LS)、R=换弹/近战(jump 项=X，jump = X, R)、
+    /// Ctrl=潜行/蹲下(reload 项=B，reload = CTRL)、C=掩护(cover)、H=显示投掷弧线/向后看(look_behind=RS)、
+    /// P=切换人物(interact=D-pad Right)、E/F=互动/上下车(enter_vehicle=Y)。改完备份 .bak，
+    /// 再同步 vodka 的 bindings.ini（Vodka 键位跟 LarpCity 同步）。</summary>
     public static string? MigrateLayerKeys(AppConfig cfg)
     {
         try
@@ -178,6 +179,21 @@ public sealed class InputMap
             var lines = System.IO.File.ReadAllLines(path);
             bool changed = false;
             var notes = new List<string>();
+            // larp 的 INI 项名指虚拟手柄按钮（sprint=A、jump=X、reload=B、crouch=LS、interact=D-pad Right …），
+            // 所以按 GTA6 动作语义写值，而不是按同名动作写。
+            (string Name, string Value, string Note)[] want =
+            {
+                ("sprint", "SPACE", "空格键 -> 虚拟 A（跳跃）"),
+                ("crouch", "SHIFT", "Shift 键 -> 虚拟 LS（疾跑）"),
+                ("jump", "X, R", "X/R -> 虚拟 X（近战/换弹）"),
+                ("reload", "CTRL", "Ctrl -> 虚拟 B（蹲下/潜行）"),
+                ("enter_vehicle", "E, F", "E/F -> 虚拟 Y（互动/上下车）"),
+                ("interact", "P", "P -> 方向键右（切换人物）"),
+                ("cover", "C", "C -> 虚拟 RB（找掩护）"),
+                ("look_behind", "H, G", "H -> 虚拟 RS（显示投掷弧线；G 保留向后看）"),
+                ("dpad_down", "DOWN", "方向键下恢复 DOWN"),
+            };
+            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < lines.Length; i++)
             {
                 var t = lines[i].Trim();
@@ -186,58 +202,29 @@ public sealed class InputMap
                 if (eq <= 0) continue;
                 var name = t.Substring(0, eq).Trim();
                 var v = t.Substring(eq + 1).Trim();
-                if (name.Equals("enter_vehicle", StringComparison.OrdinalIgnoreCase) && v.Equals("P", StringComparison.OrdinalIgnoreCase))
+                foreach (var w in want)
                 {
-                    lines[i] = name + " = F";
+                    if (!name.Equals(w.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                    found.Add(w.Name);
+                    if (v.Equals(w.Value, StringComparison.OrdinalIgnoreCase)) break;
+                    lines[i] = name + " = " + w.Value;
                     changed = true;
-                    notes.Add("手柄 Y（上车）从 P 改回 F");
-                    continue;
+                    notes.Add(w.Note);
+                    break;
                 }
-                if (name.Equals("dpad_down", StringComparison.OrdinalIgnoreCase) && v.Equals("N", StringComparison.OrdinalIgnoreCase))
-                {
-                    lines[i] = name + " = P";
-                    changed = true;
-                    notes.Add("方向键下（切换人物）从 N 改回 P");
-                    continue;
-                }
-                var cu = v.Replace(" ", "").ToUpperInvariant();
-                if (name.Equals("jump", StringComparison.OrdinalIgnoreCase) && (cu == "X" || cu == "X,R" || cu == "R,X"))
-                {
-                    // v1.34.26：R 属于虚拟 B（reload），不属于虚拟 X（jump/近战）—— X 只留近战
-                    lines[i] = "jump = X";
-                    changed = true;
-                    notes.Add("近战回到 X（R 移到 B 槽做换弹）");
-                    continue;
-                }
-                if (name.Equals("reload", StringComparison.OrdinalIgnoreCase) && (cu == "CTRL" || cu == "R" || cu == "CTRL,R" || cu == "R,CTRL"))
-                {
-                    // v1.34.26：B 槽（Reload/Crouch/Back）同时承载 Ctrl 蹲/潜行与 R 换弹
-                    lines[i] = "reload = CTRL, R";
-                    changed = true;
-                    notes.Add("换弹写进 B 槽：reload = CTRL, R（Ctrl 蹲/潜行、R 换弹）");
-                    continue;
-                }
-                // v1.34.26：LarpCity 定稿 —— 找掩护 C、投掷/显示弧线 H（两者都发虚拟 RB，写成 "C, H"）；
-                // 向后看原来在 H，与投掷撞键，挪到 G。只改旧默认值，玩家自定义的不动。
-                if (name.Equals("cover", StringComparison.OrdinalIgnoreCase) && (cu == "Q" || cu == "G,C" || cu == "C,G"))
-                {
-                    lines[i] = "cover = C, H";
-                    changed = true;
-                    notes.Add("找掩护/投掷（手柄 RB）改成 C, H");
-                    continue;
-                }
-                if (name.Equals("look_behind", StringComparison.OrdinalIgnoreCase) && cu == "H")
-                {
-                    lines[i] = "look_behind = G";
-                    changed = true;
-                    notes.Add("向后看从 H 挪到 G（H 让给投掷）");
-                }
+            }
+            foreach (var w in want)
+            {
+                if (found.Contains(w.Name)) continue;
+                lines = lines.Append(w.Name + " = " + w.Value).ToArray();
+                changed = true;
+                notes.Add(w.Note);
             }
             if (changed)
             {
                 try { System.IO.File.Copy(path, path + ".bak", true); } catch { }
                 System.IO.File.WriteAllLines(path, lines);
-                foreach (var n in notes) Logger.Info("[keys] " + n + " 已写回：" + path);
+                foreach (var n in notes.Distinct()) Logger.Info("[keys] " + n + " 已写回：" + path);
             }
             try { VodkaKeys.SyncFromLarp(cfg); } catch (Exception ex) { Logger.Warn("[keys] 同步 vodka 键位失败：" + ex.Message); }
             return changed ? path : null;
@@ -521,14 +508,14 @@ public sealed class InputMap
         ("lmb_melee", "1"),
         ("sensitivity", "1.0"), ("invert_y", "0"), ("wheel_invert", "0"), ("vehicle_auto_center", "1"),
         ("move_up", "W"), ("move_down", "S"), ("move_left", "A"), ("move_right", "D"),
-        ("sprint", "SPACE"), ("confirm", "ENTER"), ("jump", "X"), ("reload", "CTRL, R"),
+        ("sprint", "SPACE"), ("confirm", "ENTER"), ("jump", "X, R"), ("reload", "CTRL"),
         // v1.33.7-hotfix6：武器轮（切手雷的唯一入口）从 TAB 换到鼠标侧键 —— 按住侧键拨轮盘比 TAB+鼠标顺手，
         // 拇指就在鼠标上，选完松手即装备，之后按 G（虚拟 RB）连扔。
         // v1.34.25：enter_vehicle（手柄 Y）改回 F = 上车；方向键下（切人物）改回 P —— 与 LarpCity 用户要求一致
-        ("cancel", "BACKSPACE"), ("enter_vehicle", "F"), ("interact", "E"), ("weapon_wheel", "MOUSE4"),
-        ("cover", "C"), ("crouch", "SHIFT"), ("look_behind", "G"), ("view", "V"),
+        ("cancel", "BACKSPACE"), ("enter_vehicle", "E, F"), ("interact", "P"), ("weapon_wheel", "MOUSE4"),
+        ("cover", "C"), ("crouch", "SHIFT"), ("look_behind", "H, G"), ("view", "V"),
         ("menu", "ESC"), ("pause", "F11"), ("map", "M"), ("aim_key", "Z"), ("shoot_key", "X"),
-        ("dpad_up", "UP"), ("dpad_down", "P"), ("dpad_left", "LEFT"), ("dpad_right", "RIGHT"),
+        ("dpad_up", "UP"), ("dpad_down", "DOWN"), ("dpad_left", "LEFT"), ("dpad_right", "RIGHT"),
         // v1.33.7-hotfix7：撬锁到底是左摇杆还是右摇杆说不准，两条都备好 —— 左 = 撬锁键（鼠标中键），
         // 右 = 鼠标侧键 1，按着不动就试另一个；larp 的示例里这两个拖动项本来就分别占 Mouse4 / Mouse5。
         ("right_stick_drag", "MOUSE5"),
@@ -917,6 +904,9 @@ public sealed class InputMap
     {
         // larp 没有手柄按钮表：它的 controls.ini 是「语义动作 = 键」的键鼠映射，走 ImportLarp
         if (layer == "larp") return (false, "larp 层读的是 controls.ini 的键鼠映射，请用「从 larp 读」那一项");
+        // v1.34.27：vodka 的 bindings.ini 由 larp 的 controls.ini 按 vodka 自身语义换算生成（只读派生），
+        // 不能把本地方案当成 vodka 的 16 个虚拟按钮去覆盖，否则界面会报一堆差异并写错层。
+        if (layer == "vodka") return (false, "vodka 键位由 larp controls.ini 自动换算（只读显示），要改键请切到 larp 层");
         try
         {
             int n = 0;
@@ -974,6 +964,12 @@ public sealed class InputMap
     public (bool ok, string message) ExportXboxToLayer(AppConfig cfg)
     {
         var layer = LayerOf(cfg);
+        // v1.34.27：vodka 没有独立保存路径，保存即按 larp 重新生成 bindings.ini；不顺带镜像其它层。
+        if (layer == "vodka")
+        {
+            try { return VodkaKeys.SyncFromLarp(cfg); }
+            catch (Exception ex) { return (false, "vodka 键位同步失败：" + ex.Message); }
+        }
         var main = layer switch
         {
             // v1.33.2-hotfix：larp 层原来落到 default 去写 Darner 的 bindings.ini —— 启动方式选 larp 时
