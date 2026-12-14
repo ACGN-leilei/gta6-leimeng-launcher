@@ -206,6 +206,8 @@ public sealed class MainForm : Form
             _pages[index] = page;
         }
 
+        // v1.34.28：切页前通知旧页收尾（存档页停掉 FileSystemWatcher）
+        if (_page >= 0 && _pages.TryGetValue(_page, out var oldPage)) oldPage.OnHidden();
         _host.SuspendLayout();
         _host.Controls.Clear();
         page.Dock = DockStyle.Fill;

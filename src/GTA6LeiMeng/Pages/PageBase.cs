@@ -62,6 +62,7 @@ public abstract class PageBase : UserControl
     }
 
     public virtual void OnShown() { }
+    public virtual void OnHidden() { }
 
     protected static void ToggleBtn(UiButton b, bool active)
     {

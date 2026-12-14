@@ -2816,6 +2816,24 @@ namespace LeiMeng.Core
         ["换弹"] = "Reload",
         ["近战回到 X（R 移到 B 槽做换弹）"] = "Melee back to X (R moved to the B slot for reload)",
         ["换弹写进 B 槽：reload = CTRL, R（Ctrl 蹲/潜行、R 换弹）"] = "Reload written to the B slot: reload = CTRL, R (Ctrl crouch/stealth, R reload)",
+        // v1.34.28：存档管理自动刷新 + 导出/导入选择范围
+        ["同一个游戏本体的存档 · 按游戏内加载界面的存档槽列出（时间与游戏内一致，游戏内删除会自动刷新）· 查看 / 备份 / 导出 / 删除"] = "Saves of the same game build · listed by the slots in the in-game load screen (times match the game, and deletions in game refresh automatically) · view / back up / export / delete",
+        ["全部存档（{0} 个槽，整份容器）"] = "All saves ({0} slots, whole container)",
+        ["只导出 {0}（{1} · {2}）"] = "Export only {0} ({1} · {2})",
+        ["选择要导出的范围：全部存档（整份容器，含全部存档槽）或单个存档槽"] = "Choose what to export: all saves (whole container, every slot) or one save slot",
+        ["全部存档（{0} 个槽{1}）"] = "All saves ({0} slots{1})",
+        ["，整份容器"] = ", whole container",
+        ["只导入 {0}（{1} · {2}）"] = "Import only {0} ({1} · {2})",
+        ["选择要导入的范围：全部存档或单个存档槽；覆盖前自动备份"] = "Choose what to import: all saves or one save slot; a backup is made before overwriting",
+        ["这个容器里没有存档槽"] = "This container has no save slots",
+        ["没有找到存档槽 {0}"] = "Save slot {0} not found",
+        ["已导出全部存档（{0} 个槽）：{1}（{2}）"] = "Exported all saves ({0} slots): {1} ({2})",
+        ["已导出单个存档 {0}：{1}（{2}）"] = "Exported save {0}: {1} ({2})",
+        ["压缩包里没有找到存档槽（SARC0000 这种目录）"] = "No save slots found in the archive (folders like SARC0000)",
+        ["压缩包里没有存档槽 {0}"] = "The archive has no save slot {0}",
+        ["读取 zip 失败："] = "Failed to read the zip: ",
+        ["已导入全部存档（{0} 个槽）→ {1} · {2}"] = "Imported all saves ({0} slots) → {1} · {2}",
+        ["已导入单个存档 {0} → {1} · {2}"] = "Imported save {0} → {1} · {2}",
 };
     }
 }

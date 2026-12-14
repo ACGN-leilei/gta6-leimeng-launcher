@@ -1,7 +1,7 @@
 # GTA6 蕾萌启动器 · LeiMeng Launcher
 
 > 给 GTA6 Xbox Series 版在 PC 上跑的开源兼容层做一个统一启动器：**一层一套参数、一条更新源、一个存档入口**。
-> 纯 WinForms 自绘暗色界面，单文件发布，全功能离线可用。当前版本 **v1.34.27**。
+> 纯 WinForms 自绘暗色界面，单文件发布，全功能离线可用。当前版本 **v1.34.28**。
 
 ![主界面](docs/layers-zh.png)
 
@@ -16,7 +16,7 @@ larp / Darner / Foxhound / ReVIctory 这几个开源兼容层各有各的启动�
 - **启动游戏吧** —— 硬件检测与性能评级、自动选层、全屏 / 开场（跳过开场动画）、按键方案一键同步、启动后自动缩到任务栏
 - **开源兼容层** —— 每层独立配置页、检查更新只比对版本（不自动下载）、还原上个版本、历史版本回滚、更新前自动备份、装完给优化与已知问题报告
 - **内置修改器** —— 功能开关写入 `trainer.json`、作弊码批量解锁、注入到当前运行层（游戏内 F5 呼出）；宿主与雷萌桥两支 DLL 已嵌进 exe，启动时自动释放到 `plugins\mod-sdk`，不用另外下载
-- **存档管理器** —— 扫描各层 Xbox 存档容器、按层筛选、一键备份 / 导出 / 导入 / 复制到别的层、一键还原与删除
+- **存档管理器** —— 扫描各层 Xbox 存档容器、游戏内删除/新增存档自动刷新列表、一键备份、导出/导入支持全部或单个存档槽、一键还原与删除
 - **模组管理器** —— 文件级覆盖 + 自动备份，男主角 / 女主角 / 双主角 / 车辆载具一键替换与还原，修改器（Kerosene）与联机工具（Menyoo）按兼容层开关 + 一键更新，内置 RPF 打包工具与贴图替换；forge9 引擎、Kerosene 与 Menyoo 的安装包、vodka 的官方包、Foxhound / ReVIctory 的 runner（`victory.exe`）也都嵌进了 exe，首次用到自动释放到 `plugins\offline`，断网也能装齐
 - **关于启动器** —— 游戏本体 / 各层版本一览、界面语言切换、启动器自更新（版本还原 / 历史版本 / 检查更新 / 立即更新）
 
@@ -61,10 +61,10 @@ GTA6蕾萌启动器.exe
 
 到 [Releases](../../releases) 下最新版，按需挑一个：
 
-- `GTA6LeiMengLauncher-v1.34.27-win-x64-standalone-single.exe` —— **最省事**，自包含单文件，双击直接跑（不用装 .NET、不用解压，101.0 MB）
-- `GTA6LeiMengLauncher-v1.34.27-win-x64-standalone.zip` —— 目录形态，自带 .NET 运行时，解压双击即用（99.6 MB）；**想长期免 .NET 就用这份**，自更新会跟着这个形态走
-- `GTA6LeiMengLauncher-v1.34.27-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（38.3 MB）
-- `GTA6LeiMengLauncher-v1.34.27-SHA256SUMS.txt` —— 三个包的 SHA-256 清单，下完可校验
+- `GTA6LeiMengLauncher-v1.34.28-win-x64-standalone-single.exe` —— **最省事**，自包含单文件，双击直接跑（不用装 .NET、不用解压，101.0 MB）
+- `GTA6LeiMengLauncher-v1.34.28-win-x64-standalone.zip` —— 目录形态，自带 .NET 运行时，解压双击即用（99.6 MB）；**想长期免 .NET 就用这份**，自更新会跟着这个形态走
+- `GTA6LeiMengLauncher-v1.34.28-win-x64-fx.zip` —— 精简版，需先装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（38.3 MB）
+- `GTA6LeiMengLauncher-v1.34.28-SHA256SUMS.txt` —— 三个包的 SHA-256 清单，下完可校验
 
 > 自更新会跟你**本机的装法**选包：整目录（目录里有 `GTA6蕾萌启动器.dll`）拿 standalone 整包铺开；自包含单文件（100 MB 左右那份）拿 standalone-single.exe 只换 exe；框架依赖单文件拿 fx。所以用 standalone 或 single 的玩家升级后依旧免 .NET；如果已经卡在提示要 .NET，下 standalone 包整目录覆盖即可。
 

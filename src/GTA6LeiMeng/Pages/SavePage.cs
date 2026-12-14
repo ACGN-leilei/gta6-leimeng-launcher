@@ -15,12 +15,17 @@ public sealed class SavePage : PageBase
     private readonly BackupList _backups;
     private readonly Panel _side;
     private bool _showBackups;
+    // v1.34.28：监听各层 data 根，游戏里删除/新增存档后自动刷新列表并保留选中
+    private readonly Dictionary<string, FileSystemWatcher> _watchers = new(StringComparer.OrdinalIgnoreCase);
+    private System.Windows.Forms.Timer? _watchTimer;
+    private volatile bool _savesDirty;
+    private long _lastSaveEvent;
 
 
     public SavePage(MainForm host) : base(host)
     {
         Title = "存档管理器";
-        Subtitle = "同一个游戏本体的存档 · 按游戏内加载界面的存档槽列出（时间与游戏内一致）· 查看 / 备份 / 导出 / 删除";
+        Subtitle = "同一个游戏本体的存档 · 按游戏内加载界面的存档槽列出（时间与游戏内一致，游戏内删除会自动刷新）· 查看 / 备份 / 导出 / 删除";
 
         _tabSaves = new UiButton { Text = "当前存档", Style = UiButton.Kind.Primary, IconKind = "box", Height = 38, MinWidth = 120 };
         _tabSaves.Click += (_, _) => Switch(false);
@@ -68,20 +73,42 @@ public sealed class SavePage : PageBase
             Host.SetStatus(msg);
             Reload();
         });
-        // v1.12.0：导出成 zip / 从 zip 导回（导入前会先把当前存档自动备份一份）
+        // v1.34.28：导出/导入前先选范围 —— 全部存档（整份容器）或单个存档槽
         _export = Btn("导出存档", "download", UiButton.Kind.Soft, 108, () =>
         {
             var e = Selected;
             if (e == null) { Host.SetStatus(LeiMeng.Core.I18n.T("先选中一个存档槽")); return; }
+            var inContainer = _saves.Items
+                .Where(s => string.Equals(s.Container, e.Container, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(s => s.Index).ToList();
+            if (inContainer.Count == 0) inContainer.Add(e);
+            var picks = new List<SaveScopePick>
+            {
+                new()
+                {
+                    All = true,
+                    Label = LeiMeng.Core.I18n.F("全部存档（{0} 个槽，整份容器）", inContainer.Count)
+                }
+            };
+            foreach (var s in inContainer)
+                picks.Add(new SaveScopePick
+                {
+                    SlotKey = s.SlotKey,
+                    Label = LeiMeng.Core.I18n.F("{0} · {1} · {2}", s.SlotKey, s.SlotLabel, s.TimeText)
+                });
+            using var scope = new SaveScopeDialog("导出存档",
+                "选择要导出的范围：全部存档（整份容器，含全部存档槽）或单个存档槽", picks);
+            if (scope.ShowDialog(FindForm()) != DialogResult.OK || scope.Pick == null) return;
+            var pick = scope.Pick;
             using var dlg = new SaveFileDialog
             {
                 Title = "导出存档",
                 Filter = "存档压缩包 (*.zip)|*.zip",
-                FileName = $"{e.SlotKey}-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
+                FileName = (pick.All ? $"{e.ProfileId}-all" : pick.SlotKey) + $"-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
             };
             if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
-            var (ok, msg, _) = SaveManager.Export(SaveManager.EntryOf(Host.Config, e), dlg.FileName);
+            var (ok, msg, _) = SaveManager.ExportSlots(e.Container, pick.All ? null : pick.SlotKey, dlg.FileName);
             if (ok) Logger.Ok(msg); else Logger.Error(msg);
             Host.SetStatus(msg);
         });
@@ -91,11 +118,35 @@ public sealed class SavePage : PageBase
             if (e == null) { Host.SetStatus(LeiMeng.Core.I18n.T("先在列表里选一个存档槽")); return; }
             using var dlg = new OpenFileDialog
             {
-                Title = "导入存档（会覆盖这个存档槽所在的容器，覆盖前自动备份）",
+                Title = "导入存档",
                 Filter = "存档压缩包 (*.zip)|*.zip"
             };
             if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
-            var (ok, msg) = SaveManager.Import(Host.Config, SaveManager.EntryOf(Host.Config, e), dlg.FileName);
+            var info = SaveManager.InspectSaveZip(dlg.FileName);
+            if (!info.Ok) { Logger.Error(info.Error); Host.SetStatus(info.Error); return; }
+            var picks = new List<SaveScopePick>
+            {
+                new()
+                {
+                    All = true,
+                    Label = LeiMeng.Core.I18n.F("全部存档（{0} 个槽{1}）", info.Slots.Count,
+                        info.FullContainer ? LeiMeng.Core.I18n.T("，整份容器") : "")
+                }
+            };
+            foreach (var s in info.Slots)
+                picks.Add(new SaveScopePick
+                {
+                    SlotKey = s.Key,
+                    Label = LeiMeng.Core.I18n.F("{0} · {1} · {2}", s.Key, SaveManager.SlotLabelOfKey(s.Key), s.TimeText)
+                });
+            using var scope = new SaveScopeDialog("导入存档",
+                "选择要导入的范围：全部存档或单个存档槽；覆盖前自动备份", picks);
+            if (scope.ShowDialog(FindForm()) != DialogResult.OK || scope.Pick == null) return;
+            var pick = scope.Pick;
+            var target = SaveManager.EntryOf(Host.Config, e);
+            var (ok, msg) = pick.All
+                ? SaveManager.ImportAll(Host.Config, target, dlg.FileName)
+                : SaveManager.ImportSlot(Host.Config, target, dlg.FileName, pick.SlotKey);
             if (ok) Logger.Ok(msg); else Logger.Error(msg);
             Host.SetStatus(msg);
             Reload();
@@ -184,6 +235,100 @@ public sealed class SavePage : PageBase
         Switch(_showBackups);
         Reload();
         LayoutContent();
+        StartSavesWatch();
+    }
+
+    private void StartSavesWatch()
+    {
+        if (_watchTimer == null)
+        {
+            _watchTimer = new System.Windows.Forms.Timer { Interval = 600 };
+            _watchTimer.Tick += (_, _) =>
+            {
+                EnsureWatchers();
+                if (_savesDirty && Environment.TickCount64 - _lastSaveEvent >= 800)
+                {
+                    _savesDirty = false;
+                    Reload(true);
+                }
+            };
+        }
+        EnsureWatchers();
+        _watchTimer.Start();
+    }
+
+    private void EnsureWatchers()
+    {
+        foreach (var r in SaveManager.RootsOf(Host.Config))
+        {
+            string full;
+            try
+            {
+                if (!Directory.Exists(r.data)) continue;
+                full = Path.GetFullPath(r.data);
+            }
+            catch { continue; }
+            if (_watchers.ContainsKey(full)) continue;
+            try
+            {
+                var w = new FileSystemWatcher(full)
+                {
+                    IncludeSubdirectories = true,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName |
+                                   NotifyFilters.LastWrite | NotifyFilters.Size
+                };
+                w.Changed += OnSaveFsEvent;
+                w.Created += OnSaveFsEvent;
+                w.Deleted += OnSaveFsEvent;
+                w.Renamed += OnSaveFsRenamed;
+                w.Error += OnSaveFsError;
+                w.EnableRaisingEvents = true;
+                _watchers[full] = w;
+            }
+            catch (Exception ex) { Logger.Warn("监听存档目录失败：" + ex.Message); }
+        }
+    }
+
+    private void OnSaveFsEvent(object sender, FileSystemEventArgs e)
+    {
+        _lastSaveEvent = Environment.TickCount64;
+        _savesDirty = true;
+    }
+
+    private void OnSaveFsRenamed(object sender, RenamedEventArgs e) => OnSaveFsEvent(sender, e);
+
+    private void OnSaveFsError(object sender, ErrorEventArgs e)
+    {
+        _lastSaveEvent = Environment.TickCount64;
+        _savesDirty = true;
+    }
+
+    private void StopSavesWatch()
+    {
+        try { _watchTimer?.Stop(); } catch { }
+        foreach (var w in _watchers.Values)
+        {
+            try { w.EnableRaisingEvents = false; w.Dispose(); } catch { }
+        }
+        _watchers.Clear();
+        _savesDirty = false;
+    }
+
+    public override void OnHidden()
+    {
+        StopSavesWatch();
+        base.OnHidden();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            StopSavesWatch();
+            _watchTimer?.Dispose();
+            _watchTimer = null;
+        }
+        base.Dispose(disposing);
     }
 
     // v1.29.4：备份的所属层 —— 老备份没有层字段时用目录名前缀兜底
@@ -228,12 +373,12 @@ public sealed class SavePage : PageBase
         Reload();
     }
 
-    private void Reload()
+    private void Reload(bool slotsOnly = false)
     {
         // v1.34.2：不再按层筛选 —— 所有层共用同一份存档，列表就是游戏内加载界面的那些存档槽
         var slots = SaveManager.ScanSlots(Host.Config);
         _saves.SetItems(slots);
-        _backups.SetItems(SaveManager.Backups(Host.Config));
+        if (!slotsOnly) _backups.SetItems(SaveManager.Backups(Host.Config));
         var e = Selected;
         Host.SetStatus(e != null
             ? LeiMeng.Core.I18n.F("存档：{0} · {1} · {2}", (e.SlotLabel), (e.TimeText), (e.SizeText))
@@ -319,10 +464,17 @@ internal sealed class SlotList : Control
         Cursor = Cursors.Hand;
     }
 
+    private static string KeyOf(SaveSlot s) => (s.Container ?? "") + "|" + (s.SlotKey ?? "");
+
     public void SetItems(List<SaveSlot> items)
     {
+        // v1.34.28：自动刷新时按「容器 + 槽编号」保留选中；选中的槽被删了就落在原位置附近
+        var oldKey = Selected != null ? KeyOf(Selected) : null;
+        int oldIdx = _sel;
         Items = items;
-        _sel = items.Count > 0 ? 0 : -1;
+        _sel = -1;
+        if (oldKey != null) _sel = items.FindIndex(s => KeyOf(s) == oldKey);
+        if (_sel < 0 && items.Count > 0) _sel = Math.Clamp(oldIdx, 0, items.Count - 1);
         _thumbs.Clear();
         SelectionChanged?.Invoke(this, EventArgs.Empty);
         Invalidate();

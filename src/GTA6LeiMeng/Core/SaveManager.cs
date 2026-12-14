@@ -81,6 +81,28 @@ public sealed class SaveSlot
     public string SizeText => GitHubService.HumanSize(Bytes);
     public string LayerText => Layers.Count == 0 ? AutoBoot.Label(Layer) : I18n.F("所有层共用 · {0} 份副本", Layers.Count);
 }
+
+/// <summary>v1.34.28：导出 zip 里的一个存档槽（导入时也按它让用户选全部 / 单个）。</summary>
+public sealed class SaveZipSlot
+{
+    public string Key = "";
+    public string Folder = "";
+    public DateTime Time = DateTime.MinValue;
+    public long Bytes;
+    public int Files;
+    public string TimeText => Time == DateTime.MinValue ? "—" : Time.ToString("yy/MM/dd HH:mm");
+    public string SizeText => GitHubService.HumanSize(Bytes);
+}
+
+/// <summary>v1.34.28：一个存档 zip 的结构检查结果 —— 里面有哪些槽、是不是整份容器。</summary>
+public sealed class SaveZipInfo
+{
+    public List<SaveZipSlot> Slots = new();
+    public bool FullContainer;
+    public string Error = "";
+    public bool Ok => Error.Length == 0;
+}
+
 /// <summary>
 /// 存档管理器：扫描各兼容层 data 目录下的 Xbox GDK 容器存档，
 /// 支持查看目录 / 一键删除 / 一键备份 / 一键替换 / 跨兼容层互转。
@@ -568,6 +590,249 @@ public static class SaveManager
         catch (Exception ex) { return (false, LeiMeng.Core.I18n.T("导入失败：") + ex.Message); }
     }
 
+
+    /// <summary>v1.34.28：把容器里的全部存档槽或单个槽导出成 zip。slotKey 为空 = 整份容器（含全部槽与设置文件）。</summary>
+    public static (bool ok, string message, string path) ExportSlots(string container, string? slotKey, string? zipPath = null)
+    {
+        try
+        {
+            if (!Directory.Exists(container)) return (false, I18n.T("存档目录已不存在"), "");
+            var slotDirs = Directory.GetDirectories(container).Where(d => IsSlotFolder(Path.GetFileName(d))).ToList();
+            if (slotKey == null && slotDirs.Count == 0) return (false, I18n.T("这个容器里没有存档槽"), "");
+            string? one = null;
+            if (slotKey != null)
+            {
+                one = slotDirs.FirstOrDefault(d => string.Equals(SlotKeyOf(Path.GetFileName(d)), slotKey, StringComparison.OrdinalIgnoreCase));
+                if (one == null) return (false, I18n.F("没有找到存档槽 {0}", slotKey), "");
+            }
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            var dest = string.IsNullOrWhiteSpace(zipPath)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    (slotKey ?? "all") + "-" + stamp + ".zip")
+                : zipPath!;
+            if (System.IO.File.Exists(dest)) System.IO.File.Delete(dest);
+            if (one == null)
+            {
+                ZipFile.CreateFromDirectory(container, dest, CompressionLevel.Optimal, false);
+                var size = new FileInfo(dest).Length;
+                return (true, I18n.F("已导出全部存档（{0} 个槽）：{1}（{2}）", slotDirs.Count, dest, GitHubService.HumanSize(size)), dest);
+            }
+            using (var fs = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
+            {
+                var root = Path.GetFullPath(container).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                foreach (var file in Directory.GetFiles(one, "*", SearchOption.AllDirectories))
+                {
+                    var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                    zip.CreateEntryFromFile(file, rel, CompressionLevel.Optimal);
+                }
+            }
+            var sz = new FileInfo(dest).Length;
+            return (true, I18n.F("已导出单个存档 {0}：{1}（{2}）", slotKey, dest, GitHubService.HumanSize(sz)), dest);
+        }
+        catch (Exception ex) { return (false, I18n.T("导出失败：") + ex.Message, ""); }
+    }
+
+    /// <summary>v1.34.28：读 zip 结构 —— 列出里面的 SARC 存档槽，并判断是不是整份容器（含 Player / 设置文件）。</summary>
+    public static SaveZipInfo InspectSaveZip(string zipPath)
+    {
+        var info = new SaveZipInfo();
+        try
+        {
+            if (!System.IO.File.Exists(zipPath))
+            {
+                info.Error = I18n.T("找不到 zip：") + zipPath;
+                return info;
+            }
+            var entries = new List<(string name, long len, DateTime time)>();
+            int ps5 = 0;
+            using (var zip = ZipFile.OpenRead(zipPath))
+            {
+                foreach (var en in zip.Entries)
+                {
+                    var name = en.FullName.Replace('\\', '/').TrimStart('/');
+                    if (name.Length == 0 || name.EndsWith("/", StringComparison.Ordinal)) continue;
+                    long len = 0; try { len = en.Length; } catch { }
+                    DateTime t = DateTime.MinValue; try { t = en.LastWriteTime.LocalDateTime; } catch { }
+                    entries.Add((name, len, t));
+                    var up = name.ToUpperInvariant();
+                    if (up.Contains("SDIMG_") || up.Contains("PPSA") || up.EndsWith("/MEMORY.DAT", StringComparison.Ordinal)) ps5++;
+                }
+            }
+            if (entries.Count == 0) { info.Error = I18n.T("这个 zip 是空的，里面没有存档文件"); return info; }
+            if (ps5 > 0)
+            {
+                info.Error = "这是 PS5 存档（内部是 PPSA38500 / sdimg_* 与 memory.dat），导进去游戏读不到 —— "
+                    + I18n.T("Darner 与 Foxhound 跑的是 Xbox Series 版，存档容器格式完全不同，两者不通用。")
+                    + I18n.T("需要用 GTA6 的 Xbox 存档包（解压后是 Player~xxxx / SettingsProfileSettings~xxxx 这种 7 个文件）。");
+                return info;
+            }
+            var strip = CommonStripOf(entries);
+            var slots = new Dictionary<string, SaveZipSlot>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (name0, len, t) in entries)
+            {
+                var name = name0;
+                if (strip.Length > 0)
+                {
+                    if (!name.StartsWith(strip, StringComparison.OrdinalIgnoreCase)) { info.FullContainer = true; continue; }
+                    name = name.Substring(strip.Length);
+                }
+                var cut = name.IndexOf('/');
+                if (cut <= 0) { info.FullContainer = true; continue; }
+                var top = name.Substring(0, cut);
+                if (!IsSlotFolder(top)) { info.FullContainer = true; continue; }
+                var key = SlotKeyOf(top);
+                if (!slots.TryGetValue(key, out var s)) slots[key] = s = new SaveZipSlot { Key = key, Folder = top };
+                s.Files++; s.Bytes += len; if (t > s.Time) s.Time = t;
+            }
+            info.Slots = slots.Values.OrderBy(s => SlotIndex(s.Key)).ThenBy(s => s.Key, StringComparer.OrdinalIgnoreCase).ToList();
+            if (info.Slots.Count == 0) info.Error = I18n.T("压缩包里没有找到存档槽（SARC0000 这种目录）");
+        }
+        catch (Exception ex) { info.Error = I18n.T("读取 zip 失败：") + ex.Message; }
+        return info;
+    }
+
+    /// <summary>v1.34.28：导入全部存档。整份容器 zip 覆盖整个容器；只含槽的 zip 则把其中每个槽写进目标容器。</summary>
+    public static (bool ok, string message) ImportAll(AppConfig cfg, SaveEntry target, string zipPath) =>
+        ImportZip(cfg, target, zipPath, true, null);
+
+    /// <summary>v1.34.28：只导入 zip 里的一个存档槽（按 SARC 编号覆盖目标容器里的同名槽）。</summary>
+    public static (bool ok, string message) ImportSlot(AppConfig cfg, SaveEntry target, string zipPath, string slotKey) =>
+        ImportZip(cfg, target, zipPath, false, slotKey);
+
+    private static (bool ok, string message) ImportZip(AppConfig cfg, SaveEntry target, string zipPath, bool all, string? slotKey)
+    {
+        try
+        {
+            if (!System.IO.File.Exists(zipPath)) return (false, I18n.T("找不到 zip：") + zipPath);
+            var info = InspectSaveZip(zipPath);
+            if (!info.Ok) return (false, info.Error);
+            if (info.Slots.Count == 0) return (false, I18n.T("压缩包里没有找到存档槽（SARC0000 这种目录）"));
+            if (!all && (string.IsNullOrWhiteSpace(slotKey) || !info.Slots.Any(s => string.Equals(s.Key, slotKey, StringComparison.OrdinalIgnoreCase))))
+                return (false, I18n.F("压缩包里没有存档槽 {0}", slotKey ?? ""));
+            if (!Directory.Exists(target.Container)) Directory.CreateDirectory(target.Container);
+            else
+            {
+                var (bok, bmsg) = Backup(cfg, target);
+                if (!bok) return (false, I18n.T("导入前备份失败：") + bmsg);
+            }
+
+            var entries = new List<(string name, long len, DateTime time)>();
+            using (var zip = ZipFile.OpenRead(zipPath))
+            {
+                foreach (var en in zip.Entries)
+                {
+                    var name = en.FullName.Replace('\\', '/').TrimStart('/');
+                    if (name.Length == 0 || name.EndsWith("/", StringComparison.Ordinal)) continue;
+                    entries.Add((name, 0, DateTime.MinValue));
+                }
+            }
+            var strip = CommonStripOf(entries);
+            var fullReplace = all && info.FullContainer;
+            if (fullReplace)
+            {
+                if (Directory.Exists(target.Container)) Directory.Delete(target.Container, true);
+                Directory.CreateDirectory(target.Container);
+                ExtractZipFiles(zipPath, strip, target.Container, null);
+            }
+            else
+            {
+                var chosen = all
+                    ? info.Slots
+                    : info.Slots.Where(s => string.Equals(s.Key, slotKey, StringComparison.OrdinalIgnoreCase)).ToList();
+                foreach (var slot in chosen)
+                {
+                    foreach (var dir in Directory.GetDirectories(target.Container))
+                    {
+                        var dn = Path.GetFileName(dir);
+                        if (IsSlotFolder(dn) && string.Equals(SlotKeyOf(dn), slot.Key, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { Directory.Delete(dir, true); } catch { }
+                        }
+                    }
+                    var destSlot = Path.Combine(target.Container, slot.Folder);
+                    Directory.CreateDirectory(destSlot);
+                    ExtractZipFiles(zipPath, strip, destSlot, slot.Folder);
+                }
+            }
+
+            // 顺手清掉以前误导入留下的 PS5 残留
+            foreach (var dir in Directory.GetDirectories(target.Container))
+            {
+                var n = Path.GetFileName(dir);
+                if (n.StartsWith("PPSA", StringComparison.OrdinalIgnoreCase) || n.StartsWith("sdimg_", StringComparison.OrdinalIgnoreCase))
+                {
+                    try { Directory.Delete(dir, true); Logger.Warn(I18n.T("[存档] 清掉上次误导入的 PS5 残留目录 ") + n); } catch { }
+                }
+            }
+
+            if (all)
+                return (true, I18n.F("已导入全部存档（{0} 个槽）→ {1} · {2}", info.Slots.Count, target.Source, target.ProfileId));
+            return (true, I18n.F("已导入单个存档 {0} → {1} · {2}", slotKey ?? "", target.Source, target.ProfileId));
+        }
+        catch (Exception ex) { return (false, I18n.T("导入失败：") + ex.Message); }
+    }
+
+    private static void ExtractZipFiles(string zipPath, string strip, string destination, string? onlySlotFolder)
+    {
+        var destRoot = Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        using var zip = ZipFile.OpenRead(zipPath);
+        foreach (var en in zip.Entries)
+        {
+            var name = en.FullName.Replace('\\', '/').TrimStart('/');
+            if (name.Length == 0 || name.EndsWith("/", StringComparison.Ordinal)) continue;
+            if (strip.Length > 0)
+            {
+                if (!name.StartsWith(strip, StringComparison.OrdinalIgnoreCase)) continue;
+                name = name.Substring(strip.Length);
+            }
+            if (onlySlotFolder != null)
+            {
+                if (!name.StartsWith(onlySlotFolder + "/", StringComparison.OrdinalIgnoreCase)) continue;
+                name = name.Substring(onlySlotFolder.Length + 1);
+            }
+            if (name.Length == 0) continue;
+            var full = Path.GetFullPath(Path.Combine(destRoot, name.Replace('/', Path.DirectorySeparatorChar)));
+            if (!full.StartsWith(destRoot, StringComparison.OrdinalIgnoreCase)) continue; // 防 zip-slip
+            var dir = Path.GetDirectoryName(full);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir!);
+            en.ExtractToFile(full, true);
+        }
+    }
+
+    private static string CommonStripOf(List<(string name, long len, DateTime time)> entries)
+    {
+        string root = ""; bool same = entries.Count > 0;
+        foreach (var (name, _, _) in entries)
+        {
+            var cut = name.IndexOf('/');
+            var top = cut > 0 ? name.Substring(0, cut) : "";
+            if (top.Length == 0) same = false;
+            if (root.Length == 0) root = top;
+            else if (!string.Equals(top, root, StringComparison.OrdinalIgnoreCase)) same = false;
+        }
+        // 单个槽的 zip 顶层就是 SARCxxxx~guid，不能把槽目录当成外层剥掉
+        return same && root.Length > 0 && !IsSlotFolder(root) ? root + "/" : "";
+    }
+
+    private static bool IsSlotFolder(string name)
+    {
+        if (name.Length <= 4 || !name.StartsWith("SARC", StringComparison.OrdinalIgnoreCase)) return false;
+        var key = name.Split('~')[0];
+        return key.Length > 4 && int.TryParse(key.Substring(4), out _);
+    }
+
+    private static string SlotKeyOf(string folder) => folder.Split('~')[0];
+
+    private static int SlotIndex(string key) =>
+        key.Length > 4 && int.TryParse(key.Substring(4), out var idx) ? idx : int.MaxValue;
+
+    public static string SlotLabelOfKey(string key)
+    {
+        var idx = SlotIndex(key);
+        if (idx == int.MaxValue) return key;
+        return idx >= 10 ? I18n.T("自动保存") : I18n.F("存档槽 {0}", idx + 1);
+    }
 
     private static int VersionNum(string dir)
     {
