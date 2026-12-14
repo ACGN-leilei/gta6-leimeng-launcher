@@ -1,4 +1,4 @@
-# GTA6 蕾萌启动器 v1.34.23（含 v1.33.8 起的全部批次）
+# GTA6 蕾萌启动器 v1.34.24（含 v1.33.8 起的全部批次）
 
 > 这一版把 12 月 12 日这轮的十条反馈一次做完：VODKA 改名 vodka 并升为默认层、性能评估按已装兼容层综合并给 1080p / 2K / 4K 三档、找不到游戏目录能手动选、每层都能改安装位置、删掉「键位同步」、vodka 页接上它自己启动器的常用功能，并把 vodka 的官方包装进 exe、给它装上 Kerosene 与 Menyoo。
 
@@ -1202,14 +1202,48 @@ Vodka 的按键表里，手柄 B 槽（默认 Reload / Cancel）被启动器拿�
 1. 升级到 1.34.23 后启动一次启动器即可：它会给 Vodka 的 bindings.ini 补上 native 避让键和 `Ctrl, Backspace`，之后在任务里按 Ctrl 会正常触发虚拟 B。
 2. 想改某一层的键：启动游戏吧 → 编辑按键 → 「读取兼容层方案」→ 选 Vodka / larp / Darner / Foxhound / ReVIctory，读完直接改，「保存」只写这一层，别的层不受影响。
 3. 在游戏里 F10 → Controls 改过键位后，bindings.ini 就是 Vodka 的真实按键，启动器不再用 controls.ini 覆盖它。
+## 第四十二批：Vodka 键位还原到 1.34.17 之前 + 不再自动改 Vodka 键位（版本 1.34.24）
+
+玩家反馈：「还原 v1.34.17 之前 Vodka 的按键设置，v1.34.17 之后改的是 LarpCity 按键设置，Vodka 的按键设置不要动。」
+
+### 真因
+
+1. **1.34.18 之后的键位迁移落到了 Vodka 头上**。1.34.18 把「切换人物」Y 槽从 F 改 P、1.34.19 把方向键下从 P 改 N、1.34.22 给近战/换弹 X 槽补 R —— 这些都只该改 LarpCity 的 `controls.ini`，但 1.34.22 之前启动器每次启动都会拿 larp 的 `controls.ini` 重算 Vodka 的 `bindings.ini`，于是 Vodka 的 Y 也变成 P、DpadDown 变成 N。
+2. **1.34.23 的 native 槽避让也写进了 Vodka**。启动时 `InputMap.MigrateLayerKeys` 调 `VodkaKeys.EnsureNativeFree`，给 Vodka 的 `bindings.ini` 追加了 `Horn / AircraftPitchForward / AircraftPitchBack / AircraftGear` 行、把 `QuickThrow` 从 G 改成 T、`Handbrake` 从 Space 改成 Y、`AircraftYawLeft/Right` 从 Q/E 改成 O/U、给 B 槽补了 `Backspace`，还加了 `# [LeiMeng] native-free-v1` 标记行。
+
+### 改了什么
+
+1. **把本机 `E:\Vodka\bindings.ini` 还原到 v1.34.17 之前的状态**（改前备份为 `bindings.ini.before-v13424`）：
+   - `B = Ctrl`、`X = X`、`Y = F, E`、`DpadDown = P`（去掉 1.34.18/19/22 的改动）
+   - `QuickThrow = G`、`Handbrake = Space`、`AircraftYawLeft = Q`、`AircraftYawRight = E`
+   - 删除 `Horn`、`AircraftPitchForward`、`AircraftPitchBack`、`AircraftGear` 行与 `# [LeiMeng] native-free-v1` 标记行
+   - 其余参数（`Sensitivity`、`Dive = V`、`SwitchShoulder = Z`、`Focus = CapsLock`、`Look* = I/K/J/L`、`Menu = Esc, F11`、`View = M`、`Sprint = Space` 等）保持原样
+2. **启动器不再自动改 Vodka 的 `bindings.ini`**：`InputMap.MigrateLayerKeys` 删掉 `VodkaKeys.EnsureNativeFree` 调用；`VodkaKeys.Export` 不再调用 `EnsureNativeFree`，并移除 `EnsureNativeFree`、`NativeFree` 表与标记常量（启动器只在玩家手动在 Vodka 层点保存时写那一层的虚拟按钮槽）。
+3. **LarpCity 的键位保持 1.34.18 之后的设置不受影响**：`E:\Larp\controls.ini` 仍是 `enter_vehicle = P`、`dpad_down = N`、`jump = X, R`。
+4. 版本号 1.34.24。
+
+### 本机实测
+
+| 项目 | 结果 |
+| --- | --- |
+| `E:\Vodka\bindings.ini` 还原后 | 851 字节，`B = Ctrl`、`X = X`、`Y = F, E`、`DpadDown = P`、`QuickThrow = G`、`Handbrake = Space`；无 Horn / Aircraft* / native-free 标记 |
+| 启动 1.34.24 并打开按键设置 | 运行前后 `bindings.ini` 的 SHA-256 都是 `cf81a2a4504c19c762f977b647c825c920ba7948f0403d328b8fec59fc0c6b5c`，未被改写 |
+| 按键设置窗口（编辑层 vodka） | 手柄按钮列显示：A Space, Enter / B Ctrl / X X / Y F, E / LB Mouse4 / RB G, C / LS Shift / RS Mouse5 / Menu Esc, F11 / View M / DpadUp Up / DpadDown P / DpadLeft Left / DpadRight Right |
+| `E:\Larp\controls.ini` | 仍是 `enter_vehicle = P`、`dpad_down = N`、`jump = X, R`（启动器只迁这一层） |
+
+### 玩家侧怎么用
+
+1. 升级到 1.34.24 后启动一次启动器：`E:\Vodka\bindings.ini` 不会再被自动改写，Vodka 的键位保持 v1.34.17 之前的设置。
+2. 要改 Vodka 的键：启动游戏吧 → 编辑按键 → 「读取兼容层方案」→ 选 Vodka，改成想要的键点「保存」才会写 `bindings.ini`，不点保存就不动。
+3. LarpCity 的键位（1.34.18 之后的 Y=P、方向键下 N、X 槽带 R）继续由 LarpCity 自己的 `controls.ini` 管，与 Vodka 互不影响。
 ## 下载
 
 | 文件 | 大小 | 字节 | SHA-256 |
 | --- | --- | --- | --- |
-| GTA6LeiMengLauncher-v1.34.23-win-x64-standalone-single.exe | 101.0 MB | 105,892,457 | 91c76facfd6c0587dcc244c904dc878438a38a4856f4172f99e1d54151cadd51 |
-| GTA6LeiMengLauncher-v1.34.23-win-x64-standalone.zip | 99.2 MB | 104,063,455 | 610aa2f7c1d75307eca9e34318d117fae09077dec0f836e08f6b5e1209ed9d5d |
-| GTA6LeiMengLauncher-v1.34.23-win-x64-fx.zip | 38.3 MB | 40,183,444 | d912e0ebac6b9b98deef92e7cb4fe848f46f72960fa4083223e7c39a8189f57e |
-| GTA6LeiMengLauncher-v1.34.23-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
+| GTA6LeiMengLauncher-v1.34.24-win-x64-standalone-single.exe | 101.0 MB | 105,891,444 | 85cf65187ca5371014f5d67a3798ac3e512f12cd3e15a59790bbd86eecab0aa5 |
+| GTA6LeiMengLauncher-v1.34.24-win-x64-standalone.zip | 99.2 MB | 104,062,643 | 87c141c790f59df275df2282f17d7be7366eb161ef0106d656b588a017062c12 |
+| GTA6LeiMengLauncher-v1.34.24-win-x64-fx.zip | 38.3 MB | 40,183,125 | adc7a7958b89cb697768d3997bc5a698a3fefabf90316aa048979140d03fd630 |
+| GTA6LeiMengLauncher-v1.34.24-SHA256SUMS.txt | 353 B | 353 | 就是上面三个的清单 |
 
 三种装法怎么选：
 

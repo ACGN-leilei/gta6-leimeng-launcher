@@ -16,22 +16,6 @@ public static class VodkaKeys
         ("DpadUp", "xDpadUp"), ("DpadDown", "xDpadDn"), ("DpadLeft", "xDpadLf"), ("DpadRight", "xDpadRt"),
     };
 
-    /// <summary>v1.34.23：vodka 自己的 native 动作槽（键盘直绑）会抢同一个键，虚拟按钮就收不到那一下。
-    /// 实测 Dive=Ctrl 抢走 B，SwitchShoulder=X 抢走 X，AircraftPitchBack=Ctrl（飞行时优先级最高）抢走 B，
-    /// AircraftPitchForward=Shift 抢走 LS，Horn=N 抢走 DpadDown，AircraftGear=G / QuickThrow=G 抢走 RB，
-    /// AircraftYawLeft=Q 抢走 LT 的第二键，AircraftYawRight=E 抢走 Y 的第二键。
-    /// 这里给它们显式落一份不占虚拟按钮的键（自由键：B F H O T U Y 1 …），让 Ctrl / Shift / X / G / C / N 回到虚拟按钮。</summary>
-    private static readonly (string Slot, string Key)[] NativeFree =
-    {
-        ("Dive", "V"), ("SwitchShoulder", "Z"), ("QuickThrow", "T"), ("Horn", "B"),
-        ("Handbrake", "Y"), ("AircraftYawLeft", "O"), ("AircraftYawRight", "U"),
-        ("AircraftPitchForward", "F"), ("AircraftPitchBack", "H"), ("AircraftGear", "1"),
-        ("VehicleAim", "Mouse2"), ("Focus", "CapsLock"), ("RightStickMouse", "Alt"),
-        ("LookUp", "I"), ("LookDown", "K"), ("LookLeft", "J"), ("LookRight", "L"),
-    };
-
-    private const string Marker = "# [LeiMeng] native-free-v1";
-
     private static readonly Dictionary<string, string> ToVodkaName = new(StringComparer.OrdinalIgnoreCase)
     {
         ["鼠标左键"] = "Mouse1", ["鼠标右键"] = "Mouse2", ["鼠标中键"] = "Mouse3",
@@ -163,7 +147,6 @@ public static class VodkaKeys
         try
         {
             if (!File.Exists(bindings)) return (false, I18n.T("没找到 vodka 的 bindings.ini：") + bindings);
-            EnsureNativeFree(bindings);
             var lines = File.ReadAllLines(bindings).ToList();
             try { File.Copy(bindings, bindings + ".leimeng.bak", true); } catch { }
             int n = 0;
@@ -201,48 +184,6 @@ public static class VodkaKeys
                 : (false, I18n.T("Vodka 里没有可写回的按键"));
         }
         catch (Exception ex) { return (false, I18n.T("写回 Vodka 失败：") + ex.Message); }
-    }
-
-    /// <summary>v1.34.23：一次性（有 Marker 就不再动）给 vodka 的 native 动作槽落非冲突键，
-    /// 让 B=Ctrl / LS=Shift / X=R 这类虚拟按钮槽真的收得到键；顺手给 B 槽补上 Backspace（B 同时管取消/返回）。</summary>
-    public static bool EnsureNativeFree(string bindings)
-    {
-        try
-        {
-            if (!File.Exists(bindings)) return false;
-            var lines = File.ReadAllLines(bindings).ToList();
-            if (lines.Any(l => l.Trim() == Marker)) return false;
-            try { File.Copy(bindings, bindings + ".leimeng.bak", true); } catch { }
-            int n = 0;
-            foreach (var (slot, key) in NativeFree)
-            {
-                var idx = FindSlot(lines, slot);
-                if (idx < 0) { lines.Add(slot + " = " + key); n++; continue; }
-                var t = lines[idx].Trim();
-                var val = t.Substring(t.IndexOf('=') + 1).Trim();
-                if (val.Equals(key, StringComparison.OrdinalIgnoreCase)) continue;
-                lines[idx] = WithValue(t, key);
-                n++;
-            }
-            var bi = FindSlot(lines, "B");
-            if (bi >= 0)
-            {
-                var t = lines[bi].Trim();
-                var val = t.Substring(t.IndexOf('=') + 1).Trim();
-                if (val.Equals("Ctrl", StringComparison.OrdinalIgnoreCase))
-                {
-                    lines[bi] = WithValue(t, "Ctrl, Backspace");
-                    n++;
-                }
-            }
-            lines.RemoveAll(l => l.Contains("[LeiMeng]", StringComparison.Ordinal));
-            lines.Add(Marker + " (vodka native slots moved off virtual buttons; B = Ctrl, Backspace)");
-            while (lines.Count > 0 && lines[lines.Count - 1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
-            File.WriteAllText(bindings, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
-            Logger.Info("[vodka] 键位独立化：native 槽避让虚拟按钮 " + n + " 项 · " + bindings);
-            return true;
-        }
-        catch (Exception ex) { Logger.Warn("[vodka] 处理 native 槽失败：" + ex.Message); return false; }
     }
 
     /// <summary>读回 vodka 当前按键（键位同步对话框里点「读取 vodka」用）。</summary>

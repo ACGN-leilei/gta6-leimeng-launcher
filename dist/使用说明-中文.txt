@@ -1,3 +1,4 @@
+> **这一批做一件事**：把 Vodka 的键位还原到 v1.34.17 之前的设置（B = Ctrl、X = X、Y = F, E、DpadDown = P，去掉 native-free 标记与 Horn / Aircraft* 行），并让启动器不再自动改 Vodka 的 `bindings.ini`；1.34.18 之后对新键位方案的改动只归 LarpCity 的 `controls.ini`。
 > **这一批做两件事**：① Vodka 的 Ctrl 恢复 —— 给 Vodka 自己的原生动作槽（Dive / AircraftPitch* / Handbrake / QuickThrow 等）一次性挪到不冲突的空键上，B 槽写 `Ctrl, Backspace`，按 Ctrl 不再被抢；② 每层键位独立 —— 删掉 larp ↔ Vodka 的互相换算、保存时向其它三层镜像，按键设置新增「当前编辑层」，读哪层、写哪层都只碰这一层自己的文件。> **这一批解决的是「按 R 没换弹」**：近战格改成「近战/换弹」（X + R），启动时自动把旧 controls.ini 的 jump 补成 X, R 并重算 Vodka 的 bindings.ini；方案文件同步迁移，不用手动重录。
 
 > **这一批解决的是「中继开了也看不见人」**：联机自检现在直接显示中继的房间数与在线人数 —— 0 人 = 他根本没连到你这台，1 人 = 只有你自己；顺带写清 Menyoo 里 Custom Relay Server 的默认值 127.0.0.1 只连他自己的电脑。

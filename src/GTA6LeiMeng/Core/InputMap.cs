@@ -172,10 +172,7 @@ public sealed class InputMap
     {
         try
         {
-            // v1.34.23：vodka 的键位独立成自己的 bindings.ini，不再从 larp 换算。
-            // 这里只做一次性的 native 槽避让（有 Marker 就不动），让 B=Ctrl 这类虚拟按钮槽真的收得到键。
-            try { VodkaKeys.EnsureNativeFree(VodkaKeys.BindingsPath(cfg)); }
-            catch (Exception ex) { Logger.Warn("[keys] 处理 vodka native 槽失败：" + ex.Message); }
+            // v1.34.24：Vodka 的 bindings.ini 完全不碰 —— 启动器只迁 LarpCity 的 controls.ini。
             var dir = string.IsNullOrWhiteSpace(cfg.LarpDir) ? cfg.LarpHome : cfg.LarpDir;
             if (string.IsNullOrWhiteSpace(dir)) return null;
             var path = System.IO.Path.Combine(dir, "controls.ini");
