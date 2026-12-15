@@ -25,9 +25,9 @@ public static class VodkaKeys
         // 以前按同名写，于是 A 槽拿到 jump（近战键 X）、B 槽拿到 cancel（Backspace）、
         // X 槽拿到 reload（Ctrl）—— 玩家按空格不跳、按 Ctrl 不蹲、按 X 反而跳。
         ("A", new[] { "sprint", "confirm" }),
-        ("B", new[] { "reload" }),
+        ("B", new[] { "reload", "cancel" }),
         ("X", new[] { "jump" }),
-        ("Y", new[] { "enter_vehicle", "interact" }),
+        ("Y", new[] { "enter_vehicle" }),
         ("LB", new[] { "weapon_wheel" }),
         ("RB", new[] { "cover" }),
         ("LS", new[] { "crouch" }),
@@ -42,7 +42,7 @@ public static class VodkaKeys
         ("DpadUp", new[] { "dpad_up" }),
         ("DpadDown", new[] { "dpad_down" }),
         ("DpadLeft", new[] { "dpad_left" }),
-        ("DpadRight", new[] { "dpad_right" }),
+        ("DpadRight", new[] { "dpad_right", "interact" }),
     };
 
     /// <summary>v1.34.5（用户 m37555）：固定补在最前的键 —— vodka 只把手柄按键交给游戏。
@@ -54,12 +54,15 @@ public static class VodkaKeys
     private static readonly (string Slot, string[] Keys)[] Fixed =
     {
         ("LT", new[] { "Mouse2" }),
+        // v1.34.30：开车看手机时 Ctrl 被 Vodka 当倾斜键占用，B 槽收不到；
+        // 补上物理 B 作为直接退手机的键，Backspace 由 larp cancel 同步进来。
+        ("B", new[] { "B" }),
     };
 
     /// <summary>larp 有、而 vodka 这版 bindings.ini 没有对应槽的语义项 —— 只在注释里列出来，不动 vodka 的值。</summary>
     private static readonly string[] NoSlot =
     {
-        "look_behind", "map", "horn", "quick_throw", "lmb_melee", "left_stick_drag", "stick_drag_range", "cancel",
+        "look_behind", "map", "horn", "quick_throw", "lmb_melee", "left_stick_drag", "stick_drag_range",
         "flight_throttle_up", "flight_throttle_down", "flight_fire",
         "profile", "sensitivity", "invert_y", "wheel_invert", "vehicle_auto_center", "keyboard_driving",
     };
